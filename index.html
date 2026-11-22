@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>JFM Property Platform V12</title>
+<title>JFM Property Platform V12.4</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700&family=Public+Sans:wght@400;600&display=swap">
 <style>
 /* Layout idea: JFM charcoal rail with lime accents (jfm-management.co.uk colours), lists the buildings; each building opens one workspace with tabs for every part of the job. */
@@ -530,6 +530,18 @@ nav>.glider::before{content:"";position:absolute;top:9px;bottom:9px;left:0;width
 .tl-item{transition:box-shadow .45s ease,border-color .45s ease}
 @media (max-width:1150px){.acclay{grid-template-columns:1fr}.acchist{position:static;max-height:none}}
 .demoSw[hidden]{display:none!important}
+.resgrid{display:grid;grid-template-columns:1fr 1fr;gap:4px 20px}.firebox{background:var(--bg);border-left:4px solid var(--brand);border-radius:10px;padding:8px 12px;margin:10px 0}.firebox.help{border-left-color:var(--crit);background:var(--crit-bg)}.dlgbox.wide{max-height:90vh;overflow:auto}@media (max-width:560px){.resgrid{grid-template-columns:1fr}}
+.cinfo a{color:var(--accent);font-weight:600}
+select.unset{border-color:var(--warn);background:var(--warn-bg)}
+.brow{border-top:1px solid var(--line);padding:12px 0}.echips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.echip{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:4px 6px 4px 12px;font-size:13px}.echip.lead{border-color:var(--brand);background:var(--accent-soft);padding-right:12px}.echx{border:0;background:none;cursor:pointer;font-size:16px;line-height:1;color:var(--muted);padding:0 4px}
+.bsearch{position:relative;max-width:420px}.bsearch input{margin:0}.sugg{position:absolute;left:0;right:0;top:100%;z-index:20;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 24px rgba(20,22,24,.15);overflow:hidden}.sugg:empty{display:none}.sopt{display:block;width:100%;text-align:left;border:0;border-top:1px solid var(--line);background:none;padding:9px 12px;font:inherit;cursor:pointer;color:var(--ink)}.sopt:first-child{border-top:0}.sopt:hover:not([disabled]),.sopt:focus{background:var(--accent-soft)}.sopt[disabled]{opacity:.55;cursor:default}
+.teamtop{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;margin-bottom:10px}.teamtop .teamq{flex:1;min-width:200px;margin:0}.teamtop .check{margin:0}.tstats{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}
+.tgrid{border:1px solid var(--line);border-radius:12px;overflow:visible}.tgh,.trow{display:grid;grid-template-columns:minmax(170px,1.1fr) minmax(150px,.8fr) 2.2fr;gap:12px;align-items:center;padding:10px 14px}.tgh{font-size:12px;color:var(--muted);font-weight:700;border-bottom:1px solid var(--line)}.trow{border-top:1px solid var(--line)}.trow:nth-child(2){border-top:0}.trow.gap{background:var(--warn-bg)}.trow select{margin:0;width:100%}
+.echips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0}.bsearch{position:relative;display:inline-block;max-width:100%}.bsearch input{margin:0;width:190px;padding:6px 10px;border-radius:999px;border-style:dashed}.bsearch input:focus{border-style:solid;width:240px}
+.sugg{position:absolute;left:0;top:calc(100% + 4px);min-width:280px;z-index:30;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 24px rgba(20,22,24,.18);overflow:hidden}.sugg:empty{display:none}.snone{display:block;padding:9px 12px;font-size:13px;color:var(--muted)}
+.ecard{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:10px 0}.ecard.gap{background:var(--warn-bg);border-color:var(--warn)}.handover{display:flex;align-items:center;gap:8px;margin-top:6px}.handover select{width:auto;margin:0;padding:6px 8px}
+#toast.act{pointer-events:auto}#toast .undo{margin-left:10px;border:0;background:var(--brand);color:var(--on-brand);font:700 13px var(--body);padding:5px 12px;border-radius:7px;cursor:pointer}
+@media (max-width:760px){.tgh{display:none}.trow{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -565,6 +577,7 @@ nav>.glider::before{content:"";position:absolute;top:9px;bottom:9px;left:0;width
           <tr><td>dana</td><td>CEO, all buildings</td></tr>
           <tr><td>alex</td><td>Senior manager, everything the CEO sees</td></tr>
           <tr><td>kadri</td><td>Key client manager, assigned buildings</td></tr>
+          <tr><td colspan="2" class="muted small">Employees added in Team also use jfm2026.</td></tr>
           <tr><td>flat42.patel</td><td>Leaseholder, Saffron Square</td></tr>
           <tr><td>flat18.reed</td><td>Tenant, Saffron Square</td></tr>
         </tbody></table>
@@ -576,7 +589,7 @@ nav>.glider::before{content:"";position:absolute;top:9px;bottom:9px;left:0;width
   <aside>
     <p class="brand">JFM <span>Platform</span></p>
     <nav id="nav" aria-label="Sections"></nav>
-    <p class="ver" id="ver">Version 12</p>
+    <p class="ver" id="ver">Version 12.4</p>
     <button class="settingsbtn" id="setBtn" data-act="settings" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>User settings</span></button>
   </aside>
   <main>
@@ -605,8 +618,8 @@ nav>.glider::before{content:"";position:absolute;top:9px;bottom:9px;left:0;width
 <script>
 /* Live database. config.js sets window.JFM_LIVE={url:'...',key:'...'}; without it the app runs on this device only. */
 const LIVE=window.JFM_LIVE||{url:'',key:''};
-const APP_VERSION='12';
-const KINDS=['buildings','tasks','docs','legal','invoices','emails','requests','sync','notes','mytasks','inspections','pos','contractors','people','clients','accver'];
+const APP_VERSION='12.4';
+const KINDS=['buildings','tasks','docs','legal','invoices','emails','requests','sync','notes','mytasks','inspections','pos','contractors','people','clients','accver','staff'];
 const seedClients=()=>[
  {id:'CL1',name:'Saffron Square RMC Ltd',type:'Residents management company',contact:'Helen Ward',contactRole:'Chair of directors',email:'directors@saffronsquarermc.example',phone:'020 7946 0211',address:'Saffron Square, London',companyNo:'09876543',since:'2019-04-01',renewal:iso(140),fee:280,buildings:['Saffron Square'],rm:'p1',notes:'Board meets quarterly. Prefers updates by email.'},
  {id:'CL2',name:'Hartwell Estates Ltd',type:'Freeholder',contact:'James Hartwell',contactRole:'Director',email:'james@hartwellestates.example',phone:'020 7946 0388',address:'14 Kings Road, London',companyNo:'04561234',since:'2017-06-01',renewal:iso(45),fee:250,buildings:['Spline Place','Beta Road','Blue Lion Place'],rm:'p1',notes:'Freeholder approves major works over £20,000.'},
@@ -731,18 +744,20 @@ const SKEY=KEY+'_session';
 function readSession(){for(const s of ['localStorage','sessionStorage']){try{const v=window[s].getItem(SKEY);if(v&&users.some(x=>x.id===v))return v}catch(e){}}return null}
 function writeSession(id,keep){try{localStorage.removeItem(SKEY);sessionStorage.removeItem(SKEY)}catch(e){}if(!id)return;try{(keep?localStorage:sessionStorage).setItem(SKEY,id)}catch(e){}}
 
-let db=load(),uid=readSession(),view={page:'portfolio',b:NAMES[0],tab:'Overview'},ui={task:null,form:null,sys:'All',set:null},compose=null;
+const BASE_IDS=new Set(['a1','a2','c1','p1','p2','l1','t1']);
+let db=load();syncStaff();let uid=readSession(),view={page:'portfolio',b:NAMES[0],tab:'Overview'},ui={task:null,form:null,sys:'All',set:null},compose=null;
 
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const me=()=>users.find(x=>x.id===uid);
 const isTop=()=>['ceo','senior','admin'].includes(me().role);
-const staff=()=>isTop()||me().role==='kcm';
+const staff=()=>isTop()||['kcm','staff'].includes(me().role);
+const onB=(b,u)=>!!u&&(b.manager===u.short||(b.team||[]).includes(u.id));
 const timeGreet=()=>{const h=new Date().getHours();return h<12?'Good morning':h<18?'Good afternoon':'Good evening'};
 const hello=()=>staff()?`Hello ${me().short}! Ready to work?`:`Hello ${me().short}! Welcome home.`;
 /* What a resident may see: tenants only "All residents"; leaseholders also "Leaseholders only" */
 const resVis=t=>t.visibility==='Residents'||(t.visibility==='Leaseholders'&&me().role==='leaseholder');
-const myB=()=>isTop()?db.buildings:db.buildings.filter(b=>me().role==='kcm'?b.manager===me().short:b.name===me().building);
+const myB=()=>isTop()?db.buildings:db.buildings.filter(b=>['kcm','staff'].includes(me().role)?onB(b,me()):b.name===me().building);
 const canSee=n=>myB().some(b=>b.name===n);
 const B=()=>db.buildings.find(b=>b.name===view.b);
 const fmtDate=d=>d?new Date(d+'T00:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}):'Not recorded';
@@ -783,7 +798,7 @@ function addHist(x,text){(x.history=x.history||[]).push({at:new Date().toISOStri
 function histHtml(list,staffView){const l=(list||[]).slice().reverse();return l.length?`<ol class="hist">${l.map(h=>typeof h==='string'?`<li><span>${esc(h)}</span></li>`:`<li><span>${esc(h.text)}</span><span class="muted small">${staffView===false?'':esc(h.by)+' · '}${esc(when(h.at))}</span></li>`).join('')}</ol>`:'<p class="muted small">No history yet</p>'}
 const histCount=x=>(x.history||[]).length;
 function sync(system,text,building){db.sync.unshift({id:newId('S'),at:new Date().toISOString(),by:me()?nameOf(uid):'System',system,text,building});db.sync.length=Math.min(db.sync.length,2000)}
-let tt;function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('show'),2800)}
+let tt;function toast(m){const t=$('toast');t.textContent=m;t.classList.remove('act');t.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('show'),2800)}
 /* Confirmation tick. Each user can switch it off; the choice is remembered per person. */
 const FX={email:['Email sent','var(--accent)'],created:['Task created','#7c3aed'],done:['Task done','var(--good)']};
 /* Per-user preferences (saved in this browser) */
@@ -1071,10 +1086,11 @@ function taskRow(t,sel){
  const extra=`<div class="bar slim"><span style="width:${PCT[t.stage]}%"></span></div>${t.updatedAt?`<p class="small stamp">${stamp(t)}</p>`:''}<div class="tkfoot"><span class="small muted">${t.id} · ${esc(t.category)} · ${esc(VISL[t.visibility]||t.visibility)}</span><button class="btn light sm" data-act="pickTask" data-id="${t.id}">${sel?'Showing details':'Details'}</button></div>`;
  return card({id:t.id,title:t.title,done,due:t.due,act:'bDone',meta:meta+(t.assign?' '+asgPill(t):''),extra,sel,flag:t.priority==='Critical'&&!done?'crit':'',canTick:staff()&&canWork(t)});
 }
-const ROLE={ceo:'CEO',senior:'Senior Manager',kcm:'Key Client Manager',admin:'Master Admin',leaseholder:'Leaseholder',tenant:'Tenant'};
-const posOf=id=>{const u=users.find(x=>x.id===id);return u?ROLE[u.role]:''};
+const ROLE={ceo:'CEO',senior:'Senior Manager',kcm:'Key Client Manager',staff:'Employee',admin:'Master Admin',leaseholder:'Leaseholder',tenant:'Tenant'};
+const roleOf=u=>u.title||ROLE[u.role]||'';
+const posOf=id=>{const u=users.find(x=>x.id===id);return u?roleOf(u):''};
 /* Name with position, e.g. Dana (CEO) */
-const nameOf=id=>{const u=users.find(x=>x.id===id);return u?`${u.short} (${ROLE[u.role]})`:'someone'};
+const nameOf=id=>{const u=users.find(x=>x.id===id);return u?`${u.short} (${roleOf(u)})`:'someone'};
 const NOTE_MAX=140;
 function notesHtml(list){return (list||[]).map(n=>`<div class="nt"><b>${esc(n.by)}</b> ${esc(n.text)}<span class="muted small"> · ${esc(when(n.at))}${n.tag?' · '+esc(n.tag):''}</span></div>`).join('')}
 function noteInput(id,label,ph){return `<label for="${id}">${label}</label><input id="${id}" maxlength="${NOTE_MAX}" data-count="${id}_c" placeholder="${ph||'Short note'}" autocomplete="off"><p class="small muted ntcount"><span id="${id}_c">0/${NOTE_MAX}</span> characters</p>`}
@@ -1156,7 +1172,7 @@ const TAB={
  const act=db.sync.filter(s=>s.building===b.name).slice(0,5);
  return `<div class="grid four">${tile('Units',b.units)}${tile('Open works',openT(b).length)}${tile('Arrears',money(arrears(b)))}${tile('Reserve fund',money(b.reserve))}</div>
  <div class="grid"><div class="panel"><h3>Needs attention</h3>${attentionList([b],10)}</div>
- <div class="panel"><h3>Building facts</h3>${(()=>{const c=clientOf(b.name);return c?`<p><b>Client:</b> ${isTop()?`<button class="btn link" data-act="openClient" data-id="${c.id}">${esc(c.name)}</button>`:esc(c.name)}</p>`:''})()}<p><b>Key client manager:</b> ${isTop()?`<select data-kcm="${esc(b.name)}" aria-label="Key client manager" style="width:auto;display:inline-block;margin:0 0 0 6px"><option value="">Not assigned</option>${users.filter(u=>u.role==='kcm').map(u=>`<option ${b.manager===u.short?'selected':''} value="${esc(u.short)}">${esc(u.short)}</option>`).join('')}</select>`:esc(b.manager||'Not assigned')}</p><p><b>Service charge year end:</b> ${esc(b.yearEnd)}</p><p><b>Annual budget:</b> ${money(sum(b.budget,x=>x.budget))}</p><p><b>Last site inspection:</b> ${(()=>{const l=inspDone(b)[0];return l?esc(when(l.completedAt))+' by '+esc(l.completedBy):'None recorded'})()}${inspOpen(b)?' · '+pill('One in progress','warn'):''}</p><p><b>Open legal matters:</b> ${db.legal.filter(l=>l.building===b.name&&LSTAGEOF(l)[l.stage]!=='Closed').length}</p>
+ <div class="panel"><h3>Building facts</h3>${(()=>{const c=clientOf(b.name);return c?`<p><b>Client:</b> ${isTop()?`<button class="btn link" data-act="openClient" data-id="${c.id}">${esc(c.name)}</button>`:esc(c.name)}</p>`:''})()}<p><b>Key client manager:</b> ${isTop()?`<select data-kcm="${esc(b.name)}" aria-label="Key client manager" style="width:auto;display:inline-block;margin:0 0 0 6px"><option value="">Not assigned</option>${users.filter(u=>u.role==='kcm').map(u=>`<option ${b.manager===u.short?'selected':''} value="${esc(u.short)}">${esc(u.short)}</option>`).join('')}</select>`:esc(b.manager||'Not assigned')}</p>${(()=>{const tm=(b.team||[]).map(id=>users.find(u=>u.id===id)).filter(Boolean);return tm.length?`<p><b>Also working on it:</b> ${tm.map(u=>esc(u.short)+' ('+esc(roleOf(u))+')').join(', ')}</p>`:''})()}<p><b>Service charge year end:</b> ${esc(b.yearEnd)}</p><p><b>Annual budget:</b> ${money(sum(b.budget,x=>x.budget))}</p><p><b>Last site inspection:</b> ${(()=>{const l=inspDone(b)[0];return l?esc(when(l.completedAt))+' by '+esc(l.completedBy):'None recorded'})()}${inspOpen(b)?' · '+pill('One in progress','warn'):''}</p><p><b>Open legal matters:</b> ${db.legal.filter(l=>l.building===b.name&&LSTAGEOF(l)[l.stage]!=='Closed').length}</p>
  <h3 style="margin-top:14px">Latest activity</h3>${act.map(s=>`<p class="small">${pill(s.system)} ${esc(s.text)}</p>`).join('')||'<p class="muted small">No activity yet</p>'}</div></div>`;
 },
 'Works'(b){
@@ -1203,9 +1219,10 @@ const TAB={
  <div class="form2"><div><label for="ls${l.id}">Stage</label><select id="ls${l.id}" data-legal="${l.id}">${st.map((s,i)=>`<option value="${i}" ${i===l.stage?'selected':''}>${s}</option>`).join('')}</select></div><div style="align-self:center">${l.type==='Section 20'?`<button class="btn light" data-act="legalDraft" data-id="${l.id}">Draft notice in Outlook</button>`:''}</div></div></div>`}).join('')||'<p class="muted">No legal matters</p>'}</div>`;
 },
 'People'(b){
- return `<div class="panel"><div class="flex"><h3>Units and people</h3>${pill(b.units+' units')}</div><label for="pf">Search flat or name</label><input id="pf" placeholder="Type to filter">
- <div class="tablewrap"><table><thead><tr><th>Flat</th><th>Leaseholder</th><th>Tenant</th><th class="num">Balance</th></tr></thead><tbody id="pRows">
- ${b.unitsList.map(x=>`<tr data-s="${esc(('flat '+x.unit+' '+x.leaseholder+' '+x.tenant).toLowerCase())}"><td>Flat ${esc(x.unit)}</td><td>${esc(x.leaseholder)}</td><td>${esc(x.tenant)||'<span class="muted">Owner occupied</span>'}</td><td class="num">${x.balance?pill(money(x.balance),'warn'):money(0)}</td></tr>`).join('')}</tbody></table></div></div>`;
+ const h=helpList(b);
+ return `<div class="panel"><div class="flex"><h3>Units and people</h3><span class="tags">${pill(b.units+' units')}${pill(occTotal(b)+' people living here')}${h.length?pill(h.length+' need help in a fire','crit'):''}${dlBtn('pFire',null,'Fire list, PDF')}${dlBtn('xPeople',null,'Excel')}</span></div><p class="muted small">Tap a flat, leaseholder or tenant for contact details, who lives there and the emergency contact.</p><label for="pf">Search flat or name</label><input id="pf" placeholder="Type to filter">
+ <div class="tablewrap"><table><thead><tr><th>Flat</th><th>Leaseholder</th><th>Tenant</th><th class="num">People</th><th class="num">Balance</th></tr></thead><tbody id="pRows">
+ ${b.unitsList.map(x=>{const r=resInfo(b,x),u=esc(x.unit);return `<tr data-s="${esc(('flat '+x.unit+' '+r.lhName+' '+r.tName).toLowerCase())}"><td><button class="btn link" data-act="resOpen" data-id="${u}">Flat ${u}</button></td><td><button class="btn link" data-act="resOpen" data-id="${u}">${esc(r.lhName)}</button></td><td>${x.tenant?`<button class="btn link" data-act="resOpen" data-id="${u}">${esc(r.tName)}</button>`:'<span class="muted">Owner occupied</span>'}</td><td class="num">${+r.occ||0}${r.help==='yes'?' '+pill('Help','crit'):''}</td><td class="num">${x.balance?pill(money(x.balance),'warn'):money(0)}</td></tr>`}).join('')}</tbody></table></div></div>`;
 },
 'Documents'(b){
  const list=db.docs.filter(d=>d.building===b.name&&inPer(d.date));
@@ -1353,7 +1370,7 @@ function finishInsp(bn,iid){
   });
   Object.assign(i,{status:'Completed',completedBy:nameOf(uid),completedById:uid,completedAt:now,result:r});
   sync('Site inspection',`Inspection completed by ${nameOf(uid)}: ${r.raised.length} tasks raised, ${r.updated.length} updated, ${r.closed.length} closed`,b.name);
-  users.filter(u=>u.role==='kcm'&&u.id!==uid&&b.manager===u.short).forEach(u=>notify(u.id,`${nameOf(uid)} completed a site inspection at ${b.name}: ${r.raised.length} new task${r.raised.length===1?'':'s'}, ${r.closed.length} closed.`));
+  users.filter(u=>limited(u)&&u.id!==uid&&onB(b,u)).forEach(u=>notify(u.id,`${nameOf(uid)} completed a site inspection at ${b.name}: ${r.raised.length} new task${r.raised.length===1?'':'s'}, ${r.closed.length} closed.`));
   save();render();window.scrollTo(0,0);toast(`Inspection saved. ${r.raised.length} raised, ${r.updated.length} updated, ${r.closed.length} closed in ${b.name} works.`);confirmFx('done','Inspection saved');
  }
 function doUpdate(id,v){
@@ -1392,13 +1409,14 @@ function closeBell(){ui.bell=false;paintBell()}
 let cfRun=null,cfCancel=null;
 /* "Check your work" step before anything important happens */
 function askSure(o,run,cancel){cfRun=run;cfCancel=cancel||null;ui.cf=o;paintDlg()}
-function closeDlg(){const c=cfCancel,d=ui.dlg;ui.dlg=null;ui.adlg=null;ui.pdlg=null;ui.cf=null;cfRun=null;cfCancel=null;paintDlg();if(c)c();
+function closeDlg(){const c=cfCancel,d=ui.dlg;ui.dlg=null;ui.adlg=null;ui.pdlg=null;ui.rdlg=null;ui.cf=null;cfRun=null;cfCancel=null;paintDlg();if(c)c();
  if(d&&d.kind==='cal'&&d.mode==='due'&&!d.picked&&ui.myDue==='pick'){ui.myDue=ui.myDuePrev??7;ui.myDueDate=null;if(view.page==='mytasks')render()}if(!(d&&d.kind)){const b=$('bell');if(b&&!b.hidden)b.focus()}}
 function paintDlg(){
  const box=$('dlg');
  if(ui.cf){const o=ui.cf;
   box.innerHTML=`<div class="dlgback"><div class="dlgbox" role="alertdialog" aria-modal="true" aria-labelledby="dlgT" aria-describedby="dlgD"><p class="cfeye">${o.eyebrow||'Check your work'}</p><h3 id="dlgT">${o.title}</h3><p class="muted" id="dlgD">${o.desc||'Are you sure? Read the details below before you confirm.'}</p>${(o.warn||[]).map(w=>`<div class="pwarn crit">${w}</div>`).join('')}<dl class="cflist">${o.lines.map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl><div class="choice"><button class="btn light big" data-act="cfNo">Go back</button><button class="btn ${o.tone||''} big" data-act="cfYes">${o.ok}</button></div></div></div>`;
   setTimeout(()=>{const f=box.querySelector('[data-act=cfYes]');if(f)f.focus()},30);return}
+ if(ui.rdlg){const h=resDlgHtml();if(!h){ui.rdlg=null;box.innerHTML='';return}const kv={};box.querySelectorAll('[id^=rs_]').forEach(e=>kv[e.id]=e.value);box.innerHTML=`<div class="dlgback" data-act="dlgOut"><div class="dlgbox wide" role="dialog" aria-modal="true" aria-labelledby="dlgT">${h}</div></div>`;Object.entries(kv).forEach(([k,v])=>{const e=$(k);if(e)e.value=v});return}
  if(ui.pdlg){const h=poDlgHtml();if(!h){ui.pdlg=null;box.innerHTML='';return}const kv={};['poCon','poScope','poAmt','poHead','poBy','poNote','piRef','piAmt'].forEach(k=>{const e=$(k);if(e)kv[k]=e.value});box.innerHTML=`<div class="dlgback" data-act="dlgOut"><div class="dlgbox wide" role="dialog" aria-modal="true" aria-labelledby="dlgT">${h}</div></div>`;Object.entries(kv).forEach(([k,v])=>{const e=$(k);if(e&&v!=null)e.value=v});return}
  if(ui.adlg){const h=asgDlgHtml();if(!h){ui.adlg=null;box.innerHTML='';return}const keep=$('asgNote')&&$('asgNote').value;box.innerHTML=`<div class="dlgback" data-act="dlgOut"><div class="dlgbox" role="dialog" aria-modal="true" aria-labelledby="dlgT">${h}</div></div>`;if(keep&&$('asgNote'))$('asgNote').value=keep;setTimeout(()=>{const f=box.querySelector('.choice .btn:last-child, .stack .btn');if(f&&!box.contains(document.activeElement))f.focus()},30);return}
  const d=ui.dlg;if(!d){box.innerHTML='';return}
@@ -1406,7 +1424,7 @@ function paintDlg(){
  const v=db.invoices.find(x=>x.id===d.id);if(!v){ui.dlg=null;box.innerHTML='';return}
  const sum=`<div class="amt">${money(v.amount)}</div><p><b>${esc(v.supplier)}</b> · ${esc(v.building)}</p><p class="muted small">${esc(v.desc)} · ${esc(v.head)}${v.requestedBy?' · Requested by '+esc(nameOf(v.requestedBy)):''}</p>`;
  let h;
- if(d.step==='tag')h=`<h3 id="dlgT">Who should approve this?</h3>${sum}<div class="pick" role="radiogroup" aria-labelledby="dlgT">${approvers().map(a=>`<label><input type="radio" name="appr" value="${a.id}" data-act="dlgPick" data-id="${a.id}" ${d.pick===a.id?'checked':''}> <span><b>${esc(a.short)}</b><br><span class="muted small">${esc(ROLE[a.role])}</span></span></label>`).join('')}</div><div style="margin-top:14px">${noteInput('dlgNote','Note for the approver (optional)','Why it needs approving')}</div><div class="choice"><button class="btn light big" data-act="dlgClose">Cancel</button><button class="btn big" data-act="dlgSend">Send</button></div>`;
+ if(d.step==='tag')h=`<h3 id="dlgT">Who should approve this?</h3>${sum}<div class="pick" role="radiogroup" aria-labelledby="dlgT">${approvers().map(a=>`<label><input type="radio" name="appr" value="${a.id}" data-act="dlgPick" data-id="${a.id}" ${d.pick===a.id?'checked':''}> <span><b>${esc(a.short)}</b><br><span class="muted small">${esc(roleOf(a))}</span></span></label>`).join('')}</div><div style="margin-top:14px">${noteInput('dlgNote','Note for the approver (optional)','Why it needs approving')}</div><div class="choice"><button class="btn light big" data-act="dlgClose">Cancel</button><button class="btn big" data-act="dlgSend">Send</button></div>`;
  else if(d.step==='choose')h=`<h3 id="dlgT">Approve this invoice?</h3>${sum}${(v.notes||[]).length?`<div class="dlgnotes">${notesHtml(v.notes)}</div>`:''}<div class="choice"><button class="btn yes big" data-act="dlgChoose" data-id="yes">Yes</button><button class="btn no big" data-act="dlgChoose" data-id="no">No</button></div><div class="dlgfoot"><button class="btn link small" data-act="dlgClose">Not now</button></div>`;
  else h=`<h3 id="dlgT">Are you sure?</h3><p>You are about to <b>${d.yes?'approve':'reject'}</b> ${money(v.amount)} to ${esc(v.supplier)} for ${esc(v.building)}.${v.requestedBy?' '+esc(nameOf(v.requestedBy))+' will be notified.':''}</p>${noteInput('dlgNote',d.yes?'Add a note (optional)':'Reason (optional)',d.yes?'Anything they should know':'Tell them why')}<div class="choice"><button class="btn light big" data-act="dlgBack">Go back</button><button class="btn ${d.yes?'yes':'no'} big" data-act="dlgConfirm">Yes, ${d.yes?'approve':'reject'}</button></div>`;
  box.innerHTML=`<div class="dlgback" data-act="dlgOut"><div class="dlgbox" role="dialog" aria-modal="true" aria-labelledby="dlgT">${h}</div></div>`;
@@ -1944,7 +1962,7 @@ Object.assign(ACT,{
   toPdf('Documents_'+fileSafe(b.name)+'_'+today(),'Documents, '+b.name,list.length+' documents'+(staff()?'':' you can see')+' · '+perName(),[{head:staff()?['Document','Category','Date','Who can see it']:['Document','Category','Date'],body:list.map(d=>staff()?[d.name,d.cat,fmtDate(d.date),d.vis]:[d.name,d.cat,fmtDate(d.date)])}])}
 });
 /* ===== V10.9 Task assignment: send, accept or decline, escalate, reassign, pop ups ===== */
-const MANAGER_OF={kcm:'p2',senior:'c1'};
+const MANAGER_OF={kcm:'p2',staff:'p2',senior:'c1'};
 const lineMgr=id=>{const u=users.find(x=>x.id===id);return u&&MANAGER_OF[u.role]&&MANAGER_OF[u.role]!==id?MANAGER_OF[u.role]:null};
 const colleagues=()=>users.filter(u=>TEAM[u.role]&&u.id!==uid);
 const openCount=id=>db.tasks.filter(t=>t.stage<4&&t.assign&&t.assign.to===id&&t.assign.status==='Accepted').length;
@@ -2039,7 +2057,7 @@ function asgAcceptT(t){const a=t.assign;Object.assign(a,{status:'Accepted',at:ne
  notify(a.from,`${nameOf(uid)} accepted ${t.title} at ${t.building}.`,null,false,{task:t.id});db.notes.forEach(n=>{if(n.task===t.id&&n.to===uid)n.read=true});
  sync('Tasks',`Task ${t.id} accepted by ${nameOf(uid)}`,t.building);save();render();toast('Accepted. It is now in My tasks.');confirmFx('done','Accepted')}
 /* ===== V11: teams, purchase orders, task exports and assignment logic ===== */
-const TEAM={kcm:'Key client managers',senior:'Senior management',ceo:'Leadership'};
+const TEAM={kcm:'Key client managers',staff:'Employees',senior:'Senior management',ceo:'Leadership'};
 const HRS=36e5,REMIND_H=24,FLAG_H=48,URGENT_H=4,BUSY=5;
 const awayOf=id=>{const p=(db.people||[]).find(x=>x.id===id);return p&&p.away&&p.away.until>=today()?p.away:null};
 const awayTxt=id=>{const a=awayOf(id);return a?`Away until ${fmtDate(a.until)}${a.cover?', cover '+nameOf(a.cover).split(' (')[0]:''}`:''};
@@ -2047,7 +2065,7 @@ const QUICK_NO=['Not my building','On leave','Too busy this week','Not my area o
 /* Pick a person, grouped by team */
 function peoplePick(name,sel,skip,incMe){const grp={};users.filter(u=>TEAM[u.role]&&(incMe||u.id!==uid)&&!(skip||[]).includes(u.id)).forEach(u=>(grp[TEAM[u.role]]=grp[TEAM[u.role]]||[]).push(u));
  return `<div class="pick team" role="radiogroup" aria-label="Choose a person">${Object.entries(grp).map(([g,l])=>`<p class="pgrp">${esc(g)}</p>${l.map(u=>{const aw=awayOf(u.id),n=openCount(u.id),busy=n>=BUSY;
-  return `<label class="${aw?'off':''}"><input type="radio" name="${name}" value="${u.id}" data-act="${name}Pick" data-id="${u.id}" ${sel===u.id?'checked':''} ${aw?'disabled':''}> <span><b>${esc(u.short)}${u.id===uid?' (me)':''}</b><br><span class="muted small">${esc(ROLE[u.role])} · ${n} assigned open</span>${busy?`<br><span class="small warnt">Busy: ${n} open tasks already</span>`:''}${aw?`<br><span class="small warnt">${esc(awayTxt(u.id))}</span>`:''}</span></label>`}).join('')}`).join('')}</div>`}
+  return `<label class="${aw?'off':''}"><input type="radio" name="${name}" value="${u.id}" data-act="${name}Pick" data-id="${u.id}" ${sel===u.id?'checked':''} ${aw?'disabled':''}> <span><b>${esc(u.short)}${u.id===uid?' (me)':''}</b><br><span class="muted small">${esc(roleOf(u))} · ${n} assigned open</span>${busy?`<br><span class="small warnt">Busy: ${n} open tasks already</span>`:''}${aw?`<br><span class="small warnt">${esc(awayTxt(u.id))}</span>`:''}</span></label>`}).join('')}`).join('')}</div>`}
 /* ---------- purchase orders ---------- */
 const POST={'Awaiting approval':'warn',Approved:'good',Issued:'good',Invoiced:'good',Rejected:'crit',Cancelled:''};
 const conOf=id=>(db.contractors||[]).find(c=>c.id===id);
@@ -2069,7 +2087,7 @@ function poRow(p){const c=conOf(p.contractor),me_=p.raisedBy===uid,canApp=p.stat
 function poBlock(t){const l=poOfTask(t);return `<h3 style="margin-top:14px">Purchase orders${l.length?' ('+l.length+')':''}</h3>${l.map(poRow).join('')||'<p class="muted small">No purchase order yet.</p>'}${t.stage<4&&ok(t.building)?`<p><button class="btn light" data-act="poNew" data-id="${t.id}">Raise purchase order</button></p>`:''}`}
 function poDlgHtml(){const d=ui.pdlg,err=d.err?`<p class="small" style="color:var(--crit);font-weight:700">${esc(d.err)}</p>`:'';
  if(d.mode==='new'){const t=db.tasks.find(x=>x.id===d.task);if(!t)return'';const b=db.buildings.find(x=>x.name===t.building);
-  if(d.step==='tag')return `<p class="cfeye">Over ${money(LIMIT)}</p><h3 id="dlgT">Who should approve ${money(d.f.amount)}?</h3><p class="muted small">${esc(conOf(d.f.contractor).name)} · ${esc(t.building)}</p><div class="pick" role="radiogroup">${approvers().map(a=>`<label class="${awayOf(a.id)?'off':''}"><input type="radio" name="poAppr" data-act="poApprPick" data-id="${a.id}" ${d.appr===a.id?'checked':''} ${awayOf(a.id)?'disabled':''}> <span><b>${esc(a.short)}</b><br><span class="muted small">${esc(ROLE[a.role])}${awayOf(a.id)?' · '+esc(awayTxt(a.id)):''}</span></span></label>`).join('')}</div>${err}<div class="choice"><button class="btn light big" data-act="poBackNew">Go back</button><button class="btn big" data-act="poSendAppr">Send for approval</button></div>`;
+  if(d.step==='tag')return `<p class="cfeye">Over ${money(LIMIT)}</p><h3 id="dlgT">Who should approve ${money(d.f.amount)}?</h3><p class="muted small">${esc(conOf(d.f.contractor).name)} · ${esc(t.building)}</p><div class="pick" role="radiogroup">${approvers().map(a=>`<label class="${awayOf(a.id)?'off':''}"><input type="radio" name="poAppr" data-act="poApprPick" data-id="${a.id}" ${d.appr===a.id?'checked':''} ${awayOf(a.id)?'disabled':''}> <span><b>${esc(a.short)}</b><br><span class="muted small">${esc(roleOf(a))}${awayOf(a.id)?' · '+esc(awayTxt(a.id)):''}</span></span></label>`).join('')}</div>${err}<div class="choice"><button class="btn light big" data-act="poBackNew">Go back</button><button class="btn big" data-act="poSendAppr">Send for approval</button></div>`;
   const f=d.f||{};
   return `<p class="cfeye">${esc(t.building)} · ${esc(t.id)}</p><h3 id="dlgT">Raise a purchase order</h3><p class="muted small">For: ${esc(t.title)}</p>
   <label for="poCon">Contractor</label><select id="poCon"><option value="">Choose a contractor</option>${(db.contractors||[]).map(c=>{const s=insState(c);return `<option value="${c.id}" ${f.contractor===c.id?'selected':''}>${esc(c.name)} · ${esc(c.trade)}${s==='Valid'?'':' · insurance '+s.toLowerCase()}</option>`}).join('')}</select>
@@ -2226,6 +2244,147 @@ Object.assign(ACT,{
    const ch=Object.keys(nf).filter(k=>JSON.stringify(c[k])!==JSON.stringify(nf[k]));Object.assign(c,nf);addHist(c,'Details updated: '+(ch.join(', ')||'no changes'));
    ui.form=null;sync('Clients',nf.name+' details updated',bs[0]||null);save();render();toast('Client details saved')})}
 });
+/* ===== V12.1 Resident details: contacts, who lives there, fire safety, emergency contact ===== */
+const FIRST=['Amara','Ben','Chloe','Daniel','Ella','Farid','Grace','Hassan','Isla','Jonah','Kemi','Liam','Maya','Noah','Olu','Priya','Ruth','Sami','Tara','Yusuf'];
+const REL=['Partner','Parent','Sibling','Friend','Son','Daughter'];
+const pick=(a,n)=>a[Math.abs(n)%a.length];
+const ph=n=>'07'+String(700000000+((n*7919)%99999999)).padStart(9,'0').replace(/(\d{3})(\d{3})(\d{3})/,'$1 $2 $3');
+/* Saved details win; anything not saved yet is filled with demo values so every flat has a full record */
+function resInfo(b,x){const n=parseInt(x.unit)||1,s=NAMES.indexOf(b.name)*97+n*13,i=x.info||{},d=(k,v)=>i[k]!=null?i[k]:v;
+ const lhFirst=pick(FIRST,s),tFirst=pick(FIRST,s+7),em=(f,l)=>(f+'.'+l).toLowerCase().replace(/[^a-z.]/g,'')+'@example.com';
+ return{lhName:d('lhName',lhFirst+' '+x.leaseholder),lhEmail:d('lhEmail',em(lhFirst,x.leaseholder)),lhPhone:d('lhPhone',ph(s)),lhAddr:d('lhAddr',x.tenant?(10+n)+' Elm Grove, London':'Flat '+x.unit+', '+b.name),
+  tName:d('tName',x.tenant?tFirst+' '+x.tenant:''),tEmail:d('tEmail',x.tenant?em(tFirst,x.tenant):''),tPhone:d('tPhone',x.tenant?ph(s+3):''),
+  occ:d('occ',1+(s%4)),help:d('help',s%11===0?'yes':'no'),helpNote:d('helpNote',s%11===0?'Uses a wheelchair. Lives on an upper floor.':''),
+  ecName:d('ecName',pick(FIRST,s+3)+' '+pick(SUR,s+5)),ecRel:d('ecRel',pick(REL,s)),ecPhone:d('ecPhone',ph(s+11)),checked:d('checked',iso(-((s%300)+20)))}}
+const occTotal=b=>sum(b.unitsList,x=>+resInfo(b,x).occ||0);
+const helpList=b=>b.unitsList.filter(x=>resInfo(b,x).help==='yes');
+function resDlgHtml(){const d=ui.rdlg,b=db.buildings.find(x=>x.name===d.b),x=b&&b.unitsList.find(u=>u.unit===d.unit);if(!x)return'';const r=resInfo(b,x),ed=d.edit;
+ const f=(k,l,type)=>ed?`<div><label for="rs_${k}">${l}</label>${k==='help'?`<select id="rs_${k}">${[['no','No'],['yes','Yes']].map(([v,t])=>`<option value="${v}" ${r[k]===v?'selected':''}>${t}</option>`).join('')}</select>`:`<input id="rs_${k}" ${type?`type="${type}"`:''} value="${esc(r[k])}" ${k==='occ'?'min="0" max="20"':''}>`}</div>`:'';
+ const v=(l,val,link)=>`<dt>${l}</dt><dd>${val?(link?`<a href="${link}${esc(val)}">${esc(val)}</a>`:esc(val)):'<span class="muted">Not recorded</span>'}</dd>`;
+ const body=ed?`<p class="setgroup">LEASEHOLDER</p><div class="form2">${f('lhName','Name')}${f('lhPhone','Phone','tel')}${f('lhEmail','Email','email')}${f('lhAddr','Correspondence address')}</div>
+  ${x.tenant?`<p class="setgroup">TENANT</p><div class="form2">${f('tName','Name')}${f('tPhone','Phone','tel')}${f('tEmail','Email','email')}</div>`:''}
+  <p class="setgroup">WHO LIVES THERE</p><div class="form2">${f('occ','People living in the flat','number')}${f('help','Needs help to leave in a fire')}</div>${f('helpNote','What help is needed')}
+  <p class="setgroup">EMERGENCY CONTACT</p><div class="form2">${f('ecName','Name')}${f('ecRel','Relationship')}${f('ecPhone','Phone','tel')}</div>
+  <div class="choice"><button class="btn light big" data-act="resCancel">Cancel</button><button class="btn big" data-act="resSave">Save details</button></div>`
+ :`<div class="resgrid"><div><p class="setgroup">LEASEHOLDER</p><dl class="cinfo">${v('Name',r.lhName)}${v('Phone',r.lhPhone,'tel:')}${v('Email',r.lhEmail,'mailto:')}${v('Address',r.lhAddr)}</dl></div>
+  <div><p class="setgroup">TENANT</p>${x.tenant?`<dl class="cinfo">${v('Name',r.tName)}${v('Phone',r.tPhone,'tel:')}${v('Email',r.tEmail,'mailto:')}</dl>`:'<p class="muted small">Owner occupied</p>'}</div></div>
+  <div class="firebox ${r.help==='yes'?'help':''}"><p class="setgroup">IN CASE OF FIRE</p><p><b>${+r.occ||0} ${+r.occ===1?'person lives':'people live'} here</b>${r.help==='yes'?` · <span class="tag crit">Needs help to leave</span>`:''}</p>${r.help==='yes'&&r.helpNote?`<p class="small">${esc(r.helpNote)}</p>`:''}</div>
+  <p class="setgroup">EMERGENCY CONTACT</p><dl class="cinfo">${v('Name',r.ecName)}${v('Relationship',r.ecRel)}${v('Phone',r.ecPhone,'tel:')}</dl>
+  <p class="muted small">Details last checked ${fmtDate(r.checked)}. Only JFM staff can see this.</p>${histBlock(x)}
+  <div class="choice"><button class="btn light big" data-act="dlgClose">Close</button>${ok(b.name)?`<button class="btn big" data-act="resEdit">Edit details</button>`:''}</div>`;
+ return `<p class="cfeye">${esc(b.name)}</p><h3 id="dlgT">Flat ${esc(x.unit)}</h3><p class="muted small">Balance ${money(x.balance)}</p>${body}`}
+Object.assign(ACT,{
+ resOpen(unit){if(!staff()||!canSee(view.b))return;ui.rdlg={b:view.b,unit};paintDlg()},
+ resEdit(){if(!ok(ui.rdlg.b))return;ui.rdlg.edit=true;paintDlg()},
+ resCancel(){ui.rdlg.edit=false;paintDlg()},
+ resSave(){const d=ui.rdlg,b=db.buildings.find(x=>x.name===d.b),x=b&&b.unitsList.find(u=>u.unit===d.unit);if(!x||!ok(b.name))return;
+  const old=resInfo(b,x),nv={};['lhName','lhPhone','lhEmail','lhAddr','tName','tPhone','tEmail','occ','help','helpNote','ecName','ecRel','ecPhone'].forEach(k=>{const e=$('rs_'+k);if(e)nv[k]=k==='occ'?Math.max(0,Math.min(20,parseInt(e.value)||0)):e.value.trim()});
+  if(nv.lhEmail&&!/^\S+@\S+\.\S+$/.test(nv.lhEmail))return toast('Check the leaseholder email address.');if(nv.tEmail&&!/^\S+@\S+\.\S+$/.test(nv.tEmail))return toast('Check the tenant email address.');
+  const L={lhName:'Leaseholder name',lhPhone:'Leaseholder phone',lhEmail:'Leaseholder email',lhAddr:'Correspondence address',tName:'Tenant name',tPhone:'Tenant phone',tEmail:'Tenant email',occ:'People living there',help:'Needs help in a fire',helpNote:'Help needed',ecName:'Emergency contact',ecRel:'Relationship',ecPhone:'Emergency phone'};
+  const ch=Object.keys(nv).filter(k=>String(nv[k])!==String(old[k]));if(!ch.length){ui.rdlg.edit=false;return paintDlg()}
+  ui.rdlg=null;paintDlg();
+  askSure({title:'Save these details?',ok:'Yes, save',lines:[['Flat','Flat '+esc(x.unit)+', '+esc(b.name)],...ch.map(k=>{const sh=v=>k==='help'?(v==='yes'?'Yes':'No'):String(v||'empty');return[L[k],`${esc(sh(old[k]))} → <b>${esc(sh(nv[k]))}</b>`]})]},()=>{
+   x.info=Object.assign({},x.info||{},old,nv,{checked:today()});addHist(x,'Details updated: '+ch.map(k=>L[k]).join(', '));sync('People','Flat '+x.unit+' details updated',b.name);save();render();ui.rdlg={b:b.name,unit:x.unit};paintDlg();toast('Details saved')},()=>{ui.rdlg={b:b.name,unit:x.unit,edit:true};paintDlg()})},
+ pFire(){const b=B();if(!staff()||!canSee(b.name))return;const rows=b.unitsList.map(x=>{const r=resInfo(b,x);return['Flat '+x.unit,String(+r.occ||0),r.help==='yes'?'YES: '+(r.helpNote||'help needed'):'No',x.tenant?r.tName+', '+r.tPhone:r.lhName+', '+r.lhPhone,r.ecName+' ('+r.ecRel+'), '+r.ecPhone]});
+  const h=helpList(b);toPdf('Fire_list_'+fileSafe(b.name)+'_'+today(),'Fire list, '+b.name,`${occTotal(b)} people in ${b.units} flats · ${h.length} need help to leave`,[
+   ...(h.length?[{title:'Needs help to leave',head:['Flat','People','Help needed','Contact'],body:h.map(x=>{const r=resInfo(b,x);return['Flat '+x.unit,String(+r.occ||0),r.helpNote||'Help needed',x.tenant?r.tPhone:r.lhPhone]})}]:[]),
+   {title:'All flats',head:['Flat','People','Needs help','Who lives there','Emergency contact'],body:rows}])},
+ xPeople(){const b=B();if(!staff()||!canSee(b.name))return;toExcel('People_'+fileSafe(b.name)+'_'+today(),[{name:'People',rows:[['Units and people, '+b.name],[stampLine()],[],['Flat','Leaseholder','Leaseholder phone','Leaseholder email','Correspondence address','Tenant','Tenant phone','Tenant email','People living there','Needs help in a fire','Help needed','Emergency contact','Relationship','Emergency phone','Balance','Details checked'],
+  ...b.unitsList.map(x=>{const r=resInfo(b,x);return['Flat '+x.unit,r.lhName,r.lhPhone,r.lhEmail,r.lhAddr,r.tName||'Owner occupied',r.tPhone,r.tEmail,+r.occ||0,r.help==='yes'?'Yes':'No',r.helpNote,r.ecName,r.ecRel,r.ecPhone,x.balance,fmtDate(r.checked)]})]}])}
+});
+/* ===== V12.2 Team: CEO and senior managers add employees and assign buildings ===== */
+function syncStaff(){const list=(db&&db.staff)||[];
+ list.forEach(s=>{const u=users.find(x=>x.id===s.id);if(s.removed){if(u&&!BASE_IDS.has(u.id))users.splice(users.indexOf(u),1);return}
+  const v={id:s.id,username:s.username,name:s.short+', '+(s.title||{kcm:'Key Client Manager',senior:'Senior Manager'}[s.role]||'Employee'),short:s.short,role:s.role,title:s.title||undefined};if(u)Object.assign(u,v);else users.push(v)});
+ users.slice().forEach(u=>{if(!BASE_IDS.has(u.id)&&!list.some(s=>s.id===u.id&&!s.removed))users.splice(users.indexOf(u),1)})}
+const teamUsers=()=>users.filter(u=>TEAM[u.role]);
+const bOf=u=>db.buildings.filter(b=>onB(b,u));
+const limited=u=>['kcm','staff'].includes(u.role);
+const POSITIONS=['Key Client Manager','Assistant Key Client Manager','Accounts','Credit Control','Maintenance Coordinator','Compliance Officer','Senior Manager'];
+const chip=(b,u,from)=>{const lead=b.manager===u.short;return `<span class="echip ${lead?'lead':''}" title="${lead?'Leads this building':esc(roleOf(u))}">${lead?'★ ':''}${esc(from==='e'?b.name:u.short)}${from==='e'?'':`<span class="muted"> · ${esc(roleOf(u))}</span>`}${lead?'':`<button class="echx" data-act="bDelEmp" data-id="${esc(b.name)}" data-x="${u.id}" aria-label="Take ${esc(u.short)} off ${esc(b.name)}">×</button>`}</span>`};
+const teamQ=()=>(ui.teamQ||'').trim().toLowerCase();
+function pageTeam(){if(!isTop())return'<div class="panel"><p class="muted">Team is for the CEO and senior management.</p></div>';
+ const t=teamUsers(),lim=t.filter(limited),kcms=t.filter(u=>u.role==='kcm'),noLead=db.buildings.filter(b=>!kcms.some(u=>u.short===b.manager)),idle=lim.filter(u=>!bOf(u).length),v=ui.teamView||'b',q=teamQ(),gaps=!!ui.teamGaps;
+ const f=ui.tf||{};
+ const head=`<div class="teamtop"><div class="seg" role="radiogroup" aria-label="View">${[['b','By building'],['e','By employee']].map(([k,l])=>`<button role="radio" aria-checked="${v===k}" data-act="teamView" data-id="${k}">${l}</button>`).join('')}</div>
+  <input id="teamQ" class="teamq" placeholder="${v==='b'?'Find a building, client or person':'Find a person or position'}" value="${esc(ui.teamQ||'')}" autocomplete="off" aria-label="Filter">
+  <label class="check"><input type="checkbox" id="teamGaps" ${gaps?'checked':''}> ${v==='b'?'Only buildings with no lead':'Only people with no buildings'}</label>
+  <button class="btn" data-act="form" data-id="emp">${ui.form==='emp'?'Cancel':'+ Add employee'}</button></div>`;
+ const form=ui.form==='emp'?`<div class="note"><div class="form3"><div><label for="emName">First name</label><input id="emName" value="${esc(f.name||'')}" autocomplete="off"></div><div><label for="emTitle">Position</label><input id="emTitle" list="posList" value="${esc(f.title||'')}" placeholder="Type or choose" autocomplete="off"><datalist id="posList">${POSITIONS.map(x=>`<option value="${esc(x)}">`).join('')}</datalist></div><div><label for="emAcc">Can see</label><select id="emAcc"><option value="own" ${f.acc!=='all'?'selected':''}>Their buildings only</option><option value="all" ${f.acc==='all'?'selected':''}>Every building</option></select></div></div>
+  <div class="flex"><span class="small muted">Username is their first name in lower case. Demo password: <b>${DEMO_PW}</b>.</span><button class="btn" data-act="empAdd">Add employee</button></div></div>`:'';
+ const stats=`<div class="tstats">${pill(t.length+' employees')}${pill(db.buildings.length+' buildings')}${noLead.length?pill(noLead.length+' with no lead','warn'):pill('Every building has a lead','good')}${idle.length?pill(idle.length+' with no buildings','warn'):''}</div>`;
+ let body;
+ if(v==='b'){
+  const rows=db.buildings.filter(b=>{const c=clientOf(b.name),tm=lim.filter(u=>onB(b,u));return(!gaps||noLead.includes(b))&&(!q||(b.name+' '+(c?c.name:'')+' '+tm.map(u=>u.short+' '+roleOf(u)).join(' ')).toLowerCase().includes(q))});
+  body=`<div class="tgrid"><div class="tgh"><span>Building</span><span>Lead (key client manager)</span><span>Employees working on it</span></div>
+  ${rows.map(b=>{const c=clientOf(b.name),team=lim.filter(u=>onB(b,u)&&b.manager!==u.short),lead=kcms.find(u=>u.short===b.manager);return `<div class="trow ${lead?'':'gap'}">
+   <div><button class="btn link" data-act="openB" data-id="${esc(b.name)}"><b>${esc(b.name)}</b></button><br><span class="muted small">${c?esc(c.name)+' · ':''}${b.units} units · ${openT(b).length} open</span></div>
+   <div><select data-kcm="${esc(b.name)}" aria-label="Lead for ${esc(b.name)}" class="${lead?'':'unset'}"><option value="">No lead</option>${kcms.map(u=>`<option value="${esc(u.short)}" ${b.manager===u.short?'selected':''} ${awayOf(u.id)?'disabled':''}>${esc(u.short)} · ${bOf(u).length}${awayOf(u.id)?' · away':''}</option>`).join('')}</select></div>
+   <div><div class="echips">${team.map(u=>chip(b,u)).join('')}<span class="bsearch"><input data-bsearch="${esc(b.name)}" placeholder="+ Add person" autocomplete="off" aria-label="Add a person to ${esc(b.name)}"><span class="sugg" data-sugg="${esc(b.name)}" role="listbox"></span></span></div></div></div>`}).join('')||'<p class="muted" style="padding:12px">No buildings match.</p>'}</div>`;
+ }else{
+  const rows=t.filter(u=>(!gaps||idle.includes(u))&&(!q||(u.short+' '+roleOf(u)+' '+u.username).toLowerCase().includes(q)));
+  body=rows.map(u=>{const bs=limited(u)?bOf(u):[],aw=awayOf(u.id),others=lim.filter(x=>x!==u),extra=!BASE_IDS.has(u.id);return `<div class="ecard ${limited(u)&&!bs.length?'gap':''}"><div class="flex"><span><b>${esc(u.short)}</b>${u.id===uid?' <span class="muted small">(you)</span>':''} <span class="muted">· ${esc(roleOf(u))}</span><br><span class="muted small">Signs in as ${esc(u.username)} · ${limited(u)?`${bs.length} building${bs.length===1?'':'s'}, ${sum(bs,b=>b.units)} units, ${sum(bs,b=>openT(b).length)} open works`:'Sees every building'}</span></span>
+   <span class="tags">${aw?pill(awayTxt(u.id),'warn'):''}${extra&&u.id!==uid?`<button class="btn light sm" data-act="empRemove" data-id="${u.id}">Remove</button>`:''}</span></div>
+   ${limited(u)?`<div class="echips">${bs.map(b=>chip(b,u,'e')).join('')}<span class="bsearch"><input data-esearch="${u.id}" placeholder="+ Add building or client" autocomplete="off" aria-label="Add a building to ${esc(u.short)}"><span class="sugg" data-esugg="${u.id}" role="listbox"></span></span></div>
+   ${bs.length&&others.length?`<div class="handover"><span class="small muted">Hand all ${bs.length} to</span><select data-handover="${u.id}" aria-label="Hand all of ${esc(u.short)}'s buildings to"><option value="">Choose a person</option>${others.map(x=>`<option value="${x.id}">${esc(x.short)} · ${esc(roleOf(x))} · ${bOf(x).length}</option>`).join('')}</select></div>`:''}`:''}</div>`}).join('')||'<p class="muted">Nobody matches.</p>';
+ }
+ return `<div class="panel">${head}${form}${stats}<p class="muted small" style="margin:0 0 8px">${v==='b'?'Pick a lead for each building, then type a name in + Add person to add anyone else who works on it.':'Type a building or client name in + Add building to give someone work. Typing a client adds all of that client\'s buildings at once.'} Changes save straight away and can be undone.</p>${body}</div>`}
+function suggest(el){const box=el.nextElementSibling;if(!box)return;const q=el.value.trim().toLowerCase();if(!q){box.innerHTML='';return}
+ if(el.dataset.bsearch!=null){const b=db.buildings.find(x=>x.name===el.dataset.bsearch);if(!b)return;
+  const l=teamUsers().filter(u=>(u.short+' '+roleOf(u)+' '+u.username).toLowerCase().includes(q)).sort((a,z)=>limited(z)-limited(a)).slice(0,6);
+  box.innerHTML=l.length?l.map(u=>{const on=onB(b,u),all=!limited(u),aw=awayOf(u.id);return `<button class="sopt" ${on||all?'disabled':''} data-act="bAddEmp" data-id="${esc(b.name)}" data-x="${u.id}"><b>${esc(u.short)}</b> <span class="muted">${esc(roleOf(u))}${on?' · already on it':all?' · sees every building':' · '+bOf(u).length+' building'+(bOf(u).length===1?'':'s')}${aw?' · away':''}</span></button>`}).join(''):`<span class="snone">Nobody called "${esc(el.value.trim())}". Use + Add employee first.</span>`}
+ else{const u=users.find(x=>x.id===el.dataset.esearch);if(!u)return;
+  const cl=(db.clients||[]).filter(c=>c.name.toLowerCase().includes(q)).map(c=>{const nb=cBs(c).filter(b=>!onB(b,u));return `<button class="sopt" ${nb.length?'':'disabled'} data-act="eAddClient" data-id="${u.id}" data-x="${c.id}"><b>All of ${esc(c.name)}</b> <span class="muted">· ${nb.length?nb.length+' building'+(nb.length===1?'':'s')+' to add':'already on all'}</span></button>`});
+  const bl=db.buildings.filter(b=>b.name.toLowerCase().includes(q)).map(b=>{const on=onB(b,u);return `<button class="sopt" ${on?'disabled':''} data-act="bAddEmp" data-id="${esc(b.name)}" data-x="${u.id}"><b>${esc(b.name)}</b> <span class="muted">${on?'· already on it':'· '+lim2(b)}</span></button>`});
+  const all=[...bl,...cl].slice(0,7);box.innerHTML=all.join('')||`<span class="snone">No building or client called "${esc(el.value.trim())}".</span>`}}
+const lim2=b=>{const n=teamUsers().filter(u=>limited(u)&&onB(b,u)).length;return n?n+' on it':'nobody on it yet'};
+let undoFn=null,ut;
+function toastUndo(m,fn){const t=$('toast');undoFn=fn;t.innerHTML=`${esc(m)} <button class="undo" data-act="undoLast">Undo</button>`;t.classList.add('show','act');clearTimeout(tt);clearTimeout(ut);ut=setTimeout(()=>{t.classList.remove('show','act');undoFn=null},6000)}
+function snapB(){return db.buildings.map(b=>({name:b.name,manager:b.manager,team:(b.team||[]).slice()}))}
+function restoreB(sn,what){sn.forEach(x=>{const b=db.buildings.find(y=>y.name===x.name);if(b){b.manager=x.manager;b.team=x.team}});sync('Team','Undone: '+what+' by '+nameOf(uid),null);save();render();$('toast').classList.remove('act');toast('Undone')}
+document.addEventListener('input',e=>{const el=e.target;if(el.dataset&&(el.dataset.bsearch!=null||el.dataset.esearch!=null))suggest(el);else if(el.id==='teamQ'){ui.teamQ=el.value;clearTimeout(ui.tqT);ui.tqT=setTimeout(()=>{const pos=el.selectionStart;render();const n=$('teamQ');if(n){n.focus();n.setSelectionRange(pos,pos)}},180)}});
+document.addEventListener('change',e=>{const el=e.target;if(el.id==='teamGaps'){ui.teamGaps=el.checked;render()}else if(el.dataset&&el.dataset.handover){const to=el.value;if(to)ACT.empHand(el.dataset.handover,to)}});
+document.addEventListener('click',e=>{if(!e.target.closest('.bsearch'))document.querySelectorAll('.sugg').forEach(x=>x.innerHTML='')},true);
+document.addEventListener('keydown',e=>{const el=e.target;if(!(el.dataset&&(el.dataset.bsearch!=null||el.dataset.esearch!=null)))return;const box=el.nextElementSibling;
+ if(e.key==='Escape'){el.value='';suggest(el);return}if(e.key==='Enter'){e.preventDefault();const f=box&&box.querySelector('.sopt:not([disabled])');if(f)f.click()}
+ if(e.key==='ArrowDown'){e.preventDefault();const f=box&&box.querySelector('.sopt:not([disabled])');if(f)f.focus()}});
+document.addEventListener('keydown',e=>{const el=e.target;if(!el.classList||!el.classList.contains('sopt'))return;if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();const l=[...el.parentNode.querySelectorAll('.sopt:not([disabled])')],i=l.indexOf(el)+(e.key==='ArrowDown'?1:-1);if(l[i])l[i].focus();else if(i<0)el.parentNode.previousElementSibling.focus()}});
+Object.assign(ACT,{
+ empAdd(){if(!isTop())return;const name=$('emName').value.trim(),title=$('emTitle').value.trim(),acc=$('emAcc').value;let user=(($('emUser')||{}).value||'').trim().toLowerCase()||name.toLowerCase().replace(/[^a-z0-9.]/g,'');ui.tf={name,title,acc,user};
+  if(!name)return toast('Add their first name.');if(!title)return toast('Add their position.');if(!/^[a-z0-9.]{3,30}$/.test(user))return toast('Username needs 3 or more letters or numbers.');
+  if(users.some(u=>u.username===user))return toast('That username is taken. Try another.');if(users.some(u=>u.short.toLowerCase()===name.toLowerCase()))return toast('Someone is already called '+name+'. Add a surname initial, for example '+name+' B.');
+  const role=acc==='all'?'senior':/^key client manager$/i.test(title)?'kcm':'staff';
+  askSure({title:'Add this employee?',ok:'Yes, add them',lines:[['Name',esc(name)],['Position',esc(title)],['Username','<b>'+esc(user)+'</b>'],['Password',DEMO_PW+' (demo)'],['Can see',role==='senior'?'Every building, like the CEO':'Only buildings you assign to them']]},()=>{
+   db.staff=db.staff||[];const id='e'+newId('').toLowerCase();db.staff.push({id,username:user,short:name,role,title,addedBy:nameOf(uid),addedAt:new Date().toISOString()});syncStaff();
+   sync('Team',`${name} added as ${title} by ${nameOf(uid)}`,null);ui.form=null;ui.tf=null;save();render();toast(name+' can now sign in as '+user+(role==='senior'?'.':'. Add them to buildings below.'));confirmFx('created','Employee added')})},
+ bAddEmp(bn,id){const b=db.buildings.find(x=>x.name===bn),u=users.find(x=>x.id===id);if(!b||!u||!isTop()||onB(b,u)||!limited(u))return;const sn=snapB(),focusKey=document.activeElement&&document.activeElement.closest&&document.activeElement.closest('.bsearch')?(ui.teamView||'b'):null;
+  b.team=(b.team||[]).filter(x=>x!==u.id);b.team.push(u.id);if(u.id!==uid)notify(u.id,`${nameOf(uid)} added you to ${b.name}.`);sync('Team',`${u.short} added to ${b.name} by ${nameOf(uid)}`,b.name);save();render();
+  const inp=document.querySelector(ui.teamView==='e'?`[data-esearch="${u.id}"]`:`[data-bsearch="${CSS.escape(b.name)}"]`);if(inp)inp.focus();
+  toastUndo(u.short+' added to '+b.name,()=>restoreB(sn,u.short+' added to '+b.name))},
+ eAddClient(id,cid){const u=users.find(x=>x.id===id),c=(db.clients||[]).find(x=>x.id===cid);if(!u||!c||!isTop()||!limited(u))return;const nb=cBs(c).filter(b=>!onB(b,u));if(!nb.length)return;const sn=snapB();
+  nb.forEach(b=>{b.team=(b.team||[]).concat(u.id);sync('Team',`${u.short} added to ${b.name} by ${nameOf(uid)}`,b.name)});if(u.id!==uid)notify(u.id,`${nameOf(uid)} added you to ${nb.map(b=>b.name).join(', ')} (${c.name}).`);save();render();
+  const inp=document.querySelector(`[data-esearch="${u.id}"]`);if(inp)inp.focus();
+  toastUndo(`${u.short} added to ${nb.length} building${nb.length===1?'':'s'} of ${c.name}`,()=>restoreB(sn,u.short+' added to '+c.name))},
+ bDelEmp(bn,id){const b=db.buildings.find(x=>x.name===bn),u=users.find(x=>x.id===id);if(!b||!u||!isTop())return;const sn=snapB();
+  b.team=(b.team||[]).filter(x=>x!==u.id);if(u.id!==uid)notify(u.id,`${nameOf(uid)} took you off ${b.name}.`);sync('Team',`${u.short} taken off ${b.name} by ${nameOf(uid)}`,b.name);save();render();
+  toastUndo(u.short+' taken off '+b.name,()=>restoreB(sn,u.short+' taken off '+b.name))},
+ undoLast(){const f=undoFn;undoFn=null;if(f)f()},
+ teamView(k){ui.teamView=k;ui.teamQ='';ui.teamGaps=false;render()},
+ empHand(fid,tid){const fu=users.find(u=>u.id===fid),tu=users.find(u=>u.id===tid);if(!fu||!tu||fu===tu||!isTop())return;const bs=bOf(fu);if(!bs.length)return;
+  askSure({title:'Hand all of '+esc(fu.short)+'\'s buildings over?',ok:'Yes, hand over',lines:[['From',esc(nameOf(fu.id))],['To','<b>'+esc(nameOf(tu.id))+'</b>'],['Buildings',bs.map(b=>esc(b.name)+(b.manager===fu.short?' (lead)':'')).join(', ')],['Lead',tu.role==='kcm'?esc(tu.short)+' becomes lead where '+esc(fu.short)+' was':'Buildings '+esc(fu.short)+' led will have no lead until you pick one']]},()=>{
+   const sn=snapB();bs.forEach(b=>{if(b.manager===fu.short)b.manager=tu.role==='kcm'?tu.short:'';b.team=(b.team||[]).filter(x=>x!==fu.id);if(!onB(b,tu))b.team.push(tu.id);sync('Team',`${b.name} handed from ${fu.short} to ${tu.short} by ${nameOf(uid)}`,b.name)});
+   if(tu.id!==uid)notify(tu.id,`${nameOf(uid)} handed you ${bs.length} building${bs.length===1?'':'s'} from ${fu.short}: ${bs.map(b=>b.name).join(', ')}.`);if(fu.id!==uid)notify(fu.id,`${nameOf(uid)} handed your ${bs.length} building${bs.length===1?'':'s'} to ${tu.short}.`);
+   save();render();toastUndo(bs.length+' building'+(bs.length===1?'':'s')+' handed to '+tu.short,()=>restoreB(sn,'handover from '+fu.short))},()=>render())},
+ empRemove(id){const u=users.find(x=>x.id===id);if(!u||BASE_IDS.has(id)||!isTop())return;const bs=limited(u)?bOf(u):[];const open=db.tasks.filter(t=>t.stage<4&&t.assign&&t.assign.to===id).length;
+  if(bs.length)return toast(`Move ${u.short}'s ${bs.length} building${bs.length===1?'':'s'} to someone else first.`);
+  askSure({title:'Remove '+esc(u.short)+'?',ok:'Yes, remove',tone:'no',lines:[['Employee',esc(nameOf(id))],['Sign in','They can no longer sign in'],['Tasks',open?`<b>${open} assigned open task${open===1?'':'s'}</b> stay in the history. Reassign them from Works.`:'No open tasks']]},()=>{
+   const s=db.staff.find(x=>x.id===id);if(s){s.removed=true;s.removedBy=nameOf(uid)}sync('Team',`${u.short} removed by ${nameOf(uid)}`,null);syncStaff();save();render();toast(u.short+' removed')})},
+ empMove(){if(!isTop())return;const fu=users.find(u=>u.id===$('mvFrom').value),tu=users.find(u=>u.id===$('mvTo').value);if(!fu||!tu||fu===tu)return toast('Choose two different people.');const bs=bOf(fu);if(!bs.length)return toast(fu.short+' has no buildings to move.');
+  askSure({title:'Move all of '+esc(fu.short)+'\'s buildings?',ok:'Yes, move them',lines:[['From',esc(nameOf(fu.id))],['To','<b>'+esc(nameOf(tu.id))+'</b>'],['Buildings',bs.map(b=>esc(b.name)).join(', ')]]},()=>{
+   bs.forEach(b=>{if(b.manager===fu.short){if(tu.role==='kcm')b.manager=tu.short;else{b.manager='';b.team=(b.team||[]).filter(x=>x!==tu.id);b.team.push(tu.id)}}b.team=(b.team||[]).filter(x=>x!==fu.id);if(!onB(b,tu)){b.team.push(tu.id)}sync('Team',`${b.name} moved from ${fu.short} to ${tu.short} by ${nameOf(uid)}`,b.name)});
+   if(tu.id!==uid)notify(tu.id,`${nameOf(uid)} moved ${bs.length} building${bs.length===1?'':'s'} to you from ${fu.short}: ${bs.map(b=>b.name).join(', ')}.`);if(fu.id!==uid)notify(fu.id,`${nameOf(uid)} moved your ${bs.length} building${bs.length===1?'':'s'} to ${tu.short}.`);
+   save();render();toast(bs.length+' building'+(bs.length===1?'':'s')+' moved to '+tu.short)})}
+});
 function poMake(t,f,status){db.pos=db.pos||[];const p={id:poNo(),building:t.building,task:t.id,contractor:f.contractor,scope:f.scope,amount:f.amount,head:f.head,needBy:f.needBy,status,raisedBy:uid,raisedAt:new Date().toISOString(),history:[]};addHist(p,'Raised for '+money(p.amount));db.pos.push(p);
  addHist(t,'Purchase order '+p.id+' raised: '+conOf(p.contractor).name+', '+money(p.amount));sync('Purchase orders',p.id+' raised for '+t.title+', '+money(p.amount),t.building);return p}
 function poDoIssue(p){const c=conOf(p.contractor),t=db.tasks.find(x=>x.id===p.task);Object.assign(p,{status:'Issued',issuedAt:new Date().toISOString(),issuedBy:uid});addHist(p,'Issued to '+c.name+' by email');
@@ -2236,20 +2395,21 @@ function poDoIssue(p){const c=conOf(p.contractor),t=db.tasks.find(x=>x.id===p.ta
 
 
 function render(){
+ syncStaff();
  if(!me())return showLogin(false);
- pendingRender=false;paintLive();paintBell(); if(ui.cf||ui.adlg||ui.pdlg||(ui.dlg&&!['cal','remind','users','hap','accrestore','accerr'].includes(ui.dlg.kind)))paintDlg();asgTimers();paintPop();paintAs();document.querySelectorAll('.demoSw').forEach(b=>b.hidden=!isAdminReal());document.querySelectorAll('.demoSw').forEach(b=>b.hidden=!isAdminReal());
+ pendingRender=false;paintLive();paintBell(); if(ui.cf||ui.adlg||ui.pdlg||ui.rdlg||(ui.dlg&&!['cal','remind','users','hap','accrestore','accerr'].includes(ui.dlg.kind)))paintDlg();asgTimers();paintPop();paintAs();document.querySelectorAll('.demoSw').forEach(b=>b.hidden=!isAdminReal());document.querySelectorAll('.demoSw').forEach(b=>b.hidden=!isAdminReal());
  const m=me(),st=staff();
  if(view.page==='settings'){if(!canSee(view.b))view.b=(myB()[0]||db.buildings[0]).name}
  else if(!st){view.b=m.building;if(view.page!=='res'||!resTabs().includes(view.tab))view={page:'res',b:m.building,tab:'Home'}}
  else{if(view.page==='res')view={page:'portfolio',b:(myB()[0]||db.buildings[0]).name,tab:'Overview'};if(!canSee(view.b)){view.b=(myB()[0]||db.buildings[0]).name;if(view.page==='building')view.page='portfolio'}}
  const nb=(act,id,label,on,n,cls)=>`<button class="${on?'on':''} ${cls||''}" data-act="${act}" data-id="${esc(id)}"><span>${esc(label)}</span>${n?`<span class="badge">${n}</span>`:''}</button>`;
  $('nav').innerHTML=st
-  ?nb('nav','portfolio','Portfolio',view.page==='portfolio')+nb('nav','inbox','Inbox',view.page==='inbox',myMailNew().length)+(isTop()?nb('nav','clients','My clients',view.page==='clients',(db.clients||[]).filter(c=>c.renewal&&c.renewal<=iso(60)).length):'')+nb('nav','mytasks','My tasks',view.page==='mytasks',myOpen().length)+nb('nav','sync','Sync activity',view.page==='sync')+'<div class="navhead">BUILDINGS</div>'+myB().map(b=>nb('openB',b.name,b.name,view.page==='building'&&view.b===b.name,attention(b),'bld')).join('')
+  ?nb('nav','portfolio','Portfolio',view.page==='portfolio')+nb('nav','inbox','Inbox',view.page==='inbox',myMailNew().length)+(isTop()?nb('nav','clients','My clients',view.page==='clients',(db.clients||[]).filter(c=>c.renewal&&c.renewal<=iso(60)).length):'')+(isTop()?nb('nav','team','Team',view.page==='team',db.buildings.filter(b=>!users.some(u=>u.role==='kcm'&&u.short===b.manager)).length):'')+nb('nav','mytasks','My tasks',view.page==='mytasks',myOpen().length)+nb('nav','sync','Sync activity',view.page==='sync')+'<div class="navhead">BUILDINGS</div>'+myB().map(b=>nb('openB',b.name,b.name,view.page==='building'&&view.b===b.name,attention(b),'bld')).join('')
   :resTabs().map(t=>nb('tab',t,t,view.page==='res'&&view.tab===t)).join('');
  $('setBtn').hidden=false;$('setBtn').classList.toggle('on',view.page==='settings');
  $('bWrap').style.display=st?'':'none';
  $('bSel').innerHTML=`<option value="">Portfolio</option>`+myB().map(b=>`<option ${view.page==='building'&&view.b===b.name?'selected':''}>${esc(b.name)}</option>`).join('');
- const titles={portfolio:'Portfolio',clients:'My clients',inbox:'Inbox',mytasks:'My tasks',sync:'Sync activity',settings:'User settings'};
+ const titles={portfolio:'Portfolio',clients:'My clients',team:'Team and buildings',inbox:'Inbox',mytasks:'My tasks',sync:'Sync activity',settings:'User settings'};
  applyPrefs();
  $('heading').textContent=view.page==='building'||view.page==='res'?view.b:view.page==='settings'&&SETTINGS[ui.set]?SETTINGS[ui.set].title:titles[view.page];
  $('identity').textContent=m.name+(st?' · '+myB().length+' buildings':'');
@@ -2262,7 +2422,7 @@ function render(){
  if(view.page==='settings')h=pageSettings();
  else if(view.page==='res')h=(view.tab==='Home'||view.tab==='Report issue'?'':perFor(view.tab==='Documents'?'Documents':view.tab))+RES[view.tab](B());
  else if(view.page==='building')h=`<div class="tabs" role="tablist">${TABS.map(t=>`<button class="${t===view.tab?'on':''}" data-act="tab" data-id="${t}">${t}</button>`).join('')}</div>`+perFor(view.tab)+TAB[view.tab](B());
- else h=view.page==='clients'?pageClients():view.page==='inbox'?pageInbox():view.page==='mytasks'?pageMyTasks():view.page==='sync'?pageSync():pagePortfolio();
+ else h=view.page==='team'?pageTeam():view.page==='clients'?pageClients():view.page==='inbox'?pageInbox():view.page==='mytasks'?pageMyTasks():view.page==='sync'?pageSync():pagePortfolio();
  $('content').innerHTML=h;if(document.querySelector('[data-mid]:not([src])'))hydrateMedia();
  afterRender();
 }
@@ -2275,7 +2435,7 @@ document.addEventListener('change',e=>{
  if(el.id==='bSel'){if(el.value)ACT.openB(el.value);else ACT.nav('portfolio')}
  else if(el.id==='sysSel'){ui.sys=el.value;render()}
  else if(el.id==='hArea'){ui.hArea=el.value;render()}
- else if(el.dataset&&el.dataset.kcm!=null){const b=db.buildings.find(x=>x.name===el.dataset.kcm),v=el.value,old=b&&b.manager;if(!b||!isTop())return;askSure({title:'Change the key client manager?',ok:'Yes, change it',lines:[['Building',esc(b.name)],['From',esc(old||'Not assigned')],['To','<b>'+esc(v||'Not assigned')+'</b>'],['What happens',v?esc(v)+' sees this building and its works, accounts and inbox':'Only senior management will see it']]},()=>{b.manager=v;const u=users.find(x=>x.short===v&&x.role==='kcm');if(u&&u.id!==uid)notify(u.id,`${nameOf(uid)} assigned ${b.name} to you.`);const o=users.find(x=>x.short===old&&x.role==='kcm');if(o&&o.id!==uid&&old!==v)notify(o.id,`${nameOf(uid)} moved ${b.name} from you to ${v||'nobody'}.`);sync('Team',`${b.name} key client manager changed from ${old||'nobody'} to ${v||'nobody'} by ${nameOf(uid)}`,b.name);save();render();toast('Key client manager updated')},()=>render())}
+ else if(el.dataset&&el.dataset.kcm!=null){const b=db.buildings.find(x=>x.name===el.dataset.kcm),v=el.value,old=b&&b.manager;if(!b||!isTop())return;if(view.page==='team'){const sn=snapB();b.manager=v;const u=users.find(x=>x.short===v&&x.role==='kcm');if(u&&u.id!==uid)notify(u.id,`${nameOf(uid)} made you lead of ${b.name}.`);const o=users.find(x=>x.short===old&&x.role==='kcm');if(o&&o.id!==uid&&old!==v)notify(o.id,`${nameOf(uid)} moved the lead of ${b.name} from you to ${v||'nobody'}.`);sync('Team',`${b.name} lead changed from ${old||'nobody'} to ${v||'nobody'} by ${nameOf(uid)}`,b.name);save();render();return toastUndo((v||'No one')+' now leads '+b.name,()=>restoreB(sn,'lead change at '+b.name))}askSure({title:'Change the key client manager?',ok:'Yes, change it',lines:[['Building',esc(b.name)],['From',esc(old||'Not assigned')],['To','<b>'+esc(v||'Not assigned')+'</b>'],['What happens',v?esc(v)+' sees this building and its works, accounts and inbox':'Only senior management will see it']]},()=>{b.manager=v;const u=users.find(x=>x.short===v&&x.role==='kcm');if(u&&u.id!==uid)notify(u.id,`${nameOf(uid)} assigned ${b.name} to you.`);const o=users.find(x=>x.short===old&&x.role==='kcm');if(o&&o.id!==uid&&old!==v)notify(o.id,`${nameOf(uid)} moved ${b.name} from you to ${v||'nobody'}.`);sync('Team',`${b.name} key client manager changed from ${old||'nobody'} to ${v||'nobody'} by ${nameOf(uid)}`,b.name);save();render();toast('Key client manager updated')},()=>render())}
  else if(el.id==='asSel'){viewAs(el.value)}
  else if(el.id==='perSel'){ui.per=el.value;try{sessionStorage.setItem('jfm_per',el.value)}catch(e){}render()}
  else if(el.id==='mTpl'){const t=TPL[el.value];$('mSub').value=fill(t[0],view.b);$('mBody').value=fill(t[1],view.b)}
@@ -2524,7 +2684,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkRemin
 const scopeOf=u=>['admin','ceo','senior'].includes(u.role)?'All buildings':u.role==='kcm'?db.buildings.filter(b=>b.manager===u.short).length+' buildings':'Flat '+u.unit+', '+u.building;
 function usersHtml(){
  return `<p class="eyebrow">Developers only · Remove before going live</p><h3 id="dlgT">Switch demo user</h3><p class="muted small">See the platform as each person sees it. Switching only changes who is signed in on this device.</p>
- <div class="ulist">${users.map(u=>`<button class="setitem" data-act="asUser" data-id="${u.id}"><span class="dot ${u.id===uid?'cur':''}"></span><span class="setitxt"><b>${esc(u.name.split(',')[0])}</b><span class="muted">${esc(ROLE[u.role])} · ${esc(scopeOf(u))} · ${esc(u.username)}</span></span>${u.id===uid?pill('Current','good'):'<span class="chev" aria-hidden="true">›</span>'}</button>`).join('')}</div>
+ <div class="ulist">${users.map(u=>`<button class="setitem" data-act="asUser" data-id="${u.id}"><span class="dot ${u.id===uid?'cur':''}"></span><span class="setitxt"><b>${esc(u.name.split(',')[0])}</b><span class="muted">${esc(roleOf(u))} · ${esc(scopeOf(u))} · ${esc(u.username)}</span></span>${u.id===uid?pill('Current','good'):'<span class="chev" aria-hidden="true">›</span>'}</button>`).join('')}</div>
  <div class="dlgfoot"><button class="btn light big" data-act="dlgClose">Close</button></div>`;
 }
 /* ---------- Allow vibration (asked once per person on this device, after signing in) ---------- */
@@ -2651,7 +2811,7 @@ const REAL='jfm_real';
 const realId=()=>{try{const v=sessionStorage.getItem(REAL);return users.some(u=>u.id===v&&u.role==='admin')?v:null}catch(e){return null}};
 const isAdminReal=()=>me()&&(me().role==='admin'||!!realId());
 function paintAs(){const el=$('asBar');if(!el)return;if(!me()||!isAdminReal()){el.hidden=true;el.innerHTML='';return}const r=realId()||uid;
- el.hidden=false;el.innerHTML=`<span class="aslab">${realId()?'Viewing as <b>'+esc(nameOf(uid))+'</b>':'Creator view'}</span><label for="asSel" class="sr">Switch account</label><select id="asSel">${users.map(u=>`<option value="${u.id}" ${u.id===uid?'selected':''}>${esc(u.short)} · ${esc(ROLE[u.role])}${u.id===r?' (you)':''}</option>`).join('')}</select>${realId()?`<button class="btn sm" data-act="asBack">Back to ${esc(users.find(u=>u.id===r).short)}</button>`:''}`}
+ el.hidden=false;el.innerHTML=`<span class="aslab">${realId()?'Viewing as <b>'+esc(nameOf(uid))+'</b>':'Creator view'}</span><label for="asSel" class="sr">Switch account</label><select id="asSel">${users.map(u=>`<option value="${u.id}" ${u.id===uid?'selected':''}>${esc(u.short)} · ${esc(roleOf(u))}${u.id===r?' (you)':''}</option>`).join('')}</select>${realId()?`<button class="btn sm" data-act="asBack">Back to ${esc(users.find(u=>u.id===r).short)}</button>`:''}`}
 function viewAs(id){const r=realId()||(me()&&me().role==='admin'?uid:null);if(!r||!users.some(u=>u.id===id))return;
  try{if(id===r)sessionStorage.removeItem(REAL);else sessionStorage.setItem(REAL,r)}catch(e){}
  const keep=(()=>{try{return !!localStorage.getItem(SKEY)}catch(e){return false}})();uid=id;writeSession(id,keep);closeBell();ui.adlg=ui.pdlg=ui.dlg=ui.cf=null;paintDlg();enterApp(false);toast('Now viewing as '+nameOf(id))}
@@ -2728,7 +2888,7 @@ $('lForm').addEventListener('submit',e=>{
  if(!un||!pw)return lerr('Enter your username and password.');
  if(!hv.ok)return lerr('Slide the handle to verify you are human first.');
  if($('lWeb').value)return lerr('Sign in failed. Refresh the page and try again.');
- const u=users.find(x=>x.username===un);
+ syncStaff();const u=users.find(x=>x.username===un);
  if(!u||pw!==(u.pw||DEMO_PW)){
   fails++;$('lPass').value='';
   if(fails>=5){fails=0;lockUntil=Date.now()+30000;resetHV();return lerr('Too many attempts. Try again in 30 seconds.')}
@@ -2805,7 +2965,7 @@ async function goLive(){
 goLive();
 olHandleRedirect().then(back=>{if(back&&me()&&staff()){view={page:'inbox',b:view.b,tab:view.tab};render()}});
 document.addEventListener('toggle',e=>{const d=e.target;if(d.classList&&d.classList.contains('ntd'))ui.openNotes=d.open?d.dataset.nid:(ui.openNotes===d.dataset.nid?null:ui.openNotes)},true);
-document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='myTitle'){e.preventDefault();return ACT.myAdd()}if((e.key==='Enter'||e.key===' ')&&e.target.getAttribute&&e.target.getAttribute('role')==='button'&&e.target.dataset.act&&ACT[e.target.dataset.act]){e.preventDefault();return ACT[e.target.dataset.act](e.target.dataset.id,e.target.dataset.x)}if(e.key==='Escape'&&draft){draft=null;renderDraft();return}if(e.key==='Escape'){if(ui.dlg||ui.cf||ui.adlg||ui.pdlg)closeDlg();else if(ui.bell)closeBell()}});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='myTitle'){e.preventDefault();return ACT.myAdd()}if((e.key==='Enter'||e.key===' ')&&e.target.getAttribute&&e.target.getAttribute('role')==='button'&&e.target.dataset.act&&ACT[e.target.dataset.act]){e.preventDefault();return ACT[e.target.dataset.act](e.target.dataset.id,e.target.dataset.x)}if(e.key==='Escape'&&draft){draft=null;renderDraft();return}if(e.key==='Escape'){if(ui.dlg||ui.cf||ui.adlg||ui.pdlg||ui.rdlg)closeDlg();else if(ui.bell)closeBell()}});
 </script>
 </body>
 </html>
