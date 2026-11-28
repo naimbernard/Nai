@@ -3,7 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>JFM Property Platform V12.4</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#3a3e42">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="JFM">
+<title>JFM Property Platform V13.3</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700&family=Public+Sans:wght@400;600&display=swap">
 <style>
 /* Layout idea: JFM charcoal rail with lime accents (jfm-management.co.uk colours), lists the buildings; each building opens one workspace with tabs for every part of the job. */
@@ -97,6 +102,7 @@ h3{font:700 16px var(--display);margin:0 0 10px;text-wrap:balance}
 .ins input[data-inote]{margin-top:4px}
 .upl{display:inline-flex;align-items:center;gap:8px;cursor:pointer;color:var(--accent);font-weight:600;font-size:13px;border:1px dashed var(--accent);border-radius:8px;padding:8px 12px;margin-top:4px}
 .upl input{position:absolute;width:1px;height:1px;opacity:0}
+.fgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:8px 0}.fgrid label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600}.subrow{display:flex;align-items:center;gap:8px;justify-content:space-between;padding:4px 0;border-bottom:1px solid var(--line,#e5e5e5)}.subrow.done span{text-decoration:line-through;opacity:.6}.subadd{gap:8px;margin-top:8px}.subadd input{flex:1}.mention{color:var(--accent)}.ntc.pinned{border-left:3px solid var(--brand,#9dc33c);padding-left:10px}.payref{font-size:1.15em;letter-spacing:.04em;color:var(--accent)}td select{max-width:220px}
 .upl:focus-within{outline:2px solid var(--accent);outline-offset:2px}
 .media{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;margin:8px 0}
 .media figure{position:relative;margin:0;background:var(--bg);border-radius:8px;overflow:hidden}
@@ -589,7 +595,7 @@ select.unset{border-color:var(--warn);background:var(--warn-bg)}
   <aside>
     <p class="brand">JFM <span>Platform</span></p>
     <nav id="nav" aria-label="Sections"></nav>
-    <p class="ver" id="ver">Version 12.4</p>
+    <p class="ver" id="ver">Version 13.3</p>
     <button class="settingsbtn" id="setBtn" data-act="settings" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>User settings</span></button>
   </aside>
   <main>
@@ -618,8 +624,8 @@ select.unset{border-color:var(--warn);background:var(--warn-bg)}
 <script>
 /* Live database. config.js sets window.JFM_LIVE={url:'...',key:'...'}; without it the app runs on this device only. */
 const LIVE=window.JFM_LIVE||{url:'',key:''};
-const APP_VERSION='12.4';
-const KINDS=['buildings','tasks','docs','legal','invoices','emails','requests','sync','notes','mytasks','inspections','pos','contractors','people','clients','accver','staff'];
+const APP_VERSION='13.3';
+const KINDS=['buildings','tasks','docs','legal','invoices','emails','requests','sync','notes','mytasks','inspections','pos','contractors','people','clients','accver','staff','bank','notices'];
 const seedClients=()=>[
  {id:'CL1',name:'Saffron Square RMC Ltd',type:'Residents management company',contact:'Helen Ward',contactRole:'Chair of directors',email:'directors@saffronsquarermc.example',phone:'020 7946 0211',address:'Saffron Square, London',companyNo:'09876543',since:'2019-04-01',renewal:iso(140),fee:280,buildings:['Saffron Square'],rm:'p1',notes:'Board meets quarterly. Prefers updates by email.'},
  {id:'CL2',name:'Hartwell Estates Ltd',type:'Freeholder',contact:'James Hartwell',contactRole:'Director',email:'james@hartwellestates.example',phone:'020 7946 0388',address:'14 Kings Road, London',companyNo:'04561234',since:'2017-06-01',renewal:iso(45),fee:250,buildings:['Spline Place','Beta Road','Blue Lion Place'],rm:'p1',notes:'Freeholder approves major works over £20,000.'},
@@ -641,7 +647,7 @@ const STAGES=['Reported','Under review','Approved / planned','Works underway','C
 const PCT=[10,25,45,70,100];
 const PRI={Critical:0,High:1,Medium:2,Low:3};
 const CATS=['Maintenance','Compliance','Finance','Cleaning','Safety','Other'];
-const TABS=['Overview','Inbox','Works','Site inspection','Accounts','Compliance','Legal','People','Documents','History'];
+const TABS=['Overview','Inbox','Works','Site inspection','Accounts','Client account','Compliance','Legal','People','Documents','History'];
 const LSTAGE={'Section 20':['Notice of intention','Statement of estimates','Award of contract','Closed'],other:['Open','With solicitor','Awaiting response','Closed']};
 const TPL={
  'Blank':['',''],
@@ -722,6 +728,7 @@ const recKey=(k,x)=>k+':'+(k==='buildings'?x.name:x.id);
 const allRecs=()=>KINDS.flatMap(k=>(db[k]||[]).map(x=>[recKey(k,x),k,x]));
 function takeSnap(){snap=new Map(allRecs().map(([key,,x])=>[key,JSON.stringify(x)]))}
 function save(){
+ if(typeof spawnRepeats==='function')spawnRepeats();
  try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){}
  if(!live)return;
  const now=new Date().toISOString(),by=me()?nameOf(uid):'System',ups=[],seen=new Set();
@@ -745,7 +752,7 @@ function readSession(){for(const s of ['localStorage','sessionStorage']){try{con
 function writeSession(id,keep){try{localStorage.removeItem(SKEY);sessionStorage.removeItem(SKEY)}catch(e){}if(!id)return;try{(keep?localStorage:sessionStorage).setItem(SKEY,id)}catch(e){}}
 
 const BASE_IDS=new Set(['a1','a2','c1','p1','p2','l1','t1']);
-let db=load();syncStaff();let uid=readSession(),view={page:'portfolio',b:NAMES[0],tab:'Overview'},ui={task:null,form:null,sys:'All',set:null},compose=null;
+let db=load();KINDS.forEach(k=>db[k]=db[k]||[]);syncStaff();let uid=readSession(),view={page:'portfolio',b:NAMES[0],tab:'Overview'},ui={task:null,form:null,sys:'All',set:null},compose=null;
 
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -776,7 +783,7 @@ const compStatus=c=>!c.due?'Missing':c.due<today()?'Overdue':c.due<=iso(30)?'Due
 const late=t=>t.stage<4&&t.due<today();
 const tasksOf=b=>db.tasks.filter(t=>t.building===b.name);
 const openT=b=>tasksOf(b).filter(t=>t.stage<4);
-const arrears=b=>sum(b.unitsList,x=>x.balance);
+const arrears=b=>sum(b.unitsList,x=>Math.max(0,x.balance));
 const compBad=b=>b.compliance.filter(c=>['Overdue','Missing'].includes(compStatus(c)));
 const invPend=b=>db.invoices.filter(v=>v.building===b.name&&v.status.startsWith('Awaiting'));
 const mailNew=b=>db.emails.filter(e=>e.mailbox==='b:'+b.name&&e.dir==='in'&&e.status==='New');
@@ -834,6 +841,7 @@ function attentionList(bs,max){
   openT(b).filter(late).forEach(t=>out.push([b.name,'Works',`Overdue: ${t.title}`,'warn']));
   compBad(b).forEach(c=>out.push([b.name,'Compliance',`${compStatus(c)}: ${c.item}`,'crit']));
   invPend(b).forEach(v=>out.push([b.name,'Accounts',`Invoice ${money(v.amount)} from ${v.supplier}`,'']));
+  if(typeof keyDates==='function')keyDates(b).filter(d=>d.date<=iso(14)).forEach(d=>out.push([b.name,'Overview',(d.date<today()?'Overdue: ':'Due '+fmtDate(d.date)+': ')+d.what,'']));
   mailNew(b).forEach(e=>out.push([b.name,'Inbox',`Email: ${e.subject}`,'']));
  });
  return `<div class="attlist">${out.slice(0,ui.allAtt?out.length:max).map(([b,tab,text,k])=>`<div class="row flex"><span>${pill(tab,k)} ${esc(text)}<br><span class="muted small">${esc(b)}</span></span><button class="btn light" data-act="openB" data-id="${esc(b)}" data-x="${tab}">Open</button></div>`).join('')||'<p class="muted">Nothing needs attention</p>'}</div>${out.length>max&&!ui.allAtt?`<p><button class="btn light" data-act="allAtt" data-id="${max}">Show all ${out.length}</button></p>`:''}`;
@@ -842,7 +850,7 @@ function pagePortfolio(){
  const bs=myB(),ceoInv=db.invoices.filter(canDecide);
  return `<div class="grid four">${tile('Buildings',bs.length)}${tile('Units',sum(bs,b=>b.units))}${tile('Open works',sum(bs,b=>openT(b).length))}${tile('Arrears',money(sum(bs,arrears)))}</div>
  ${isTop()?`<div class="panel"><h3>Awaiting your decision</h3>${ceoInv.map(invRow).join('')||`<p class="muted">Nothing waiting. Invoices above ${money(LIMIT)} that are tagged to you come here.</p>`}</div>`:''}
- <div class="panel"><h3>Needs attention</h3>${attentionList(bs,8)}</div>
+ <div class="grid"><div class="panel"><h3>Needs attention</h3>${attentionList(bs,8)}</div>${portfolioDates(bs)}</div>
  ${perBar('Applies to the account and compliance downloads below.')}<div class="panel"><div class="flex"><h3>${isTop()?'All buildings':'My buildings'}</h3><span class="tags">${dlBtn('xTasksAll',null,'All tasks, Excel')}${dlBtn('xAccAll',null,'All accounts, Excel')}${dlBtn('pCompAll',null,'All compliance, PDF')}</span></div><div class="tablewrap"><table><thead><tr><th>Building</th><th>Key client manager</th><th class="num">Units</th><th class="num">Open works</th><th class="num">Arrears</th><th>Compliance</th><th class="num">To action</th></tr></thead><tbody>
  ${bs.map(b=>{const c=compBad(b).length;return `<tr><td><button class="btn link" data-act="openB" data-id="${esc(b.name)}">${esc(b.name)}</button></td><td>${esc(b.manager)}</td><td class="num">${b.units}</td><td class="num">${openT(b).length}</td><td class="num">${money(arrears(b))}</td><td>${c?pill(c+' to fix','crit'):pill('In date','good')}</td><td class="num">${attention(b)}</td></tr>`}).join('')}
  </tbody></table></div></div>`;
@@ -1082,7 +1090,7 @@ function card({id,title,done,due,act,meta,extra,sel,flag,canTick,open}){
 }
 function taskRow(t,sel){
  const done=t.stage===4,n=(t.notes||[]).length;
- const meta=[esc(STAGES[t.stage]),t.priority==='Critical'||t.priority==='High'?`<b class="${t.priority==='Critical'?'crit':'hi'}">${t.priority} priority</b>`:'',n?n+' note'+(n===1?'':'s'):''].filter(Boolean).join(' · ');
+ const meta=[esc(STAGES[t.stage]),t.priority==='Critical'||t.priority==='High'?`<b class="${t.priority==='Critical'?'crit':'hi'}">${t.priority} priority</b>`:'',n?n+' note'+(n===1?'':'s'):'',subProg(t),(t.files||[]).length?t.files.length+' file'+(t.files.length===1?'':'s'):'',t.repeat?REPEAT[t.repeat]:''].filter(Boolean).join(' · ');
  const extra=`<div class="bar slim"><span style="width:${PCT[t.stage]}%"></span></div>${t.updatedAt?`<p class="small stamp">${stamp(t)}</p>`:''}<div class="tkfoot"><span class="small muted">${t.id} · ${esc(t.category)} · ${esc(VISL[t.visibility]||t.visibility)}</span><button class="btn light sm" data-act="pickTask" data-id="${t.id}">${sel?'Showing details':'Details'}</button></div>`;
  return card({id:t.id,title:t.title,done,due:t.due,act:'bDone',meta:meta+(t.assign?' '+asgPill(t):''),extra,sel,flag:t.priority==='Critical'&&!done?'crit':'',canTick:staff()&&canWork(t)});
 }
@@ -1092,9 +1100,9 @@ const posOf=id=>{const u=users.find(x=>x.id===id);return u?roleOf(u):''};
 /* Name with position, e.g. Dana (CEO) */
 const nameOf=id=>{const u=users.find(x=>x.id===id);return u?`${u.short} (${roleOf(u)})`:'someone'};
 const NOTE_MAX=140;
-function notesHtml(list){return (list||[]).map(n=>`<div class="nt"><b>${esc(n.by)}</b> ${esc(n.text)}<span class="muted small"> · ${esc(when(n.at))}${n.tag?' · '+esc(n.tag):''}</span></div>`).join('')}
+function notesHtml(list){return (list||[]).map(n=>`<div class="nt"><b>${esc(n.by)}</b> ${mentionHtml(n.text)}<span class="muted small"> · ${esc(when(n.at))}${n.tag?' · '+esc(n.tag):''}</span></div>`).join('')}
 function noteInput(id,label,ph){return `<label for="${id}">${label}</label><input id="${id}" maxlength="${NOTE_MAX}" data-count="${id}_c" placeholder="${ph||'Short note'}" autocomplete="off"><p class="small muted ntcount"><span id="${id}_c">0/${NOTE_MAX}</span> characters</p>`}
-function noteForm(kind,id){const f='nf_'+id;return `<div class="ntform">${noteInput(f,'Add a note','Short note for anyone who can see this')}<div class="flex"><span class="small muted">${kind==='my'?'Only you can see this task and its notes.':'Everyone who can see this '+(kind==='task'?'task':'approval')+' can read its notes.'}</span><button class="btn light" data-act="addNote" data-id="${id}" data-x="${kind}">Add note</button></div></div>`}
+function noteForm(kind,id){const f='nf_'+id;return `<div class="ntform">${noteInput(f,'Add a note','Short note for anyone who can see this')}<div class="flex"><span class="small muted">${kind==='my'?'Only you can see this task and its notes.':'Everyone who can see this '+(kind==='task'?'task':'approval')+' can read its notes.'+(kind==='task'?' Type @ and a name to notify a colleague.':'')}</span><button class="btn light" data-act="addNote" data-id="${id}" data-x="${kind}">Add note</button></div></div>`}
 const approvers=()=>users.filter(u=>u.role==='ceo'||u.role==='senior');
 const canDecide=v=>v.amount>LIMIT&&((v.status==='Awaiting decision'&&v.approver===uid)||(v.status==='Awaiting approval'&&isTop()));
 function histBlock(x){return histCount(x)?`<details class="ntd"><summary>History (${histCount(x)})</summary>${histHtml(x.history)}</details>`:''}
@@ -1171,6 +1179,8 @@ const TAB={
 'Overview'(b){
  const act=db.sync.filter(s=>s.building===b.name).slice(0,5);
  return `<div class="grid four">${tile('Units',b.units)}${tile('Open works',openT(b).length)}${tile('Arrears',money(arrears(b)))}${tile('Reserve fund',money(b.reserve))}</div>
+ ${noticeStaffPanel(b)}
+ ${keyDatesPanel(b)}
  <div class="grid"><div class="panel"><h3>Needs attention</h3>${attentionList([b],10)}</div>
  <div class="panel"><h3>Building facts</h3>${(()=>{const c=clientOf(b.name);return c?`<p><b>Client:</b> ${isTop()?`<button class="btn link" data-act="openClient" data-id="${c.id}">${esc(c.name)}</button>`:esc(c.name)}</p>`:''})()}<p><b>Key client manager:</b> ${isTop()?`<select data-kcm="${esc(b.name)}" aria-label="Key client manager" style="width:auto;display:inline-block;margin:0 0 0 6px"><option value="">Not assigned</option>${users.filter(u=>u.role==='kcm').map(u=>`<option ${b.manager===u.short?'selected':''} value="${esc(u.short)}">${esc(u.short)}</option>`).join('')}</select>`:esc(b.manager||'Not assigned')}</p>${(()=>{const tm=(b.team||[]).map(id=>users.find(u=>u.id===id)).filter(Boolean);return tm.length?`<p><b>Also working on it:</b> ${tm.map(u=>esc(u.short)+' ('+esc(roleOf(u))+')').join(', ')}</p>`:''})()}<p><b>Service charge year end:</b> ${esc(b.yearEnd)}</p><p><b>Annual budget:</b> ${money(sum(b.budget,x=>x.budget))}</p><p><b>Last site inspection:</b> ${(()=>{const l=inspDone(b)[0];return l?esc(when(l.completedAt))+' by '+esc(l.completedBy):'None recorded'})()}${inspOpen(b)?' · '+pill('One in progress','warn'):''}</p><p><b>Open legal matters:</b> ${db.legal.filter(l=>l.building===b.name&&LSTAGEOF(l)[l.stage]!=='Closed').length}</p>
  <h3 style="margin-top:14px">Latest activity</h3>${act.map(s=>`<p class="small">${pill(s.system)} ${esc(s.text)}</p>`).join('')||'<p class="muted small">No activity yet</p>'}</div></div>`;
@@ -1181,6 +1191,7 @@ const TAB={
  if(t){
   d=`<h3>${esc(t.title)}</h3>${t.updatedAt?`<p class="small stamp">${stamp(t)}</p>`:''}<p class="muted small">${t.id} · Linked to Asana · Due ${fmtDate(t.due)}${t.estimate?' · Estimate '+money(t.estimate):''}</p>
   <div class="note"><b>Internal:</b> ${esc(t.internal)}</div>
+  ${repeatBlock(t)}${subsBlock(t)}${filesBlock(t)}
   <h3 style="margin-top:14px">History (${histCount(t)})</h3><div class="histbox">${histHtml(t.history)}</div>
   <h3 style="margin-top:14px">Notes${(t.notes||[]).length?' ('+t.notes.length+')':''}</h3>${notesHtml(t.notes)||'<p class="muted small">No notes yet</p>'}${noteForm('task',t.id)}
   ${asgBlock(t)}
@@ -1207,6 +1218,7 @@ const TAB={
  <div class="panel"><div class="flex"><h3>Purchase orders</h3>${pill(money(committed([b]))+' committed')}</div><p class="muted small">Raise orders from a task in Works. Orders in the chosen period.</p>${(db.pos||[]).filter(p=>p.building===b.name&&inPer(p.raisedAt)).slice().reverse().map(poRow).join('')||perEmpty('purchase orders')}</div>
  <div class="panel"><h3>Arrears</h3>${ar.map(x=>`<div class="row flex"><span><b>Flat ${esc(x.unit)}, ${esc(x.leaseholder)}</b><br><span class="muted small">${money(x.balance)} outstanding</span></span><button class="btn light" data-act="remind" data-id="${esc(x.unit)}">Draft reminder</button></div>`).join('')||'<p class="muted">No arrears</p>'}</div></div></div>${accHistHtml(b)}</div>`;
 },
+'Client account'(b){return clientAccountTab(b)},
 'Compliance'(b){
  return `<div class="panel"><div class="flex"><h3>Compliance register</h3>${dlBtn('pComp',null,'Download PDF')}</div><div class="tablewrap"><table><thead><tr><th>Item</th><th>Next due</th><th>Status</th><th></th></tr></thead><tbody>
  ${b.compliance.map((c,i)=>{const s=compStatus(c);if(!compIn(c))return '';return `<tr><td>${esc(c.item)}${histBlock(c)}</td><td>${fmtDate(c.due)}</td><td>${pill(s,s==='Valid'?'good':s==='Due soon'?'warn':'crit')}</td><td><div class="acts" style="margin:0">${s!=='Valid'?`<button class="btn light" data-act="compTask" data-id="${i}">Create task</button>`:''}<button class="btn light" data-act="compRenew" data-id="${i}">Record renewal</button></div></td></tr>`}).join('')}</tbody></table></div></div>`;
@@ -1221,8 +1233,8 @@ const TAB={
 'People'(b){
  const h=helpList(b);
  return `<div class="panel"><div class="flex"><h3>Units and people</h3><span class="tags">${pill(b.units+' units')}${pill(occTotal(b)+' people living here')}${h.length?pill(h.length+' need help in a fire','crit'):''}${dlBtn('pFire',null,'Fire list, PDF')}${dlBtn('xPeople',null,'Excel')}</span></div><p class="muted small">Tap a flat, leaseholder or tenant for contact details, who lives there and the emergency contact.</p><label for="pf">Search flat or name</label><input id="pf" placeholder="Type to filter">
- <div class="tablewrap"><table><thead><tr><th>Flat</th><th>Leaseholder</th><th>Tenant</th><th class="num">People</th><th class="num">Balance</th></tr></thead><tbody id="pRows">
- ${b.unitsList.map(x=>{const r=resInfo(b,x),u=esc(x.unit);return `<tr data-s="${esc(('flat '+x.unit+' '+r.lhName+' '+r.tName).toLowerCase())}"><td><button class="btn link" data-act="resOpen" data-id="${u}">Flat ${u}</button></td><td><button class="btn link" data-act="resOpen" data-id="${u}">${esc(r.lhName)}</button></td><td>${x.tenant?`<button class="btn link" data-act="resOpen" data-id="${u}">${esc(r.tName)}</button>`:'<span class="muted">Owner occupied</span>'}</td><td class="num">${+r.occ||0}${r.help==='yes'?' '+pill('Help','crit'):''}</td><td class="num">${x.balance?pill(money(x.balance),'warn'):money(0)}</td></tr>`}).join('')}</tbody></table></div></div>`;
+ <div class="tablewrap"><table><thead><tr><th>Flat</th><th>Leaseholder</th><th>Tenant</th><th class="num">People</th><th>Lease left</th><th class="num">Balance</th></tr></thead><tbody id="pRows">
+ ${b.unitsList.map(x=>{const r=resInfo(b,x),u=esc(x.unit);return `<tr data-s="${esc(('flat '+x.unit+' '+r.lhName+' '+r.tName).toLowerCase())}"><td><button class="btn link" data-act="resOpen" data-id="${u}">Flat ${u}</button></td><td><button class="btn link" data-act="resOpen" data-id="${u}">${esc(r.lhName)}</button></td><td>${x.tenant?`<button class="btn link" data-act="resOpen" data-id="${u}">${esc(r.tName)}</button>`:'<span class="muted">Owner occupied</span>'}</td><td class="num">${+r.occ||0}${r.help==='yes'?' '+pill('Help','crit'):''}</td><td>${leasePill(leaseOf(b,x))}</td><td class="num">${x.balance?pill(money(x.balance),'warn'):money(0)}</td></tr>`}).join('')}</tbody></table></div></div>`;
 },
 'Documents'(b){
  const list=db.docs.filter(d=>d.building===b.name&&inPer(d.date));
@@ -1274,7 +1286,7 @@ const TAB={
  <div class="acts"><button class="btn" data-act="sendMail">Send</button><button class="btn light" data-act="saveDraft">Save as draft</button></div>`;
  return inboxLayout('b:'+b.name,b.name+' building inbox',bAddr(b.name),'This inbox belongs to the building, not to you. Turning an email into a task adds it to this building\'s Works only.',comp);
 }};
-const PER_NOTE={Works:'Open works always show. Completed works are filtered by when they were finished.',Inbox:'New emails always show.','Site inspection':'Inspection records completed in this period.',Accounts:'Invoices dated in this period. Budget is for the full year and arrears are today\'s balances.',Compliance:'Anything overdue or missing always shows, plus items due within this period.',Documents:'Documents dated in this period.',History:'Changes made in this period.','My account':'Statement entries dated in this period. Your balance is today\'s.'};
+const PER_NOTE={Works:'Open works always show. Completed works are filtered by when they were finished.',Inbox:'New emails always show.','Site inspection':'Inspection records completed in this period.',Accounts:'Invoices dated in this period. Budget is for the full year and arrears are today\'s balances.',Compliance:'Anything overdue or missing always shows, plus items due within this period.',Documents:'Documents dated in this period.',History:'Changes made in this period.','My account':'Statement entries dated in this period. Your balance is today\'s.','Client account':'Bank transactions dated in this period. Balances and items to review are always current.'};
 const perFor=t=>PER_NOTE[t]?perBar(PER_NOTE[t]+' Downloads use the same period.'):'';
 const LSTAGEOF=l=>LSTAGE[l.type]||LSTAGE.other;
 const fill=(s,b)=>s.replaceAll('{b}',b).replaceAll('{me}',me().short||me().name);
@@ -1300,6 +1312,7 @@ const ICON={
  hist:'<path d="M3.5 12a8.5 8.5 0 1 0 2.5-6"/><path d="M3 4v4h4"/><path d="M12 8v4.5l3 2"/>'};
 const ico=(n,c)=>`<svg ${c?`class="${c}" `:''}viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[n]}</svg>`;
 const SETTINGS={
+ app:{title:'Phone app and alerts',icon:'bell',color:'#4f7312',sum:()=>(isStandalone()?'Installed':'Not installed')+' · Alerts '+(alertsOn()?'on':'off'),body:()=>appBody()},
  away:{title:'Away and cover',icon:'away',color:'#4f7312',sum:()=>awayOf(uid)?awayTxt(uid):'Not set',body:()=>awayBody()},
  notifications:{title:'Notifications',icon:'bell',color:'#e5484d',sum:()=>'Pop-ups '+(fxOn()?'on':'off'),
   body:()=>`<p class="setgroup">IN-APP</p>${sw('fx','popi','Pop-ups','Show a quick tick when an email is sent or a task is created or completed.')}`},
@@ -1318,19 +1331,21 @@ function pageSettings(){
 }
 
 /* ---------- resident pages ---------- */
-const stmtLines=(b,x)=>{const half=Math.round(Math.round(sum(b.budget,h=>h.budget)/b.units)/2);return [['2026-04-01','Service charge demand, first half',half,0],['2026-04-14','Payment received, thank you',0,half],['2026-10-01','Service charge demand, second half',half,0],['2026-10-20','Payment received, thank you',0,half-x.balance]]};
+const stmtLines=(b,x)=>{const half=Math.round(Math.round(sum(b.budget,h=>h.budget)/b.units)/2),pb=(typeof paidBank==='function'?paidBank(b,x):[]),base=r2(x.balance+sum(pb,t=>t.amount));return [['2026-04-01','Service charge demand, first half',half,0],['2026-04-14','Payment received, thank you',0,half],['2026-10-01','Service charge demand, second half',half,0],['2026-10-20','Payment received, thank you',0,half-base],...pb.map(t=>[t.date,'Payment received by '+(t.src==='manual'?t.method.toLowerCase().replace('bank transfer not yet on statement','bank transfer'):/^STO|STANDING/i.test(t.desc)?'standing order':'bank transfer')+', thank you',0,t.amount])].filter(l=>l[2]||l[3]).sort((a,z)=>a[0].localeCompare(z[0]))};
 const myUnit=()=>B().unitsList.find(x=>x.unit===me().unit);
 const RES={
 'Home'(b){
  const list=tasksOf(b).filter(resVis).sort((a,z)=>a.stage-z.stage),lh=me().role==='leaseholder';
- return `<div class="grid four">${tile('Active works',list.filter(t=>t.stage<4).length)}${tile('Completed',list.filter(t=>t.stage===4).length)}${lh?tile('My balance',money(myUnit().balance)):''}${tile('Your manager',esc(b.manager))}</div>
+ return `<div class="grid four">${tile('Active works',list.filter(t=>t.stage<4).length)}${tile('Completed',list.filter(t=>t.stage===4).length)}${lh?(myUnit().balance<0?tile('In credit',money(-myUnit().balance)):tile('My balance',money(myUnit().balance))):''}${tile('Your manager',esc(b.manager))}</div>
+ ${noticeResPanel(b)}
  <div class="panel"><h3>Works and updates at ${esc(b.name)}</h3>${list.map(t=>`<div class="row"><div class="flex"><b>${esc(t.title)}</b>${pill(STAGES[t.stage],t.stage===4?'good':'')}</div><div class="bar"><span style="width:${PCT[t.stage]}%"></span></div><p>${esc(t.description)}</p>${t.updatedAt?`<p class="small muted">Updated ${when(t.updatedAt)}</p>`:''}${(t.notes||[]).length?`<details><summary>Notes (${t.notes.length})</summary>${notesHtml(t.notes)}</details>`:''}<details><summary>History</summary>${histHtml(t.history,false)}</details></div>`).join('')||'<p class="muted">No works to show</p>'}</div>`;
 },
 'My account'(b){
  const x=myUnit(),annual=Math.round(sum(b.budget,h=>h.budget)/b.units),half=Math.round(annual/2);
  const lines=stmtLines(b,x).filter(l=>inPer(l[0]));
- return `<div class="grid four">${tile('Balance due',money(x.balance))}${tile('Annual charge',money(annual))}${tile('Year end',esc(b.yearEnd))}${tile('Reserve fund',money(b.reserve))}</div>
+ return `<div class="grid four">${x.balance<0?tile('In credit',money(-x.balance)):tile('Balance due',money(x.balance))}${tile('Annual charge',money(annual))}${tile('Year end',esc(b.yearEnd))}${tile('Reserve fund',money(b.reserve))}</div>
  <div class="panel"><div class="flex"><h3>Statement, Flat ${esc(x.unit)}</h3>${dlBtn('xMyAcc',null,'Download Excel')}</div><div class="tablewrap"><table><thead><tr><th>Date</th><th>Detail</th><th class="num">Charge</th><th class="num">Paid</th></tr></thead><tbody>${lines.map(l=>`<tr><td>${fmtDate(l[0])}</td><td>${l[1]}</td><td class="num">${l[2]?money(l[2]):''}</td><td class="num">${l[3]?money(l[3]):''}</td></tr>`).join('')||`<tr><td colspan="4" class="muted">No entries in the ${perName().toLowerCase()}. Choose a longer period to see more.</td></tr>`}</tbody></table></div></div>
+ ${(()=>{const ac=acctOf(b),want=(b.ddWant||[]).some(d=>d.unit===x.unit);return `<div class="grid"><div class="panel"><h3>How to pay</h3><p>Pay by standing order or bank transfer to:</p><p><b>${esc(ac.name)}</b><br>Sort code ${esc(ac.sort)} · Account ${esc(ac.no)}</p><p>Reference: <b class="payref">${esc(payRef(b,x))}</b></p><p class="muted small">Use this reference every time. Your payment is then matched to your account automatically and your balance updates here.${ac.demo?' These are demo bank details.':''}</p></div><div class="panel"><h3>Direct Debit</h3><p class="small">JFM does not offer Direct Debit yet. Tell us if you would use it, so JFM can see how many residents want it.</p><div class="acts"><button class="btn ${want?'light':''}" data-act="ddWant">${want?'Registered. Remove my interest':'Yes, I would like Direct Debit'}</button></div></div></div>`})()}
  <div class="panel"><h3>Where your service charge goes</h3><div class="tablewrap"><table><thead><tr><th>Heading</th><th class="num">Building budget</th><th class="num">Your share</th></tr></thead><tbody>${b.budget.map(h=>`<tr><td>${esc(h.head)}</td><td class="num">${money(h.budget)}</td><td class="num">${money(Math.round(h.budget/b.units))}</td></tr>`).join('')}</tbody></table></div></div>`;
 },
 'Documents'(b){
@@ -1461,6 +1476,7 @@ const ACT={
   const id=newTask(bn,f.title,f.cat,f.pri,f.note||'No internal note','Created by '+me().name);
   {const t=db.tasks.find(x=>x.id===id);t.due=due;t.owner=uid;if(resp!==uid){const at=new Date().toISOString();t.assign={to:resp,from:uid,status:'Pending',note:'',at,log:[]};asgLog(t,'Sent to '+nameOf(resp)+' when created');notify(resp,`${nameOf(uid)} sent you a new task at ${t.building}: ${t.title}. Due ${fmtDate(due)}.`,null,false,{task:id})}}
   if(f.ref){const t=db.tasks.find(x=>x.id===id);t.ref=f.ref}
+  if(f.rep){const t=db.tasks.find(x=>x.id===id);t.repeat=f.rep;addHist(t,'Repeats '+REPEAT[f.rep].toLowerCase())}
   if(warns.length)addHist(db.tasks.find(x=>x.id===id),'Created anyway after a possible duplicate warning');
   ui.task=id;ui.form=null;ui.nt=null;save();render();toast(resp!==uid?'Task created and sent to '+nameOf(resp):'Task created here and in Asana');confirmFx('created');
  },
@@ -1516,6 +1532,7 @@ const ACT={
   if(text.length>NOTE_MAX)return toast(`Notes can be up to ${NOTE_MAX} characters.`);
   if(kind==='task'&&x.visibility==='Residents'&&MONEY.test(text))return toast('Tenants can see this task, so the note cannot mention money. Change who sees it to Leaseholders only first.');
   (x.notes=x.notes||[]).push({by:nameOf(uid),text,at:new Date().toISOString()});
+  if(kind==='task'){const hit=mentionNotify(x,text);if(hit.length){ui.openNotes=null;save();render();return toast('Note added. '+hit.join(', ')+' notified.')}}
   if(kind==='inv')[x.requestedBy,x.approver].filter((p,i,a)=>p&&p!==uid&&a.indexOf(p)===i).forEach(p=>notify(p,`${nameOf(uid)} added a note on ${money(x.amount)} from ${x.supplier}: ${text}`,x.id));
   ui.openNotes=kind==='task'?null:id;save();render();toast('Note added');
  },
@@ -1937,6 +1954,293 @@ Object.assign(ACT,{
   const ch=accDiff(b,v.figs);closeDlg();if(!ch.length)return toast('The current accounts already match version '+v.n+'.');accApply(b.name,v.figs,ch,null,v)}
 });
 document.addEventListener('input',e=>{if(e.target.id==='rsType'){const g=$('rsGo');if(g)g.disabled=e.target.value.trim().toUpperCase()!=='RESTORE'}});
+/* ---------- V13 client money: account per building, standing order matching, audit pack ---------- */
+const money2=n=>new Intl.NumberFormat('en-GB',{style:'currency',currency:'GBP',minimumFractionDigits:2,maximumFractionDigits:2}).format(n||0);
+const r2=n=>Math.round(n*100)/100;
+function bCode(b){const w=b.name.replace(/[^A-Za-z ]/g,' ').trim().split(/\s+/);let c=(w[0]||'BLD').slice(0,3).toUpperCase();
+ const clash=db.buildings.some(o=>o.name!==b.name&&(o.name.replace(/[^A-Za-z ]/g,' ').trim().split(/\s+/)[0]||'').slice(0,3).toUpperCase()===c);
+ return clash?(c.slice(0,2)+((w[1]||'X')[0]).toUpperCase()):c}
+const payRef=(b,u)=>'JFM '+bCode(b)+' '+u.unit;
+const normRef=s=>String(s||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+function acctOf(b){const i=Math.max(0,NAMES.indexOf(b.name));return Object.assign({bank:'Bank to confirm',name:'JFM Client Account, '+b.name,sort:'00-00-'+String(10+i).padStart(2,'0'),no:'9000'+String(1000+i*37).slice(-4),opening:0,demo:true},b.acct||{})}
+const bankOf=b=>(db.bank||[]).filter(t=>t.building===b.name);
+const bankBal=b=>r2(acctOf(b).opening+sum(bankOf(b).filter(t=>t.src!=='manual'),t=>t.amount));
+const bankReview=b=>bankOf(b).filter(t=>t.src!=='manual'&&(t.status==='Unmatched'||t.status==='Suggested'));
+const paidBank=(b,x)=>bankOf(b).filter(t=>t.status==='Matched'&&t.unit===x.unit&&t.amount>0&&!(t.src!=='manual'&&t.link));
+const lastRec=b=>(b.recs||[]).slice(-1)[0];
+function unitByRef(b,text){const n=normRef(text),c=bCode(b);for(const u of b.unitsList){if(new RegExp('JFM'+c+'0*'+u.unit+'(?!\\d)').test(n))return u}return null}
+function unitByName(b,text){const t=' '+String(text||'').toUpperCase().replace(/[^A-Z ]/g,' ')+' ';const hits=b.unitsList.filter(u=>u.leaseholder&&t.includes(' '+u.leaseholder.toUpperCase()+' '));return hits.length===1?hits[0]:null}
+function payApply(b,t,u,how){u.balance=r2(u.balance-t.amount);t.unit=u.unit;t.status='Matched';t.how=how;addHist(t,`Matched to Flat ${u.unit} (${u.leaseholder}) by ${how.toLowerCase()}`)}
+function payUndo(b,t){const u=b.unitsList.find(x=>x.unit===t.unit);if(u&&t.status==='Matched'&&t.amount>0)u.balance=r2(u.balance+t.amount)}
+/* CSV */
+function csvRows(txt){const out=[];let row=[],f='',q=false;txt=String(txt).replace(/^﻿/,'');
+ for(let i=0;i<txt.length;i++){const c=txt[i];if(q){if(c==='"'){if(txt[i+1]==='"'){f+='"';i++}else q=false}else f+=c}
+  else if(c==='"')q=true;else if(c===','){row.push(f);f=''}else if(c==='\n'||c==='\r'){if(c==='\r'&&txt[i+1]==='\n')i++;row.push(f);out.push(row);row=[];f=''}else f+=c}
+ if(f!==''||row.length){row.push(f);out.push(row)}return out.filter(r=>r.some(c=>String(c).trim()!==''))}
+const MON={jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12};
+function toIso(s){s=String(s||'').trim();let m;
+ if(m=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))return `${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`;
+ if(m=s.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})$/)){const y=m[3].length===2?'20'+m[3]:m[3];return `${y}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`}
+ if(m=s.match(/^(\d{1,2})[\s\-]([A-Za-z]{3})[A-Za-z]*[\s\-](\d{2,4})$/)){const mo=MON[m[2].toLowerCase()];if(mo){const y=m[3].length===2?'20'+m[3]:m[3];return `${y}-${String(mo).padStart(2,'0')}-${m[1].padStart(2,'0')}`}}
+ return null}
+const num=s=>{s=String(s??'').replace(/[£,\s]/g,'');if(!s)return 0;const neg=/^\(.*\)$/.test(s)||/^-/.test(s)||/DR$/i.test(s);const v=parseFloat(s.replace(/[()\-]|CR$|DR$/gi,''));return isNaN(v)?0:(neg?-v:v)};
+function parseBank(txt){const rows=csvRows(txt);if(rows.length<2)return{err:'The file has no rows. Export a CSV statement from online banking and try again.'};
+ let h=-1;for(let i=0;i<Math.min(rows.length,10);i++){if(rows[i].some(c=>/date/i.test(c))){h=i;break}}
+ if(h<0)return{err:'Could not find a Date column. The first rows must include headings such as Date, Description and Amount.'};
+ const hd=rows[h].map(c=>String(c).trim().toLowerCase()),ix=re=>hd.findIndex(c=>re.test(c));
+ const cD=ix(/date/),cA=ix(/^(amount|value|amount \(gbp\)|amount gbp)$/),cIn=ix(/paid in|money in|credit|receipts?$|^in$/),cOut=ix(/paid out|money out|debit|payments?$|^out$/);
+ const cT=hd.map((c,i)=>/desc|detail|narrat|reference|payee|memo|transaction|counter|name|type/.test(c)&&i!==cD&&i!==cA&&i!==cIn&&i!==cOut?i:-1).filter(i=>i>=0);
+ if(cA<0&&cIn<0&&cOut<0)return{err:'Could not find the money columns. Use either an Amount column, or Paid in and Paid out columns.'};
+ const list=[],bad=[];rows.slice(h+1).forEach((r,k)=>{const d=toIso(r[cD]);const amt=cA>=0?num(r[cA]):r2(num(r[cIn])-Math.abs(num(r[cOut])));
+  if(!d){if(r.join('').trim())bad.push(h+k+2);return}if(!amt)return;list.push({date:d,desc:cT.map(i=>String(r[i]||'').trim()).filter(Boolean).join(' · ')||'No description',amount:r2(amt)})});
+ if(!list.length)return{err:'No transactions found. Check the file has dates and amounts.'};return{list,bad}}
+function bankImport(b,list,file){const seen=new Set(bankOf(b).map(t=>t.date+'|'+t.amount+'|'+t.desc)),batch=newId('BI'),at=new Date().toISOString();
+ let n=0,auto=0,sug=0,unm=0,dup=0,paidInv=0;
+ list.forEach(x=>{const k=x.date+'|'+x.amount+'|'+x.desc;if(seen.has(k)){dup++;return}seen.add(k);
+  const t={id:newId('BT'),building:b.name,date:x.date,desc:x.desc,amount:x.amount,status:'Unmatched',unit:null,how:'',batch,file:file||'',importedAt:at,importedBy:nameOf(uid),history:[]};
+  addHist(t,'Imported from '+(file||'bank statement'));
+  if(x.amount>0&&manualLink(b,t)){auto++}else if(x.amount>0){const u=unitByRef(b,x.desc);if(u){payApply(b,t,u,'Reference');auto++}else{const s=unitByName(b,x.desc);if(s){t.status='Suggested';t.unit=s.unit;addHist(t,`Suggested Flat ${s.unit} (${s.leaseholder}): name found, no reference`);sug++}else unm++}}
+  else{const v=db.invoices.find(v=>v.building===b.name&&v.status==='Approved'&&Math.abs(v.amount+x.amount)<0.01&&x.desc.toUpperCase().includes(String(v.supplier).split(' ')[0].toUpperCase()));
+   if(v){v.status='Paid';v.paidAt=at;addHist(v,'Marked paid from bank statement, '+fmtDate(x.date));t.status='Matched';t.inv=v.id;t.how='Invoice';addHist(t,`Matched to invoice ${v.id} from ${v.supplier}`);paidInv++}else unm++}
+  db.bank.push(t);n++});
+ sync('Bank',`Statement imported for ${b.name} by ${nameOf(uid)}: ${n} new, ${auto} matched by reference${paidInv?', '+paidInv+' invoice'+(paidInv===1?'':'s')+' paid':''}, ${sug+unm} to review${dup?', '+dup+' already imported':''}`,b.name);
+ save();render();toast(n?`${n} imported. ${auto+paidInv} matched automatically, ${sug+unm} to review.`:'Nothing new. These transactions were already imported.')}
+function sampleStatement(b){const ac=acctOf(b),owe=b.unitsList.filter(u=>u.balance>0),clear=b.unitsList.filter(u=>u.balance<=0),annual=Math.round(sum(b.budget,h=>h.budget)/b.units),so=r2(annual/12),d=k=>iso(-k);
+ const L=[['Date','Description','Paid in','Paid out']];
+ owe.slice(0,3).forEach((u,k)=>L.push([d(20-k*3),`FASTER PAYMENT ${u.leaseholder.toUpperCase()} ${payRef(b,u)}`,u.balance.toFixed(2),'']));
+ clear.slice(0,5).forEach((u,k)=>L.push([d(15-k),`STO ${u.leaseholder.toUpperCase()} REF ${payRef(b,u).replace(/ /g,'')}`,so.toFixed(2),'']));
+ const nm=owe[3]||clear[6];if(nm)L.push([d(9),`BANK GIRO CREDIT MRS ${nm.leaseholder.toUpperCase()} SERVICE CHG`,(nm.balance>0?nm.balance:so).toFixed(2),'']);
+ L.push([d(7),'BGC J SMITH FLAT PAYMENT','250.00','']);
+ const v=db.invoices.find(v=>v.building===b.name&&v.status==='Approved');if(v)L.push([d(5),`${v.supplier.toUpperCase()} ${v.id}`,'',v.amount.toFixed(2)]);
+ L.push([d(2),'ACCOUNT FEE','','12.50']);
+ return L.map(r=>r.map(c=>/[",]/.test(c)?'"'+c.replace(/"/g,'""')+'"':c).join(',')).join('\n')}
+async function bankUpload(f){const b=B();if(!b||!ok(b.name))return;if(!/\.csv$/i.test(f.name)&&f.type!=='text/csv')return toast('Please choose a CSV file exported from online banking.');
+ const r=parseBank(await f.text());if(r.err)return toast(r.err);bankImport(b,r.list,f.name);if(r.bad.length)setTimeout(()=>toast(`Skipped ${r.bad.length} row${r.bad.length===1?'':'s'} with no readable date (row ${r.bad.slice(0,3).join(', ')}).`),3000)}
+document.addEventListener('change',e=>{const el=e.target;if(el.dataset&&el.dataset.bankfile&&el.files&&el.files[0]){const f=el.files[0];el.value='';bankUpload(f)}});
+function bankRow(b,t,edit){const u=t.unit&&b.unitsList.find(x=>x.unit===t.unit);
+ const st=t.status==='Matched'?pill(t.inv?'Invoice '+t.inv:'Flat '+t.unit,'good'):t.status==='Suggested'?pill('Suggested: Flat '+t.unit,'warn'):t.status==='Reviewed'?pill(t.cat||'Reviewed'):pill('To review','crit');
+ let act='';if(edit){
+  if(t.status==='Suggested')act=`<button class="btn" data-act="bkOk" data-id="${t.id}">Confirm</button><button class="btn light" data-act="bkNo" data-id="${t.id}">Not this flat</button>`;
+  else if(t.status==='Unmatched')act=t.amount>0?`<select data-bkunit="${t.id}" aria-label="Match to flat"><option value="">Match to flat…</option>${b.unitsList.map(x=>`<option value="${esc(x.unit)}">Flat ${esc(x.unit)}, ${esc(x.leaseholder)}${x.balance>0?' (owes '+money(x.balance)+')':''}</option>`).join('')}</select><button class="btn light" data-act="bkOther" data-id="${t.id}">Not a leaseholder</button>`:`<button class="btn light" data-act="bkOther" data-id="${t.id}">Mark reviewed</button>`;
+  else if(t.status==='Matched'&&!t.inv||t.status==='Reviewed')act=`<button class="btn light" data-act="bkUndo" data-id="${t.id}">Undo</button>`}
+ return `<tr><td>${fmtDate(t.date)}</td><td>${esc(t.desc)}${u&&t.status==='Matched'?`<br><span class="muted small">${esc(u.leaseholder)} · ${esc(t.how)}</span>`:''}${histBlock(t)}</td><td class="num">${t.amount>0?money2(t.amount):''}</td><td class="num">${t.amount<0?money2(-t.amount):''}</td><td>${st}</td><td><div class="acts" style="margin:0">${act}</div></td></tr>`}
+function clientAccountTab(b){const ac=acctOf(b),edit=ok(b.name),all=bankOf(b).filter(t=>t.src!=='manual'),inP=all.filter(t=>inPer(t.date)).sort((a,z)=>z.date.localeCompare(a.date)),rv=bankReview(b),lr=lastRec(b),dd=(b.ddWant||[]);
+ const rin=sum(inP.filter(t=>t.amount>0),t=>t.amount),rout=-sum(inP.filter(t=>t.amount<0),t=>t.amount);
+ return `<div class="grid four">${tile('Client account balance',money2(bankBal(b)))}${tile('To review',rv.length)}${tile('Received in period',money2(rin))}${tile('Arrears',money(arrears(b)))}</div>
+ <div class="grid"><div class="panel"><div class="flex"><h3>Client money account</h3><span class="tags">${ac.demo?pill('Demo details','warn'):''}${edit?`<button class="btn light" data-act="form" data-id="acct">${ui.form==='acct'?'Cancel':'Edit'}</button>`:''}</span></div>
+ ${ui.form==='acct'?`<div class="fgrid"><label>Bank<input id="acBank" value="${esc(ac.bank)}"></label><label>Account name<input id="acName" value="${esc(ac.name)}"></label><label>Sort code<input id="acSort" value="${esc(ac.sort)}" inputmode="numeric"></label><label>Account number<input id="acNo" value="${esc(ac.no)}" inputmode="numeric"></label><label>Opening balance before first import (£)<input id="acOpen" type="number" step="0.01" value="${ac.opening}"></label></div><div class="acts"><button class="btn" data-act="acctSave">Save account details</button></div>`
+ :`<p><b>${esc(ac.name)}</b><br>${esc(ac.bank)} · Sort code ${esc(ac.sort)} · Account ${esc(ac.no)}</p><p class="muted small">Money for ${esc(b.name)} is held here only, separate from every other building. Opening balance ${money2(ac.opening)}.</p>`}
+ <p class="small">Each leaseholder pays by standing order with their own reference, for example <b>${esc(payRef(b,b.unitsList[0]))}</b>. Payments with a reference are matched automatically.</p>
+ <div class="acts">${dlBtn('xRefs',null,'Payment references, Excel')}${dlBtn('xAudit',null,'Audit pack, Excel')}</div></div>
+ <div class="panel"><h3>Import bank statement</h3>${edit?`<p class="muted small">Export a CSV statement from online banking for this account. Columns can be Date, Description and Amount, or Paid in and Paid out. Transactions already imported are skipped.</p>
+ <div class="acts"><label class="btn dlup">${ico('up')} Upload CSV statement<input type="file" accept=".csv,text/csv" data-bankfile="1"></label><button class="btn light" data-act="bkSample">Load sample statement</button></div>`:'<p class="muted">Only staff on this building can import statements.</p>'}
+ ${(t=>t?`<p class="small stamp">Last import: ${esc(t.file||'statement')} by ${esc(t.importedBy)} ${when(t.importedAt)}</p>`:'<p class="muted small">No statements imported yet.</p>')(all.slice().sort((a,z)=>(z.importedAt||'').localeCompare(a.importedAt||''))[0])}
+ <h3 style="margin-top:16px">Direct Debit interest</h3><p class="small">${dd.length?`<b>${dd.length} flat${dd.length===1?'':'s'}</b> asked for Direct Debit: ${dd.map(x=>'Flat '+esc(x.unit)).join(', ')}.`:'No leaseholders have asked yet.'}</p><p class="muted small">Leaseholders can say they want Direct Debit from their account page. Use this to judge whether a lower cost provider is worth setting up.</p></div></div>
+ <div class="panel"><div class="flex"><h3>Needs review</h3>${pill(rv.length+' item'+(rv.length===1?'':'s'),rv.length?'crit':'good')}</div>${rv.length?`<div class="tablewrap"><table><thead><tr><th>Date</th><th>Detail</th><th class="num">In</th><th class="num">Out</th><th>Status</th><th></th></tr></thead><tbody>${rv.map(t=>bankRow(b,t,edit)).join('')}</tbody></table></div>`:'<p class="muted">Everything is matched.</p>'}</div>
+ <div class="panel"><div class="flex"><h3>Bank transactions</h3><span class="small">${money2(rin)} in · ${money2(rout)} out</span></div>${inP.length?`<div class="tablewrap"><table><thead><tr><th>Date</th><th>Detail</th><th class="num">In</th><th class="num">Out</th><th>Status</th><th></th></tr></thead><tbody>${inP.map(t=>bankRow(b,t,edit)).join('')}</tbody></table></div>`:perEmpty('bank transactions')}</div>
+ ${manualBlock(b)}
+ <div class="panel"><h3>Bank reconciliation</h3><p class="small">Platform balance: <b>${money2(bankBal(b))}</b> (opening ${money2(ac.opening)} plus all imported transactions).${(n=>n.length?` Cheques entered by hand but not yet on a statement: <b>${money2(sum(n,m=>m.amount))}</b>.`:'')(manOf(b).filter(m=>m.status==='Matched'&&!m.link&&m.method!=='Cash'))}</p>
+ ${edit?`<div class="fgrid"><label>Closing balance on the bank statement (£)<input id="recBal" type="number" step="0.01"></label><label>Statement date<input id="recDate" type="date" value="${today()}"></label></div><div class="acts"><button class="btn" data-act="bkRec">Reconcile</button></div>`:''}
+ ${(b.recs||[]).slice().reverse().map(r=>`<div class="row flex"><span><b>${fmtDate(r.date)}</b> · bank ${money2(r.bank)} · platform ${money2(r.platform)}<br><span class="muted small">${esc(r.by)} ${when(r.at)}${r.open?' · '+r.open+' item'+(r.open===1?'':'s')+' unreviewed':''}</span></span>${pill(r.diff===0&&!r.open?'Reconciled':r.diff===0?'Balanced, items open':'Difference '+money2(r.diff),r.diff===0&&!r.open?'good':r.diff===0?'warn':'crit')}</div>`).join('')||'<p class="muted small">No reconciliations yet.</p>'}</div>`}
+Object.assign(ACT,{
+ bkSample(){const b=B();if(!ok(b.name))return;askSure({title:'Load a sample statement?',desc:`This adds demo bank transactions to ${esc(b.name)} so you can see matching work. Matched payments reduce leaseholder balances.`,ok:'Load sample',lines:[]},()=>{const r=parseBank(sampleStatement(b));if(!r.err)bankImport(b,r.list,'Sample statement.csv')})},
+ bkOk(id){const b=B(),t=db.bank.find(x=>x.id===id);if(!t||!ok(b.name)||t.status!=='Suggested')return;const u=b.unitsList.find(x=>x.unit===t.unit);if(!u)return;payApply(b,t,u,'Manual check');sync('Bank',`Payment ${money2(t.amount)} confirmed to Flat ${u.unit}, ${b.name}, by ${nameOf(uid)}`,b.name);save();render();toastUndo(`${money2(t.amount)} matched to Flat ${u.unit}`,()=>{payUndo(b,t);t.status='Suggested';addHist(t,'Match undone');save();render()})},
+ bkNo(id){const b=B(),t=db.bank.find(x=>x.id===id);if(!t||!ok(b.name))return;addHist(t,`Not Flat ${t.unit}`);t.status='Unmatched';t.unit=null;save();render()},
+ bkOther(id){const b=B(),t=db.bank.find(x=>x.id===id);if(!t||!ok(b.name))return;const cat=t.amount<0?(/fee|charge/i.test(t.desc)?'Bank charge':'Payment reviewed'):'Not a leaseholder';t.status='Reviewed';t.cat=cat;addHist(t,'Marked '+cat.toLowerCase());save();render();toastUndo('Marked '+cat.toLowerCase(),()=>{t.status='Unmatched';t.cat='';addHist(t,'Review undone');save();render()})},
+ bkUndo(id){const b=B(),t=db.bank.find(x=>x.id===id);if(!t||!ok(b.name))return;askSure({title:'Undo this match?',desc:t.status==='Matched'?`${money2(t.amount)} will be taken off Flat ${t.unit}'s payments and the balance goes back up.`:'The transaction goes back to the review list.',ok:'Undo',lines:[]},()=>{if(t.status==='Matched')payUndo(b,t);addHist(t,'Match undone by '+nameOf(uid));t.status='Unmatched';t.unit=null;t.cat='';sync('Bank',`Match undone on ${money2(t.amount)}, ${b.name}`,b.name);save();render()})},
+ acctSave(){const b=B();if(!ok(b.name))return;const v=id=>(($(id)||{}).value||'').trim();const sort=v('acSort'),no=v('acNo').replace(/\s/g,'');
+  if(sort&&!/^\d{2}-?\d{2}-?\d{2}$/.test(sort))return toast('Sort code should be six digits, like 12-34-56.');if(no&&!/^\d{8}$/.test(no))return toast('Account number should be eight digits.');
+  const before=acctOf(b);askSure({title:'Save account details?',desc:`Leaseholders at ${esc(b.name)} will see these details on their account page when paying.`,ok:'Save',lines:[['Bank',esc(v('acBank')||before.bank)],['Account name',esc(v('acName')||before.name)],['Sort code',esc(sort||before.sort)],['Account number',esc(no||before.no)]]},()=>{b.acct={bank:v('acBank')||before.bank,name:v('acName')||before.name,sort:sort.replace(/^(\d{2})-?(\d{2})-?(\d{2})$/,'$1-$2-$3')||before.sort,no:no||before.no,opening:r2(parseFloat(v('acOpen'))||0),demo:false};addHist(b,'Client account details updated');sync('Bank',`Client account details updated for ${b.name} by ${nameOf(uid)}`,b.name);ui.form=null;save();render();toast('Account details saved')})},
+ bkRec(){const b=B();if(!ok(b.name))return;const raw=(($('recBal')||{}).value||'').trim();if(raw==='')return toast('Enter the closing balance from the bank statement.');const bank=r2(parseFloat(raw)),plat=bankBal(b),diff=r2(bank-plat),open=bankReview(b).length,date=($('recDate')||{}).value||today();
+  (b.recs=b.recs||[]).push({date,bank,platform:plat,diff,open,by:nameOf(uid),at:new Date().toISOString()});addHist(b,`Bank reconciliation ${fmtDate(date)}: difference ${money2(diff)}`);sync('Bank',`Reconciliation for ${b.name}: bank ${money2(bank)}, platform ${money2(plat)}, difference ${money2(diff)}`,b.name);save();render();toast(diff===0?(open?'Balances agree. Review the open items to finish.':'Reconciled. Balances agree.'):'Difference of '+money2(diff)+'. Check for missing or duplicate transactions.')},
+ ddWant(){const b=B(),x=myUnit();if(me().role!=='leaseholder'||!x)return;b.ddWant=b.ddWant||[];const i=b.ddWant.findIndex(d=>d.unit===x.unit);
+  if(i>=0){b.ddWant.splice(i,1);sync('Accounts',`Flat ${x.unit} withdrew Direct Debit interest, ${b.name}`,b.name);save();render();return toast('Removed. You can ask again any time.')}
+  b.ddWant.push({unit:x.unit,at:new Date().toISOString(),by:me().name});sync('Accounts',`Flat ${x.unit} asked for Direct Debit, ${b.name}`,b.name);save();render();toast('Thank you. JFM can see you would like Direct Debit.')},
+ xRefs(){const b=B();if(!staff()||!canSee(b.name))return;const ac=acctOf(b);toExcel('Payment_references_'+fileSafe(b.name)+'_'+today(),[{name:'References',rows:[['Standing order references, '+b.name],['Pay to: '+ac.name+', sort code '+ac.sort+', account '+ac.no],[stampLine()],[],['Flat','Leaseholder','Reference','Balance today'],...b.unitsList.map(u=>['Flat '+u.unit,u.leaseholder,payRef(b,u),u.balance])]}])},
+ xAudit(){const b=B();if(!staff()||!canSee(b.name))return;const ac=acctOf(b),tx=bankOf(b).filter(t=>t.src!=='manual'&&inPer(t.date)).sort((a,z)=>a.date.localeCompare(z.date)),inv=db.invoices.filter(v=>v.building===b.name&&inPer(invDate(v))),pos=(db.pos||[]).filter(p=>p.building===b.name&&inPer(p.raisedAt)),lr=lastRec(b);
+  const hs=x=>(x.history||[]).map(h=>typeof h==='string'?h:`${h.text} (${h.by}, ${new Date(h.at).toLocaleString('en-GB')})`).join(' | ');
+  toExcel('Audit_pack_'+fileSafe(b.name)+'_'+perFile(),[
+   {name:'Summary',rows:[['Audit pack, '+b.name],['Period: '+perName()],[stampLine()],[],['Client account',ac.name],['Bank',ac.bank],['Sort code',ac.sort],['Account number',ac.no],['Opening balance',ac.opening],['Receipts in period',r2(sum(tx.filter(t=>t.amount>0),t=>t.amount))],['Payments in period',r2(-sum(tx.filter(t=>t.amount<0),t=>t.amount))],['Platform balance today',bankBal(b)],['Items to review',bankReview(b).length],['Last reconciliation',lr?fmtDate(lr.date)+', difference '+lr.diff:'None'],['Arrears today',arrears(b)],['Reserve fund',b.reserve],['Service charge year end',b.yearEnd]]},
+   {name:'Bank transactions',rows:[['Date','Description','Paid in','Paid out','Status','Matched to','How','Imported by','Imported at','File','History'],...tx.map(t=>[t.date,t.desc,t.amount>0?t.amount:'',t.amount<0?-t.amount:'',t.status==='Reviewed'?t.cat:t.status,t.inv?'Invoice '+t.inv:t.unit?'Flat '+t.unit:'',t.how||'',t.importedBy,new Date(t.importedAt).toLocaleString('en-GB'),t.file,hs(t)])]},
+   {name:'Leaseholder ledger',rows:[['Flat','Leaseholder','Reference','Received in period','Balance today'],...b.unitsList.map(u=>['Flat '+u.unit,u.leaseholder,payRef(b,u),r2(sum(paidBank(b,u).filter(t=>inPer(t.date)),t=>t.amount)),u.balance])]},
+   {name:'Supplier invoices',rows:[['Invoice','Date','Supplier','Description','Heading','Amount','Status','Purchase order','Requested by','Decided by','Decided at','Paid at','History'],...inv.map(v=>[v.id,invDate(v)||'',v.supplier,v.desc,v.head,v.amount,v.status,v.po||'',v.requestedBy?nameOf(v.requestedBy):'',v.decidedBy||'',v.decidedAt?new Date(v.decidedAt).toLocaleString('en-GB'):'',v.paidAt?new Date(v.paidAt).toLocaleString('en-GB'):'',hs(v)])]},
+   {name:'Purchase orders',rows:[['Order','Raised','Supplier','Description','Amount','Status','History'],...pos.map(p=>[p.id,p.raisedAt?new Date(p.raisedAt).toLocaleDateString('en-GB'):'',p.supplier||p.contractor||'',p.desc||p.title||'',p.amount||p.total||'',p.status||'',hs(p)])]},
+   {name:'Payments entered by hand',rows:[['Received','Flat','Leaseholder','Method','Cheque or receipt','Amount','Note','Entered by','Entered at','Checked by','Checked at','Seen on bank statement','Status','Reversed by','Reversed at','Reason','History'],...manOf(b).filter(m=>inPer(m.date)).map(m=>{const u=b.unitsList.find(x=>x.unit===m.unit)||{};return[m.date,'Flat '+m.unit,u.leaseholder||'',m.method,m.chq||'',m.amount,m.note||'',m.enteredBy,new Date(m.enteredAt).toLocaleString('en-GB'),m.verifiedBy||'Not checked',m.verifiedAt?new Date(m.verifiedAt).toLocaleString('en-GB'):'',m.bankedOn||(m.method==='Cash'?'Cash':'Not yet'),m.status,m.revBy||'',m.revAt?new Date(m.revAt).toLocaleString('en-GB'):'',m.revWhy||'',hs(m)]})]},
+   {name:'Reconciliations',rows:[['Statement date','Bank balance','Platform balance','Difference','Items open','By','At'],...(b.recs||[]).map(r=>[r.date,r.bank,r.platform,r.diff,r.open,r.by,new Date(r.at).toLocaleString('en-GB')])]},
+   {name:'Change log',rows:[['When','By','System','Change'],...db.sync.filter(s=>s.building===b.name&&inPer(s.at)).map(s=>[new Date(s.at).toLocaleString('en-GB'),s.by,s.system,s.text])]}]);
+  sync('Bank',`Audit pack downloaded for ${b.name} by ${nameOf(uid)}`,b.name);save()}
+});
+document.addEventListener('change',e=>{const el=e.target;if(el.dataset&&el.dataset.bkunit&&el.value){const b=B(),t=db.bank.find(x=>x.id===el.dataset.bkunit),u=b&&b.unitsList.find(x=>x.unit===el.value);if(!t||!u||!ok(b.name))return;
+ payApply(b,t,u,'Manual match');sync('Bank',`Payment ${money2(t.amount)} matched to Flat ${u.unit}, ${b.name}, by ${nameOf(uid)}`,b.name);save();render();toastUndo(`${money2(t.amount)} matched to Flat ${u.unit}`,()=>{payUndo(b,t);t.status='Unmatched';t.unit=null;addHist(t,'Match undone');save();render()})}});
+
+/* ---------- V13.1 Asana gaps: checklist, @mentions, files, repeating tasks ---------- */
+const REPEAT={'':'Does not repeat',week:'Every week',month:'Every month',quarter:'Every 3 months',year:'Every year'};
+function addRepeat(d,r){const t=new Date(d+'T00:00:00');if(r==='week')t.setDate(t.getDate()+7);else if(r==='month')t.setMonth(t.getMonth()+1);else if(r==='quarter')t.setMonth(t.getMonth()+3);else if(r==='year')t.setFullYear(t.getFullYear()+1);return t.toISOString().slice(0,10)}
+let spawning=false;
+function spawnRepeats(){if(spawning)return;spawning=true;try{(db.tasks||[]).forEach(t=>{if(!t.repeat||t.stage!==4||t.nextId)return;
+ let due=addRepeat(t.due||today(),t.repeat);while(due<today())due=addRepeat(due,t.repeat);
+ const id=newTask(t.building,t.title,t.category,t.priority,t.internal,'Repeats '+REPEAT[t.repeat].toLowerCase()+', created when '+t.id+' was completed'),n=db.tasks.find(x=>x.id===id);
+ Object.assign(n,{due,repeat:t.repeat,owner:t.owner,visibility:t.visibility,description:t.description,prevId:t.id,subs:(t.subs||[]).map(s=>({id:newId('C'),text:s.text,done:false}))});
+ t.nextId=id;addHist(t,'Next one created: '+id+', due '+fmtDate(due))})}finally{spawning=false}}
+const subProg=t=>{const s=t.subs||[];return s.length?`${s.filter(x=>x.done).length} of ${s.length} done`:''};
+function subsBlock(t){const s=t.subs||[],ed=ok(t.building),w=canWork(t);
+ return `<h3 style="margin-top:14px">Checklist${s.length?' ('+subProg(t)+')':''}</h3>${s.length?`<div class="bar slim"><span style="width:${Math.round(s.filter(x=>x.done).length/s.length*100)}%"></span></div>`:''}
+ <div class="subs">${s.map(x=>`<div class="subrow ${x.done?'done':''}"><label class="check"><input type="checkbox" data-act="subTick" data-id="${t.id}" data-x="${x.id}" ${x.done?'checked':''} ${w?'':'disabled'}> <span>${esc(x.text)}</span></label>${x.done&&x.by?`<span class="muted small">${esc(x.by)}</span>`:''}${ed?`<button class="btn link sm" data-act="subDel" data-id="${t.id}" data-x="${x.id}" aria-label="Remove ${esc(x.text)}">Remove</button>`:''}</div>`).join('')||'<p class="muted small">Break the job into steps. Each step can be ticked off.</p>'}</div>
+ ${ed?`<div class="flex subadd"><input id="sub_${t.id}" data-subadd="${t.id}" placeholder="Add a step, then press Enter" maxlength="120" autocomplete="off"><button class="btn light" data-act="subAdd" data-id="${t.id}">Add step</button></div>`:''}`}
+function filesBlock(t){const f=t.files||[],ed=ok(t.building);
+ return `<h3 style="margin-top:14px">Files${f.length?' ('+f.length+')':''}</h3>${f.map(x=>`<div class="row flex"><span><b>${esc(x.name)}</b><br><span class="muted small">${Math.max(1,Math.round(x.size/1024))} KB · ${esc(x.by)} ${when(x.at)}${x.url?'':' · on the device that added it'}</span></span><span class="tags"><button class="btn light sm" data-act="tfOpen" data-id="${t.id}" data-x="${x.id}">Download</button>${ed?`<button class="btn link sm" data-act="tfDel" data-id="${t.id}" data-x="${x.id}">Remove</button>`:''}</span></div>`).join('')||'<p class="muted small">No files yet. Add quotes, photos, certificates or letters.</p>'}
+ ${ed?`<label class="btn light dlup">${ico('up')} Add files<input type="file" multiple data-tfile="${t.id}"></label><p class="muted small">Up to 10 MB each.</p>`:''}`}
+function repeatBlock(t){return ok(t.building)?`<label for="rep_${t.id}">Repeats</label><select id="rep_${t.id}" data-trep="${t.id}">${Object.entries(REPEAT).map(([k,v])=>`<option value="${k}" ${k===(t.repeat||'')?'selected':''}>${v}</option>`).join('')}</select>${t.repeat?`<p class="small muted">When this task is completed, the next one is created automatically${t.nextId?'. Next: '+esc(t.nextId):''}.</p>`:''}`:(t.repeat?`<p class="small">${REPEAT[t.repeat]}</p>`:'')}
+const mentionHtml=s=>esc(s).replace(/@([A-Za-z]+)/g,(m,n)=>users.some(u=>u.short&&u.short.toLowerCase()===n.toLowerCase())?`<b class="mention">${m}</b>`:m);
+function mentionNotify(t,text){const names=[...new Set((text.match(/@([A-Za-z]+)/g)||[]).map(x=>x.slice(1).toLowerCase()))];const hit=[];
+ names.forEach(n=>{const u=users.find(u=>u.short&&u.short.toLowerCase()===n&&!['leaseholder','tenant'].includes(u.role));if(u&&u.id!==uid){notify(u.id,`${nameOf(uid)} mentioned you on ${t.title} at ${t.building}: ${text}`,null,false,{task:t.id});hit.push(u.short)}});return hit}
+async function addTaskFiles(id,files){const t=db.tasks.find(x=>x.id===id);if(!t||!ok(t.building))return;t.files=t.files||[];let added=0,big=0;
+ for(const f of files){if(f.size>10*1024*1024){big++;continue}const fid=newId('F');try{await mediaPut(fid,f)}catch(e){}mediaURL[fid]=URL.createObjectURL(f);let url=null;
+  if(live&&sb){try{const path=`tasks/${t.building.replace(/[^A-Za-z0-9]+/g,'-')}/${t.id}/${fid}-${f.name.replace(/[^A-Za-z0-9.]+/g,'_')}`;const up=await sb.storage.from('inspection-media').upload(path,f,{contentType:f.type||'application/octet-stream'});if(!up.error)url=sb.storage.from('inspection-media').getPublicUrl(path).data.publicUrl}catch(e){}}
+  t.files.push({id:fid,name:f.name,size:f.size,type:f.type,url,by:nameOf(uid),at:new Date().toISOString()});addHist(t,'File added: '+f.name);added++}
+ if(added)sync('Asana',`${added} file${added===1?'':'s'} added to ${t.id}: ${t.title}`,t.building);save();render();toast(`${added} file${added===1?'':'s'} added${big?`, ${big} over 10 MB skipped`:''}.${!live&&added?' Files stay on this device until the live database is connected.':''}`)}
+document.addEventListener('change',e=>{const el=e.target;if(!el.dataset)return;
+ if(el.dataset.tfile&&el.files&&el.files.length){const f=[...el.files];el.value='';addTaskFiles(el.dataset.tfile,f)}
+ else if(el.dataset.trep!=null){const t=db.tasks.find(x=>x.id===el.dataset.trep);if(!t||!ok(t.building))return;t.repeat=el.value||'';addHist(t,t.repeat?'Set to repeat: '+REPEAT[t.repeat].toLowerCase():'No longer repeats');sync('Asana',`${t.id} ${t.repeat?'repeats '+REPEAT[t.repeat].toLowerCase():'no longer repeats'}`,t.building);save();render();toast(t.repeat?REPEAT[t.repeat]+'. The next one is created when this is done.':'This task no longer repeats')}});
+document.addEventListener('input',e=>{if(e.target.id==='mpWhy')ui.mpWhy=e.target.value});
+document.addEventListener('keydown',e=>{const el=e.target;if(e.key==='Enter'&&el.dataset&&el.dataset.subadd){e.preventDefault();ACT.subAdd(el.dataset.subadd)}});
+Object.assign(ACT,{
+ subAdd(id){const t=db.tasks.find(x=>x.id===id);if(!t||!ok(t.building))return;const el=$('sub_'+id),v=(el&&el.value||'').trim();if(!v)return toast('Write the step first.');
+  (t.subs=t.subs||[]).push({id:newId('C'),text:v.slice(0,120),done:false});addHist(t,'Step added: '+v);save();render();setTimeout(()=>{const n=$('sub_'+id);if(n)n.focus()},40)},
+ subTick(id,sid){const t=db.tasks.find(x=>x.id===id),s=t&&(t.subs||[]).find(x=>x.id===sid);if(!s||!canWork(t))return;s.done=!s.done;s.by=s.done?me().short:'';s.at=new Date().toISOString();addHist(t,(s.done?'Step done: ':'Step reopened: ')+s.text);
+  const all=t.subs.every(x=>x.done);save();render();if(all&&s.done&&t.stage<4)toast('All steps done. Mark the task done when you are ready.')},
+ subDel(id,sid){const t=db.tasks.find(x=>x.id===id);if(!t||!ok(t.building))return;const i=(t.subs||[]).findIndex(x=>x.id===sid);if(i<0)return;const [s]=t.subs.splice(i,1);addHist(t,'Step removed: '+s.text);save();render();toastUndo('Step removed',()=>{t.subs.splice(i,0,s);addHist(t,'Step restored: '+s.text);save();render()})},
+ async tfOpen(id,fid){const t=db.tasks.find(x=>x.id===id),f=t&&(t.files||[]).find(x=>x.id===fid);if(!f||!canSee(t.building))return;
+  let blob=null;if(f.url){try{blob=await (await fetch(f.url)).blob()}catch(e){}}if(!blob){try{blob=await mediaGet(fid)}catch(e){}}
+  if(!blob)return toast('This file is on the device that added it. Connect the live database to share files.');saveBlob(blob,f.name)},
+ tfDel(id,fid){const t=db.tasks.find(x=>x.id===id);if(!t||!ok(t.building))return;const f=(t.files||[]).find(x=>x.id===fid);if(!f)return;
+  askSure({title:'Remove this file?',ok:'Yes, remove',tone:'no',lines:[['File',esc(f.name)],['Task',esc(t.title)]]},()=>{t.files=t.files.filter(x=>x.id!==fid);addHist(t,'File removed: '+f.name);save();render();toast('File removed')})}
+});
+/* ---------- V13.1 payments entered by hand (cheques, cash) ---------- */
+const PMETH=['Cheque','Cash','Bank transfer not yet on statement','Other'];
+const manOf=b=>(db.bank||[]).filter(t=>t.building===b.name&&t.src==='manual');
+function manualBlock(b){const ed=ok(b.name),list=manOf(b).slice().sort((a,z)=>(z.enteredAt||'').localeCompare(a.enteredAt||'')),f=ui.mp||{};
+ const unc=list.filter(m=>m.status==='Matched'&&!m.link&&m.method!=='Cash');
+ return `<div class="panel"><div class="flex"><h3>Payments entered by hand</h3><span class="tags">${unc.length?pill(unc.length+' not yet seen on the bank statement','warn'):''}${ed?`<button class="btn light" data-act="form" data-id="manpay">${ui.form==='manpay'?'Cancel':'Add payment'}</button>`:''}</span></div>
+ <p class="muted small">For cheques, cash and anything paid outside the bank statement. Each entry shows who entered it and when, and a second person can check it. When a cheque appears on an imported statement it is linked to this entry, so it is never counted twice.</p>
+ ${ui.form==='manpay'?`<div class="fgrid"><label>Flat<select id="mpUnit"><option value="">Choose a flat…</option>${b.unitsList.map(u=>`<option value="${esc(u.unit)}" ${f.unit===u.unit?'selected':''}>Flat ${esc(u.unit)}, ${esc(u.leaseholder)}${u.balance>0?' (owes '+money(u.balance)+')':''}</option>`).join('')}</select></label>
+ <label>Amount (£)<input id="mpAmt" type="number" step="0.01" min="0.01"></label><label>Date received<input id="mpDate" type="date" max="${today()}" value="${today()}"></label>
+ <label>Method<select id="mpMeth">${PMETH.map(m=>`<option>${m}</option>`).join('')}</select></label><label>Cheque or receipt number<input id="mpChq" maxlength="30" autocomplete="off"></label><label>Note<input id="mpNote" maxlength="${NOTE_MAX}" autocomplete="off" placeholder="e.g. handed in at the office"></label></div>
+ <div class="acts"><button class="btn" data-act="mpSave">Record payment</button></div>`:''}
+ ${list.length?`<div class="tablewrap"><table><thead><tr><th>Received</th><th>Flat</th><th>Method</th><th class="num">Amount</th><th>Entered</th><th>Checked</th><th>Bank</th><th></th></tr></thead><tbody>${list.map(m=>{const rev=m.status==='Reversed',mine=m.enteredById===uid;
+  return `<tr class="${rev?'muted':''}"><td>${fmtDate(m.date)}</td><td>Flat ${esc(m.unit)}</td><td>${esc(m.method)}${m.chq?' '+esc(m.chq):''}${m.note?`<br><span class="muted small">${esc(m.note)}</span>`:''}${histBlock(m)}</td><td class="num">${rev?'<s>'+money2(m.amount)+'</s>':money2(m.amount)}</td><td class="small">${esc(m.enteredBy)}<br>${when(m.enteredAt)}</td>
+  <td class="small">${rev?pill('Reversed','crit'):m.verifiedBy?pill('Checked by '+m.verifiedBy,'good'):ed&&!mine?`<button class="btn light sm" data-act="mpVerify" data-id="${m.id}">Check</button>`:pill('Awaiting check','warn')}</td>
+  <td class="small">${m.method==='Cash'?'Cash':m.link?'Seen '+fmtDate(m.bankedOn):rev?'':'Not yet'}</td><td>${ed&&!rev?`<button class="btn link sm" data-act="mpRev" data-id="${m.id}">Reverse</button>`:''}</td></tr>`}).join('')}</tbody></table></div>`:'<p class="muted small">No payments entered by hand yet.</p>'}</div>`}
+function manualLink(b,t){if(t.amount<=0)return false;const d=Date.parse(t.date),up=t.desc.toUpperCase();
+ const m=manOf(b).find(m=>m.status==='Matched'&&!m.link&&m.method!=='Cash'&&Math.abs(m.amount-t.amount)<0.01&&d>=Date.parse(m.date)-3*864e5&&d<=Date.parse(m.date)+45*864e5&&(/CHQ|CHEQUE|COUNTER|CREDIT/.test(up)||(m.chq&&up.includes(String(m.chq).toUpperCase()))));
+ if(!m)return false;t.status='Matched';t.unit=m.unit;t.how='Entered by hand';t.link=m.id;m.link=t.id;m.bankedOn=t.date;addHist(t,`Linked to ${m.method.toLowerCase()} entered by ${m.enteredBy} for Flat ${m.unit}. Balance already updated, so not counted again`);addHist(m,'Seen on bank statement '+fmtDate(t.date));return true}
+Object.assign(ACT,{
+ mpSave(){const b=B();if(!ok(b.name))return;const v=id=>(($(id)||{}).value||'').trim(),unit=v('mpUnit'),amt=r2(parseFloat(v('mpAmt'))),date=v('mpDate')||today(),meth=v('mpMeth')||'Cheque',chq=v('mpChq'),note=v('mpNote');
+  ui.mp={unit};if(!unit)return toast('Choose the flat.');if(!(amt>0))return toast('Enter the amount received.');if(date>today())return toast('The date received cannot be in the future.');if(meth==='Cheque'&&!chq)return toast('Add the cheque number, so it can be traced.');
+  const u=b.unitsList.find(x=>x.unit===unit),dup=manOf(b).find(m=>m.status!=='Reversed'&&m.unit===unit&&Math.abs(m.amount-amt)<0.01&&(m.chq&&chq?m.chq===chq:m.date===date));
+  askSure({title:'Record this payment?',ok:'Yes, record payment',warn:dup?[`<b>Possible duplicate.</b> ${money2(dup.amount)} for Flat ${esc(unit)} was already entered by ${esc(dup.enteredBy)} ${when(dup.enteredAt)}.`]:[],lines:[['Flat',`Flat ${esc(unit)}, ${esc(u.leaseholder)}`],['Amount',money2(amt)],['Method',esc(meth)+(chq?' '+esc(chq):'')],['Received',fmtDate(date)],['Balance',`${money2(u.balance)} → <b>${money2(r2(u.balance-amt))}</b>`],['Entered by',esc(nameOf(uid))]]},()=>{
+   const at=new Date().toISOString(),m={id:newId('MP'),src:'manual',building:b.name,date,desc:meth+(chq?' '+chq:'')+' from '+u.leaseholder,amount:amt,method:meth,chq,note,unit,status:'Matched',how:'Entered by hand',enteredBy:nameOf(uid),enteredById:uid,enteredAt:at,importedBy:nameOf(uid),importedAt:at,file:'Entered by hand',history:[]};
+   u.balance=r2(u.balance-amt);addHist(m,`Entered: ${money2(amt)} ${meth.toLowerCase()} for Flat ${unit}`);db.bank.push(m);
+   sync('Bank',`${meth} ${money2(amt)} for Flat ${unit}, ${b.name}, entered by ${nameOf(uid)}`,b.name);ui.form=null;ui.mp=null;save();render();toast(`${money2(amt)} recorded for Flat ${unit}. Ask a colleague to check it.`)})},
+ mpVerify(id){const b=B(),m=db.bank.find(x=>x.id===id);if(!m||!ok(b.name)||m.enteredById===uid||m.verifiedBy||m.status==='Reversed')return;
+  askSure({title:'Check this payment?',desc:'Confirm you have seen the cheque, cash or receipt and the details match.',ok:'Yes, details match',lines:[['Flat','Flat '+esc(m.unit)],['Amount',money2(m.amount)],['Method',esc(m.method)+(m.chq?' '+esc(m.chq):'')],['Entered by',esc(m.enteredBy)+' '+when(m.enteredAt)]]},()=>{m.verifiedBy=nameOf(uid);m.verifiedAt=new Date().toISOString();addHist(m,'Checked by '+m.verifiedBy);sync('Bank',`${m.method} ${money2(m.amount)} for Flat ${m.unit} checked by ${m.verifiedBy}`,b.name);save();render();toast('Payment checked')})},
+ mpRev(id){const b=B(),m=db.bank.find(x=>x.id===id);if(!m||!ok(b.name)||m.status==='Reversed')return;
+  askSure({title:'Reverse this payment?',desc:'Use this if the cheque bounced or the entry was wrong. The entry stays in the record, marked reversed, and the leaseholder\'s balance goes back up. Write the reason below.',ok:'Yes, reverse',tone:'no',lines:[['Flat','Flat '+esc(m.unit)],['Amount',money2(m.amount)],['Reason',`<input id="mpWhy" maxlength="${NOTE_MAX}" placeholder="e.g. cheque returned unpaid">`]]},()=>{const why=(ui.mpWhy||'').trim()||'No reason given';ui.mpWhy='';
+   const u=b.unitsList.find(x=>x.unit===m.unit);if(u)u.balance=r2(u.balance+m.amount);m.status='Reversed';m.revBy=nameOf(uid);m.revAt=new Date().toISOString();m.revWhy=why;addHist(m,'Reversed: '+why);
+   if(m.link){const t=db.bank.find(x=>x.id===m.link);if(t){t.status='Unmatched';t.unit=null;t.link=null;addHist(t,'Unlinked: hand entry reversed')}}
+   sync('Bank',`${m.method} ${money2(m.amount)} for Flat ${m.unit} reversed by ${m.revBy}: ${why}`,b.name);save();render();toast('Payment reversed')})}
+});
+
+/* ---------- V13.2 phone app, phone alerts, notice board ---------- */
+let installEvt=null;
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvt=e;if(me()&&view.page==='settings')render()});
+const isStandalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+const isIOS=()=>/iphone|ipad|ipod/i.test(navigator.userAgent);
+(function regSW(){try{if('serviceWorker' in navigator&&location.protocol==='https:'&&!/claude\.ai|claudeusercontent/.test(location.host))navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}})();
+const alertsOn=()=>prefOn('palerts')&&'Notification' in window&&Notification.permission==='granted';
+let alerted=(()=>{try{return new Set(JSON.parse(localStorage.getItem('jfm_alerted')||'[]'))}catch(e){return new Set()}})(),alertPrimed=false;
+function phoneAlerts(){if(!me())return;const mine=(db.notes||[]).filter(n=>n.to===uid&&!n.read);
+ if(!alertPrimed){mine.forEach(n=>alerted.add(n.id));alertPrimed=true}
+ const fresh=mine.filter(n=>!alerted.has(n.id));if(!fresh.length)return;fresh.forEach(n=>alerted.add(n.id));
+ try{localStorage.setItem('jfm_alerted',JSON.stringify([...alerted].slice(-400)))}catch(e){}
+ if(!alertsOn()||(document.visibilityState==='visible'&&document.hasFocus()))return;
+ fresh.slice(0,3).forEach(n=>{const o={body:n.text,icon:'icon-192.png',badge:'icon-192.png',tag:n.id};
+  try{if(navigator.serviceWorker&&navigator.serviceWorker.controller)navigator.serviceWorker.ready.then(r=>r.showNotification(n.urgent?'Urgent, JFM':'JFM',o));else new Notification(n.urgent?'Urgent, JFM':'JFM',o)}catch(e){}})}
+function appBody(){const can='Notification' in window,perm=can?Notification.permission:'unsupported';
+ return `<p class="setgroup">PHONE APP</p><div class="panel"><p>${isStandalone()?'<b>Installed.</b> You are using JFM as an app.':installEvt?'Install JFM on this device. It opens full screen from your home screen, like any other app.':isIOS()?'On iPhone or iPad: tap the Share button in Safari, then <b>Add to Home Screen</b>.':'On Android: open the browser menu, then <b>Install app</b> or <b>Add to Home screen</b>. On a computer, use the install icon in the address bar.'}</p>${installEvt&&!isStandalone()?'<div class="acts"><button class="btn" data-act="appInstall">Install app</button></div>':''}<p class="muted small">The app opens the last version you used when there is no signal. New changes appear once you are back online.</p></div>
+ <p class="setgroup">PHONE ALERTS</p><div class="panel"><p>${!can?'This browser cannot show alerts.':perm==='denied'?'Alerts are blocked for this site. Allow notifications for it in your phone or browser settings, then come back here.':alertsOn()?'<b>On.</b> You get an alert for new tasks, approvals, mentions and notices while JFM is open in the background.':'Get an alert on this device for new tasks, approvals, mentions and notices.'}</p>
+ ${can&&perm!=='denied'?`<div class="acts">${alertsOn()?'<button class="btn light" data-act="alertsOff">Turn off</button><button class="btn light" data-act="alertTest">Send a test alert</button>':'<button class="btn" data-act="alertsOnBtn">Turn on alerts</button>'}</div>`:''}
+ <p class="muted small">Alerts arrive while the app or browser tab is open, including in the background. Alerts when the app is fully closed need a push server, planned with the live database move.</p></div>`}
+Object.assign(ACT,{
+ async appInstall(){if(!installEvt)return;installEvt.prompt();try{const r=await installEvt.userChoice;if(r.outcome==='accepted')toast('Installing JFM')}catch(e){}installEvt=null;render()},
+ async alertsOnBtn(){if(!('Notification' in window))return toast('This browser cannot show alerts.');let p=Notification.permission;if(p==='default'){try{p=await Notification.requestPermission()}catch(e){}}
+  if(p==='granted'){setPref('palerts','on');render();toast('Alerts are on for this device')}else{render();toast('Alerts were not allowed.')}},
+ alertsOff(){setPref('palerts','off');render();toast('Alerts are off for this device')},
+ alertTest(){try{const o={body:'This is how JFM alerts will look.',icon:'icon-192.png'};if(navigator.serviceWorker&&navigator.serviceWorker.controller)navigator.serviceWorker.ready.then(r=>r.showNotification('JFM',o));else new Notification('JFM',o);toast('Test alert sent')}catch(e){toast('Could not show an alert here.')}}
+});
+/* Notice board */
+const NAUD=['All residents','Leaseholders'];
+const noticeLive=n=>!n.expires||n.expires>=today();
+const noticesFor=(b,role)=>(db.notices||[]).filter(n=>n.building===b.name&&!n.removed&&noticeLive(n)&&(role==='tenant'?n.aud==='All residents':true)).sort((a,z)=>(z.pinned?1:0)-(a.pinned?1:0)||z.at.localeCompare(a.at));
+function noticeCard(n,staffView){const read=(n.readBy||[]).includes(uid);
+ return `<div class="row ntc ${n.pinned?'pinned':''}"><div class="flex"><b>${esc(n.title)}</b><span class="tags">${n.pinned?pill('Pinned'):''}${staffView?pill(n.aud):!read?pill('New','good'):''}</span></div><p>${esc(n.body).replace(/\n/g,'<br>')}</p>
+ <p class="small muted">${staffView?esc(n.byName)+' · ':''}${when(n.at)}${n.expires?' · shows until '+fmtDate(n.expires):''}${staffView?' · read by '+(n.readBy||[]).length:''}</p>
+ ${staffView&&ok(n.building)?`<div class="acts"><button class="btn light sm" data-act="ntcPin" data-id="${n.id}">${n.pinned?'Unpin':'Pin to top'}</button><button class="btn link sm" data-act="ntcDel" data-id="${n.id}">Take down</button></div>`:!staffView&&!read?`<div class="acts"><button class="btn light sm" data-act="ntcRead" data-id="${n.id}">Mark as read</button></div>`:''}</div>`}
+function noticeStaffPanel(b){const ed=ok(b.name),list=noticesFor(b,'staff'),old=(db.notices||[]).filter(n=>n.building===b.name&&(n.removed||!noticeLive(n)));
+ return `<div class="panel"><div class="flex"><h3>Notice board</h3>${ed?`<button class="btn light" data-act="form" data-id="notice">${ui.form==='notice'?'Cancel':'Post notice'}</button>`:''}</div>
+ <p class="muted small">Notices show at the top of every resident's home page and send them an alert.</p>
+ ${ui.form==='notice'?`<label for="ncTitle">Title</label><input id="ncTitle" maxlength="80" autocomplete="off" placeholder="e.g. Water off on Tuesday 9am to 12pm">
+ <label for="ncBody">Notice</label><textarea id="ncBody" maxlength="1000"></textarea>
+ <div class="form2"><div><label for="ncAud">Who sees it</label><select id="ncAud">${NAUD.map(a=>`<option>${a}</option>`).join('')}</select></div><div><label for="ncExp">Show until (optional)</label><input id="ncExp" type="date" min="${today()}"></div></div>
+ <label class="check"><input type="checkbox" id="ncPin"> Pin to the top</label><label class="check"><input type="checkbox" id="ncMail"> Also email them through Outlook</label>
+ <p class="small muted">Tenants can see notices for all residents, so those cannot mention money.</p><div class="acts"><button class="btn" data-act="ntcPost">Post notice</button></div>`:''}
+ ${list.map(n=>noticeCard(n,true)).join('')||'<p class="muted small">No notices up.</p>'}
+ ${old.length?`<details><summary>Past notices (${old.length})</summary>${old.map(n=>`<div class="row"><b>${esc(n.title)}</b><p class="small muted">${esc(n.byName)} · ${when(n.at)} · ${n.removed?'taken down by '+esc(n.removedBy):'expired'}</p></div>`).join('')}</details>`:''}</div>`}
+function noticeResPanel(b){const list=noticesFor(b,me().role);return list.length?`<div class="panel"><h3>Notices</h3>${list.map(n=>noticeCard(n,false)).join('')}</div>`:''}
+Object.assign(ACT,{
+ ntcPost(){const b=B();if(!ok(b.name))return;const v=id=>(($(id)||{}).value||'').trim(),title=v('ncTitle'),body=v('ncBody'),aud=v('ncAud')||'All residents',exp=v('ncExp'),pin=!!($('ncPin')||{}).checked,mail=!!($('ncMail')||{}).checked;
+  if(!title)return toast('Add a title.');if(!body)return toast('Write the notice.');if(aud==='All residents'&&(MONEY.test(title)||MONEY.test(body)))return toast('Tenants see this notice, so it cannot mention money. Choose Leaseholders, or remove the money details.');
+  const who=users.filter(u=>u.building===b.name&&(u.role==='leaseholder'||(u.role==='tenant'&&aud==='All residents')));
+  askSure({title:'Post this notice?',ok:'Yes, post notice',lines:[['Title',esc(title)],['Building',esc(b.name)],['Who sees it',esc(aud)+(aud==='All residents'?' (leaseholders and tenants)':'')],['Shows until',exp?fmtDate(exp):'Until taken down'],['Email',mail?'Also emailed through Outlook':'No email']]},()=>{
+   const n={id:newId('NB'),building:b.name,title,body,aud,expires:exp||null,pinned:pin,by:uid,byName:nameOf(uid),at:new Date().toISOString(),readBy:[],history:[]};addHist(n,'Posted');db.notices.unshift(n);
+   who.forEach(u=>notify(u.id,`New notice at ${b.name}: ${title}`,null,false,{notice:n.id}));
+   sync('Portal',`Notice posted for ${aud.toLowerCase()} at ${b.name}: ${title}`,b.name);if(mail)sync('Outlook',`Notice emailed to ${aud.toLowerCase()} at ${b.name}: ${title}`,b.name);
+   ui.form=null;save();render();toast('Notice posted'+(mail?' and emailed':''))})},
+ ntcPin(id){const n=db.notices.find(x=>x.id===id);if(!n||!ok(n.building))return;n.pinned=!n.pinned;addHist(n,n.pinned?'Pinned':'Unpinned');save();render()},
+ ntcDel(id){const n=db.notices.find(x=>x.id===id);if(!n||!ok(n.building))return;askSure({title:'Take down this notice?',ok:'Yes, take down',tone:'no',lines:[['Notice',esc(n.title)]]},()=>{n.removed=true;n.removedBy=nameOf(uid);addHist(n,'Taken down');sync('Portal','Notice taken down at '+n.building+': '+n.title,n.building);save();render();toast('Notice taken down')})},
+ ntcRead(id){const n=db.notices.find(x=>x.id===id);if(!n)return;(n.readBy=n.readBy||[]).includes(uid)||n.readBy.push(uid);db.notes.filter(x=>x.to===uid&&x.notice===id).forEach(x=>x.read=true);save();render()}
+});
+
+/* ---------- V13.3 leases and key dates ---------- */
+function leaseOf(b,x){const r=resInfo(b,x),st=r.leaseStart,term=+r.leaseTerm||0;if(!st||!term)return{st,term,exp:null,left:null};
+ const e=new Date(st+'T00:00:00');e.setFullYear(e.getFullYear()+term);const exp=e.toISOString().slice(0,10),left=Math.floor((e-Date.now())/(365.25*864e5)*10)/10;return{st,term,exp,left,gr:+r.groundRent||0}}
+const shortLeases=b=>b.unitsList.map(x=>({x,l:leaseOf(b,x)})).filter(o=>o.l.left!=null&&o.l.left<80);
+const leasePill=l=>l.left==null?'<span class="muted">Not recorded</span>':l.left<80?pill(Math.floor(l.left)+' years','crit'):l.left<90?pill(Math.floor(l.left)+' years','warn'):Math.floor(l.left)+' years';
+function yeIso(b,off){const m=String(b.yearEnd||'31 March').match(/(\d{1,2})\s+([A-Za-z]{3})/),day=m?+m[1]:31,mo=m?MON[m[2].toLowerCase()]||3:3,now=new Date();let y=now.getFullYear();
+ let d=new Date(Date.UTC(y,mo-1,day));if(d.toISOString().slice(0,10)<today())d=new Date(Date.UTC(y+1,mo-1,day));if(off)d.setUTCDate(d.getUTCDate()+off);return d.toISOString().slice(0,10)}
+function keyDates(b){if(b.dates)return b.dates;const i=Math.max(0,NAMES.indexOf(b.name));
+ return[{id:'K1',what:'Buildings insurance renewal',date:iso(12+i*23),every:'year'},{id:'K2',what:'Service charge budget sent to leaseholders',date:yeIso(b,-30),every:'year'},
+  {id:'K3',what:'Service charge year end',date:yeIso(b,0),every:'year'},{id:'K4',what:'Year end accounts to leaseholders',date:yeIso(b,183),every:'year'},{id:'K5',what:'AGM',date:iso(40+i*17),every:'year'}]}
+const kdStatus=d=>d.date<today()?['Overdue','crit']:d.date<=iso(30)?['Due soon','warn']:['Planned',''];
+function keyDatesPanel(b){const ed=ok(b.name),list=keyDates(b).slice().sort((a,z)=>a.date.localeCompare(z.date)),sl=shortLeases(b);
+ return `<div class="panel"><div class="flex"><h3>Key dates</h3>${ed?`<button class="btn light" data-act="form" data-id="kdate">${ui.form==='kdate'?'Cancel':'Add date'}</button>`:''}</div>
+ ${ui.form==='kdate'?`<div class="fgrid"><label>What<input id="kdWhat" maxlength="80" placeholder="e.g. Lift insurance inspection" list="kdList" autocomplete="off"></label><label>Date<input id="kdDate" type="date"></label></div><datalist id="kdList">${['Rent review','Head lease ground rent review','Lift insurance inspection','Management agreement renewal','Section 20 consultation deadline','Major works start'].map(x=>`<option value="${x}">`).join('')}</datalist><label class="check"><input type="checkbox" id="kdYear" checked> Repeats every year</label><div class="acts"><button class="btn" data-act="kdAdd">Add date</button></div>`:''}
+ ${list.map(d=>{const [s,k]=kdStatus(d),t=d.task&&db.tasks.find(x=>x.id===d.task);return `<div class="row flex"><span><b>${esc(d.what)}</b><br><span class="small muted">${fmtDate(d.date)}${d.every?' · every year':''}${t?' · task '+esc(t.id)+(t.stage===4?' done':''):''}</span></span><span class="tags">${s==='Planned'?'':pill(s,k)}${ed?`${t?'':`<button class="btn light sm" data-act="kdTask" data-id="${d.id}">Create task</button>`}<button class="btn light sm" data-act="kdDone" data-id="${d.id}">${d.every?'Done, roll to next year':'Done'}</button><button class="btn link sm" data-act="kdDel" data-id="${d.id}">Remove</button>`:''}</span></div>`}).join('')||'<p class="muted small">No key dates.</p>'}
+ <h3 style="margin-top:14px">Leases under 80 years</h3>${sl.length?`<p class="small">${sl.length} flat${sl.length===1?'':'s'}: ${sl.slice(0,12).map(o=>`<button class="btn link" data-act="resOpen" data-id="${esc(o.x.unit)}">Flat ${esc(o.x.unit)}</button> (${Math.floor(o.l.left)} years)`).join(', ')}${sl.length>12?' and more':''}</p><p class="muted small">Lease extensions usually cost leaseholders more once a lease drops below 80 years, and some lenders will not lend. Worth a letter to these leaseholders.</p>`:'<p class="muted small">None. Every recorded lease has 80 years or more left.</p>'}</div>`}
+function portfolioDates(bs){const rows=[];bs.forEach(b=>keyDates(b).forEach(d=>{if(d.date<=iso(60))rows.push({b,d})}));rows.sort((a,z)=>a.d.date.localeCompare(z.d.date));
+ return `<div class="panel"><h3>Key dates in the next 60 days</h3>${rows.slice(0,15).map(({b,d})=>{const [s,k]=kdStatus(d);return `<div class="row flex"><span><b>${esc(d.what)}</b><br><span class="small muted"><button class="btn link" data-act="openB" data-id="${esc(b.name)}">${esc(b.name)}</button> · ${fmtDate(d.date)}</span></span>${pill(s,k)}</div>`}).join('')||'<p class="muted small">Nothing in the next 60 days.</p>'}${rows.length>15?`<p class="muted small">And ${rows.length-15} more.</p>`:''}</div>`}
+const kdOwn=b=>{if(!b.dates)b.dates=keyDates(b).map(d=>({...d}));return b.dates};
+Object.assign(ACT,{
+ kdAdd(){const b=B();if(!ok(b.name))return;const what=(($('kdWhat')||{}).value||'').trim(),date=($('kdDate')||{}).value,yr=!!($('kdYear')||{}).checked;if(!what)return toast('Say what the date is for.');if(!date)return toast('Choose the date.');
+  kdOwn(b).push({id:newId('K'),what,date,every:yr?'year':''});addHist(b,'Key date added: '+what+', '+fmtDate(date));sync('Dates',`Key date added at ${b.name}: ${what}, ${fmtDate(date)}`,b.name);ui.form=null;save();render();toast('Key date added')},
+ kdTask(id){const b=B(),d=kdOwn(b).find(x=>x.id===id);if(!d||!ok(b.name))return;const tid=newTask(b.name,d.what,/insurance|accounts|budget|year end/i.test(d.what)?'Finance':'Compliance','Medium','From key date '+fmtDate(d.date),'Created from key dates by '+me().name);
+  const t=db.tasks.find(x=>x.id===tid);t.due=d.date;t.owner=uid;d.task=tid;save();render();toast('Task created, due '+fmtDate(d.date))},
+ kdDone(id){const b=B(),list=kdOwn(b),d=list.find(x=>x.id===id);if(!d||!ok(b.name))return;
+  askSure({title:'Mark this key date done?',ok:'Yes, done',lines:[['Date',esc(d.what)+', '+fmtDate(d.date)],['After',d.every?'Moves to <b>'+fmtDate(addRepeat(d.date,'year'))+'</b>':'Removed from the list']]},()=>{
+   addHist(b,'Key date done: '+d.what+', '+fmtDate(d.date));sync('Dates',`${d.what} done at ${b.name} by ${nameOf(uid)}`,b.name);if(d.every){d.date=addRepeat(d.date,'year');d.task=null}else list.splice(list.indexOf(d),1);save();render();toast('Done')})},
+ kdDel(id){const b=B(),list=kdOwn(b),i=list.findIndex(x=>x.id===id);if(i<0||!ok(b.name))return;const [d]=list.splice(i,1);addHist(b,'Key date removed: '+d.what);save();render();toastUndo('Key date removed',()=>{list.splice(i,0,d);save();render()})}
+});
+
 document.addEventListener('change',e=>{const el=e.target;if(el.dataset&&el.dataset.accfile&&el.files&&el.files[0]){const f=el.files[0];el.value='';accUpload(f)}});
 const compRows=bs=>bs.flatMap(b=>b.compliance.filter(compIn).map(c=>[...(bs.length>1?[b.name]:[]),c.item,c.due?fmtDate(c.due):'Not recorded',compStatus(c),lastHist(c)||'']));
 Object.assign(ACT,{
@@ -2255,7 +2559,7 @@ function resInfo(b,x){const n=parseInt(x.unit)||1,s=NAMES.indexOf(b.name)*97+n*1
  return{lhName:d('lhName',lhFirst+' '+x.leaseholder),lhEmail:d('lhEmail',em(lhFirst,x.leaseholder)),lhPhone:d('lhPhone',ph(s)),lhAddr:d('lhAddr',x.tenant?(10+n)+' Elm Grove, London':'Flat '+x.unit+', '+b.name),
   tName:d('tName',x.tenant?tFirst+' '+x.tenant:''),tEmail:d('tEmail',x.tenant?em(tFirst,x.tenant):''),tPhone:d('tPhone',x.tenant?ph(s+3):''),
   occ:d('occ',1+(s%4)),help:d('help',s%11===0?'yes':'no'),helpNote:d('helpNote',s%11===0?'Uses a wheelchair. Lives on an upper floor.':''),
-  ecName:d('ecName',pick(FIRST,s+3)+' '+pick(SUR,s+5)),ecRel:d('ecRel',pick(REL,s)),ecPhone:d('ecPhone',ph(s+11)),checked:d('checked',iso(-((s%300)+20)))}}
+  ecName:d('ecName',pick(FIRST,s+3)+' '+pick(SUR,s+5)),ecRel:d('ecRel',pick(REL,s)),ecPhone:d('ecPhone',ph(s+11)),checked:d('checked',iso(-((s%300)+20))),leaseStart:d('leaseStart',(1985+(s%35))+'-'+String(1+(s%12)).padStart(2,'0')+'-01'),leaseTerm:d('leaseTerm',[99,125,999,99][s%4]),groundRent:d('groundRent',[250,100,0,350][s%4])}}
 const occTotal=b=>sum(b.unitsList,x=>+resInfo(b,x).occ||0);
 const helpList=b=>b.unitsList.filter(x=>resInfo(b,x).help==='yes');
 function resDlgHtml(){const d=ui.rdlg,b=db.buildings.find(x=>x.name===d.b),x=b&&b.unitsList.find(u=>u.unit===d.unit);if(!x)return'';const r=resInfo(b,x),ed=d.edit;
@@ -2265,11 +2569,13 @@ function resDlgHtml(){const d=ui.rdlg,b=db.buildings.find(x=>x.name===d.b),x=b&&
   ${x.tenant?`<p class="setgroup">TENANT</p><div class="form2">${f('tName','Name')}${f('tPhone','Phone','tel')}${f('tEmail','Email','email')}</div>`:''}
   <p class="setgroup">WHO LIVES THERE</p><div class="form2">${f('occ','People living in the flat','number')}${f('help','Needs help to leave in a fire')}</div>${f('helpNote','What help is needed')}
   <p class="setgroup">EMERGENCY CONTACT</p><div class="form2">${f('ecName','Name')}${f('ecRel','Relationship')}${f('ecPhone','Phone','tel')}</div>
+  <p class="setgroup">LEASE</p><div class="form2">${f('leaseStart','Lease start','date')}${f('leaseTerm','Term in years','number')}${f('groundRent','Ground rent a year (£)','number')}</div>
   <div class="choice"><button class="btn light big" data-act="resCancel">Cancel</button><button class="btn big" data-act="resSave">Save details</button></div>`
  :`<div class="resgrid"><div><p class="setgroup">LEASEHOLDER</p><dl class="cinfo">${v('Name',r.lhName)}${v('Phone',r.lhPhone,'tel:')}${v('Email',r.lhEmail,'mailto:')}${v('Address',r.lhAddr)}</dl></div>
   <div><p class="setgroup">TENANT</p>${x.tenant?`<dl class="cinfo">${v('Name',r.tName)}${v('Phone',r.tPhone,'tel:')}${v('Email',r.tEmail,'mailto:')}</dl>`:'<p class="muted small">Owner occupied</p>'}</div></div>
   <div class="firebox ${r.help==='yes'?'help':''}"><p class="setgroup">IN CASE OF FIRE</p><p><b>${+r.occ||0} ${+r.occ===1?'person lives':'people live'} here</b>${r.help==='yes'?` · <span class="tag crit">Needs help to leave</span>`:''}</p>${r.help==='yes'&&r.helpNote?`<p class="small">${esc(r.helpNote)}</p>`:''}</div>
   <p class="setgroup">EMERGENCY CONTACT</p><dl class="cinfo">${v('Name',r.ecName)}${v('Relationship',r.ecRel)}${v('Phone',r.ecPhone,'tel:')}</dl>
+  ${(l=>`<p class="setgroup">LEASE</p><dl class="cinfo"><dt>Started</dt><dd>${fmtDate(l.st)}</dd><dt>Term</dt><dd>${l.term?l.term+' years':'Not recorded'}</dd><dt>Ends</dt><dd>${l.exp?fmtDate(l.exp):'Not recorded'}</dd><dt>Years left</dt><dd>${leasePill(l)}${l.left!=null&&l.left<80?' <span class="small">Under 80 years</span>':''}</dd><dt>Ground rent</dt><dd>${l.gr?money(l.gr)+' a year':'None'}</dd></dl>`)(leaseOf(b,x))}
   <p class="muted small">Details last checked ${fmtDate(r.checked)}. Only JFM staff can see this.</p>${histBlock(x)}
   <div class="choice"><button class="btn light big" data-act="dlgClose">Close</button>${ok(b.name)?`<button class="btn big" data-act="resEdit">Edit details</button>`:''}</div>`;
  return `<p class="cfeye">${esc(b.name)}</p><h3 id="dlgT">Flat ${esc(x.unit)}</h3><p class="muted small">Balance ${money(x.balance)}</p>${body}`}
@@ -2278,9 +2584,10 @@ Object.assign(ACT,{
  resEdit(){if(!ok(ui.rdlg.b))return;ui.rdlg.edit=true;paintDlg()},
  resCancel(){ui.rdlg.edit=false;paintDlg()},
  resSave(){const d=ui.rdlg,b=db.buildings.find(x=>x.name===d.b),x=b&&b.unitsList.find(u=>u.unit===d.unit);if(!x||!ok(b.name))return;
-  const old=resInfo(b,x),nv={};['lhName','lhPhone','lhEmail','lhAddr','tName','tPhone','tEmail','occ','help','helpNote','ecName','ecRel','ecPhone'].forEach(k=>{const e=$('rs_'+k);if(e)nv[k]=k==='occ'?Math.max(0,Math.min(20,parseInt(e.value)||0)):e.value.trim()});
+  const old=resInfo(b,x),nv={};['lhName','lhPhone','lhEmail','lhAddr','tName','tPhone','tEmail','occ','help','helpNote','ecName','ecRel','ecPhone','leaseStart','leaseTerm','groundRent'].forEach(k=>{const e=$('rs_'+k);if(e)nv[k]=k==='occ'?Math.max(0,Math.min(20,parseInt(e.value)||0)):k==='leaseTerm'||k==='groundRent'?Math.max(0,parseInt(e.value)||0):e.value.trim()});
+  if(nv.leaseTerm!=null&&nv.leaseTerm>0&&nv.leaseTerm<10)return toast('Check the lease term. It is in years, for example 99 or 125.');
   if(nv.lhEmail&&!/^\S+@\S+\.\S+$/.test(nv.lhEmail))return toast('Check the leaseholder email address.');if(nv.tEmail&&!/^\S+@\S+\.\S+$/.test(nv.tEmail))return toast('Check the tenant email address.');
-  const L={lhName:'Leaseholder name',lhPhone:'Leaseholder phone',lhEmail:'Leaseholder email',lhAddr:'Correspondence address',tName:'Tenant name',tPhone:'Tenant phone',tEmail:'Tenant email',occ:'People living there',help:'Needs help in a fire',helpNote:'Help needed',ecName:'Emergency contact',ecRel:'Relationship',ecPhone:'Emergency phone'};
+  const L={lhName:'Leaseholder name',lhPhone:'Leaseholder phone',lhEmail:'Leaseholder email',lhAddr:'Correspondence address',tName:'Tenant name',tPhone:'Tenant phone',tEmail:'Tenant email',occ:'People living there',help:'Needs help in a fire',helpNote:'Help needed',ecName:'Emergency contact',ecRel:'Relationship',ecPhone:'Emergency phone',leaseStart:'Lease start',leaseTerm:'Lease term (years)',groundRent:'Ground rent a year'};
   const ch=Object.keys(nv).filter(k=>String(nv[k])!==String(old[k]));if(!ch.length){ui.rdlg.edit=false;return paintDlg()}
   ui.rdlg=null;paintDlg();
   askSure({title:'Save these details?',ok:'Yes, save',lines:[['Flat','Flat '+esc(x.unit)+', '+esc(b.name)],...ch.map(k=>{const sh=v=>k==='help'?(v==='yes'?'Yes':'No'):String(v||'empty');return[L[k],`${esc(sh(old[k]))} → <b>${esc(sh(nv[k]))}</b>`]})]},()=>{
@@ -2289,8 +2596,8 @@ Object.assign(ACT,{
   const h=helpList(b);toPdf('Fire_list_'+fileSafe(b.name)+'_'+today(),'Fire list, '+b.name,`${occTotal(b)} people in ${b.units} flats · ${h.length} need help to leave`,[
    ...(h.length?[{title:'Needs help to leave',head:['Flat','People','Help needed','Contact'],body:h.map(x=>{const r=resInfo(b,x);return['Flat '+x.unit,String(+r.occ||0),r.helpNote||'Help needed',x.tenant?r.tPhone:r.lhPhone]})}]:[]),
    {title:'All flats',head:['Flat','People','Needs help','Who lives there','Emergency contact'],body:rows}])},
- xPeople(){const b=B();if(!staff()||!canSee(b.name))return;toExcel('People_'+fileSafe(b.name)+'_'+today(),[{name:'People',rows:[['Units and people, '+b.name],[stampLine()],[],['Flat','Leaseholder','Leaseholder phone','Leaseholder email','Correspondence address','Tenant','Tenant phone','Tenant email','People living there','Needs help in a fire','Help needed','Emergency contact','Relationship','Emergency phone','Balance','Details checked'],
-  ...b.unitsList.map(x=>{const r=resInfo(b,x);return['Flat '+x.unit,r.lhName,r.lhPhone,r.lhEmail,r.lhAddr,r.tName||'Owner occupied',r.tPhone,r.tEmail,+r.occ||0,r.help==='yes'?'Yes':'No',r.helpNote,r.ecName,r.ecRel,r.ecPhone,x.balance,fmtDate(r.checked)]})]}])}
+ xPeople(){const b=B();if(!staff()||!canSee(b.name))return;toExcel('People_'+fileSafe(b.name)+'_'+today(),[{name:'People',rows:[['Units and people, '+b.name],[stampLine()],[],['Flat','Leaseholder','Leaseholder phone','Leaseholder email','Correspondence address','Tenant','Tenant phone','Tenant email','People living there','Needs help in a fire','Help needed','Emergency contact','Relationship','Emergency phone','Balance','Details checked','Lease start','Lease term (years)','Lease ends','Years left','Ground rent a year'],
+  ...b.unitsList.map(x=>{const r=resInfo(b,x);return['Flat '+x.unit,r.lhName,r.lhPhone,r.lhEmail,r.lhAddr,r.tName||'Owner occupied',r.tPhone,r.tEmail,+r.occ||0,r.help==='yes'?'Yes':'No',r.helpNote,r.ecName,r.ecRel,r.ecPhone,x.balance,fmtDate(r.checked),...(l=>[l.st||'',l.term||'',l.exp||'',l.left??'',l.gr||0])(leaseOf(b,x))]})]}])}
 });
 /* ===== V12.2 Team: CEO and senior managers add employees and assign buildings ===== */
 function syncStaff(){const list=(db&&db.staff)||[];
@@ -2397,7 +2704,7 @@ function poDoIssue(p){const c=conOf(p.contractor),t=db.tasks.find(x=>x.id===p.ta
 function render(){
  syncStaff();
  if(!me())return showLogin(false);
- pendingRender=false;paintLive();paintBell(); if(ui.cf||ui.adlg||ui.pdlg||ui.rdlg||(ui.dlg&&!['cal','remind','users','hap','accrestore','accerr'].includes(ui.dlg.kind)))paintDlg();asgTimers();paintPop();paintAs();document.querySelectorAll('.demoSw').forEach(b=>b.hidden=!isAdminReal());document.querySelectorAll('.demoSw').forEach(b=>b.hidden=!isAdminReal());
+ pendingRender=false;paintLive();paintBell(); if(ui.cf||ui.adlg||ui.pdlg||ui.rdlg||(ui.dlg&&!['cal','remind','users','hap','accrestore','accerr'].includes(ui.dlg.kind)))paintDlg();asgTimers();paintPop();phoneAlerts();paintAs();document.querySelectorAll('.demoSw').forEach(b=>b.hidden=!isAdminReal());document.querySelectorAll('.demoSw').forEach(b=>b.hidden=!isAdminReal());
  const m=me(),st=staff();
  if(view.page==='settings'){if(!canSee(view.b))view.b=(myB()[0]||db.buildings[0]).name}
  else if(!st){view.b=m.building;if(view.page!=='res'||!resTabs().includes(view.tab))view={page:'res',b:m.building,tab:'Home'}}
@@ -2484,10 +2791,11 @@ function ntFormHtml(b){
  <div class="form2"><div><label for="ntCat">Category</label><select id="ntCat" data-nt="cat">${opts(CATS,f.cat)}</select></div><div><label for="ntPri">Priority</label><select id="ntPri" data-nt="pri">${opts(Object.keys(PRI),f.pri)}</select></div></div>
  <div class="form2"><div><label for="ntRef">Reference (optional)</label><input id="ntRef" data-nt="ref" value="${esc(f.ref)}" placeholder="e.g. contractor job or claim number" autocomplete="off"></div><div><label for="ntNote">Internal note</label><input id="ntNote" data-nt="note" value="${esc(f.note)}" autocomplete="off"></div></div>
  <div class="form2"><div><label for="ntDue">Due</label><input id="ntDue" data-nt="due" type="date" min="${today()}" value="${esc(f.due||iso(7))}"></div><div><label for="ntResp">Who is responsible</label><select id="ntResp" data-nt="resp">${Object.entries(TEAM).map(([r,g])=>{const l=users.filter(u=>u.role===r);return l.length?`<optgroup label="${esc(g)}">${l.map(u=>`<option value="${u.id}" ${u.id===(f.resp||uid)?'selected':''} ${awayOf(u.id)?'disabled':''}>${esc(u.short)}${u.id===uid?' (me)':''}${awayOf(u.id)?', away':''}${openCount(u.id)>=BUSY?', busy':''}</option>`).join('')}</optgroup>`:''}).join('')}${TEAM[me().role]?'':`<option value="${uid}" ${(f.resp||uid)===uid?'selected':''}>Me</option>`}</select></div></div><p class="small muted">If you choose someone else, they get a pop up to accept or decline.</p>
+ <label for="ntRep">Repeats</label><select id="ntRep" data-nt="rep">${Object.entries(REPEAT).map(([k,v])=>`<option value="${k}" ${k===(f.rep||'')?'selected':''}>${v}</option>`).join('')}</select>
  <div id="ntWarnBot">${w}</div><div id="ntErr">${f.err?`<div class="pwarn crit" role="alert"><b>Not saved yet.</b> ${esc(f.err.msg)}</div>`:''}</div>
  <div class="ntacts"><button class="btn" id="ntSave" data-act="createTask">${w?'Create anyway':'Save and create in Asana'}</button></div></div>`;
 }
-const ntRead=()=>{const f=ui.nt||{};['title','cat','pri','ref','note','due','resp'].forEach(k=>{const el=document.querySelector(`[data-nt="${k}"]`);if(el)f[k]=el.value});return{title:(f.title||'').trim(),cat:f.cat||CATS[0],pri:f.pri||'Medium',ref:(f.ref||'').trim(),note:(f.note||'').trim()}};
+const ntRead=()=>{const f=ui.nt||{};['title','cat','pri','ref','note','due','resp','rep'].forEach(k=>{const el=document.querySelector(`[data-nt="${k}"]`);if(el)f[k]=el.value});return{title:(f.title||'').trim(),cat:f.cat||CATS[0],pri:f.pri||'Medium',ref:(f.ref||'').trim(),note:(f.note||'').trim(),rep:f.rep||''}};
 function ntPaintWarn(){
  if(!ui.nt||!$('ntForm'))return;const w=ntWarnings(view.b,ui.nt).map(x=>`<div class="pwarn crit">${x}</div>`).join('');
  $('ntWarnTop').innerHTML=w;$('ntWarnBot').innerHTML=w;$('ntSave').textContent=w?'Create anyway':'Save and create in Asana';
