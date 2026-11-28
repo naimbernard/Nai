@@ -8,7 +8,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="JFM">
-<title>JFM Property Platform V13.4</title>
+<title>JFM Property Platform V13.5</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700&family=Public+Sans:wght@400;600&display=swap">
 <style>
 /* Layout idea: JFM charcoal rail with lime accents (jfm-management.co.uk colours), lists the buildings; each building opens one workspace with tabs for every part of the job. */
@@ -102,7 +102,7 @@ h3{font:700 16px var(--display);margin:0 0 10px;text-wrap:balance}
 .ins input[data-inote]{margin-top:4px}
 .upl{display:inline-flex;align-items:center;gap:8px;cursor:pointer;color:var(--accent);font-weight:600;font-size:13px;border:1px dashed var(--accent);border-radius:8px;padding:8px 12px;margin-top:4px}
 .upl input{position:absolute;width:1px;height:1px;opacity:0}
-.fgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:8px 0}.fgrid label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600}.subrow{display:flex;align-items:center;gap:8px;justify-content:space-between;padding:4px 0;border-bottom:1px solid var(--line,#e5e5e5)}.subrow.done span{text-decoration:line-through;opacity:.6}.subadd{gap:8px;margin-top:8px}.subadd input{flex:1}.mention{color:var(--accent)}.ntc.pinned{border-left:3px solid var(--brand,#9dc33c);padding-left:10px}.hdtap{cursor:pointer}.hdtap:hover td,.hdtap.on td{background:var(--hover,rgba(157,195,60,.08))}.hdbtn{text-align:left;font-weight:600}.hdrow>td{padding:0 0 12px}.hdbox{border:1px solid var(--line,#ddd);border-radius:10px;padding:14px;margin-top:4px}.hdbox h4{margin:14px 0 6px}.hdtiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:8px}.hdtiles>div{display:flex;flex-direction:column;gap:2px}.hdtiles b{font-size:1.15em}.hdtiles .crit,.hdbox b.crit{color:var(--crit,#c62828)}table.mini td,table.mini th{padding:6px 8px;font-size:13px}.payref{font-size:1.15em;letter-spacing:.04em;color:var(--accent)}td select{max-width:220px}
+.fgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:8px 0}.fgrid label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600}.subrow{display:flex;align-items:center;gap:8px;justify-content:space-between;padding:4px 0;border-bottom:1px solid var(--line,#e5e5e5)}.subrow.done span{text-decoration:line-through;opacity:.6}.subadd{gap:8px;margin-top:8px}.subadd input{flex:1}.mention{color:var(--accent)}.ntc.pinned{border-left:3px solid var(--brand,#9dc33c);padding-left:10px}.hdtap{cursor:pointer}.hdtap:hover td,.hdtap.on td{background:var(--hover,rgba(157,195,60,.08))}.hdbtn{text-align:left;font-weight:600}.hdrow>td{padding:0 0 12px}.hdbox{border:1px solid var(--line,#ddd);border-radius:10px;padding:14px;margin-top:4px}.hdbox h4{margin:14px 0 6px}.hdtiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:8px}.hdtiles>div{display:flex;flex-direction:column;gap:2px}.hdtiles b{font-size:1.15em}.hdtiles .crit,.hdbox b.crit{color:var(--crit,#c62828)}table.mini td,table.mini th{padding:6px 8px;font-size:13px}.capbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}.cap{position:relative;cursor:pointer;display:inline-flex;align-items:center;gap:6px;min-height:44px}.cap svg{width:18px;height:18px;flex:none}.cap input{position:absolute;width:1px;height:1px;opacity:0}.cap:focus-within{outline:2px solid var(--accent);outline-offset:2px}.pend{border:2px dashed var(--brand,#9dc33c);border-radius:10px;padding:10px;margin-top:8px}.pfig{position:relative}.pdel{position:absolute;top:4px;right:4px;width:28px;height:28px;border-radius:50%;border:0;background:rgba(0,0,0,.65);color:#fff;font-size:18px;line-height:28px;cursor:pointer}.flashins{animation:flashI 1.6s ease}@keyframes flashI{0%,40%{box-shadow:0 0 0 3px var(--brand,#9dc33c)}100%{box-shadow:0 0 0 0 transparent}}.payref{font-size:1.15em;letter-spacing:.04em;color:var(--accent)}td select{max-width:220px}
 .upl:focus-within{outline:2px solid var(--accent);outline-offset:2px}
 .media{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;margin:8px 0}
 .media figure{position:relative;margin:0;background:var(--bg);border-radius:8px;overflow:hidden}
@@ -595,7 +595,7 @@ select.unset{border-color:var(--warn);background:var(--warn-bg)}
   <aside>
     <p class="brand">JFM <span>Platform</span></p>
     <nav id="nav" aria-label="Sections"></nav>
-    <p class="ver" id="ver">Version 13.4</p>
+    <p class="ver" id="ver">Version 13.5</p>
     <button class="settingsbtn" id="setBtn" data-act="settings" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>User settings</span></button>
   </aside>
   <main>
@@ -624,7 +624,7 @@ select.unset{border-color:var(--warn);background:var(--warn-bg)}
 <script>
 /* Live database. config.js sets window.JFM_LIVE={url:'...',key:'...'}; without it the app runs on this device only. */
 const LIVE=window.JFM_LIVE||{url:'',key:''};
-const APP_VERSION='13.4';
+const APP_VERSION='13.5';
 const KINDS=['buildings','tasks','docs','legal','invoices','emails','requests','sync','notes','mytasks','inspections','pos','contractors','people','clients','accver','staff','bank','notices'];
 const seedClients=()=>[
  {id:'CL1',name:'Saffron Square RMC Ltd',type:'Residents management company',contact:'Helen Ward',contactRole:'Chair of directors',email:'directors@saffronsquarermc.example',phone:'020 7946 0211',address:'Saffron Square, London',companyNo:'09876543',since:'2019-04-01',renewal:iso(140),fee:280,buildings:['Saffron Square'],rm:'p1',notes:'Board meets quarterly. Prefers updates by email.'},
@@ -1256,12 +1256,12 @@ const TAB={
   <p class="small stamp">Started by ${esc(cur.startedBy)} ${esc(when(cur.startedAt))}</p><div class="bar"><span style="width:${pct}%"></span></div>
   <p class="muted small">Saved as you go, so anyone with access to ${esc(b.name)} can pick it up on another device.</p></div>
   ${SOP.map(([sec,,items])=>`<div class="panel"><h3>${esc(sec)}</h3>${items.map(([key,label,guide])=>{const it=cur.items[key]||{};
-   return `<div class="ins ${it.st||''}"><div class="flex"><span><b>${esc(label)}</b><br><span class="muted small">${esc(guide)}</span></span>
+   return `<div class="ins ${it.st||''}" id="ins_${key}"><div class="flex"><span><b>${esc(label)}</b><br><span class="muted small">${esc(guide)}</span></span>
     <div class="seg" role="radiogroup" aria-label="${esc(label)}">${[['ok','OK'],['issue','Issue'],['na','N/A']].map(([v,l])=>`<button role="radio" aria-checked="${it.st===v}" class="s_${v}" data-act="inspSet" data-id="${key}" data-x="${v}">${l}</button>`).join('')}</div></div>
     ${it.by?`<p class="small stamp">Checked by ${esc(it.by)} ${esc(when(it.at))}</p>`:''}
     ${noteInput('in_'+key,it.st==='issue'?'Describe the issue':'Note (optional)',it.st==='issue'?'What is wrong and where':'Anything worth recording').replace('<input ',`<input data-inote="${key}" value="${esc(it.note||'')}" `)}
     ${mediaHtml(it.media,true,key)}
-    <label class="upl"><input type="file" accept="image/*,video/*" multiple data-ifile="${key}"> Add photo or video</label></div>`}).join('')}</div>`).join('')}
+    ${pendHtml(key)}${capBtns(key)}</div>`}).join('')}</div>`).join('')}
   <div class="panel"><div class="flex"><span class="muted small">${SOP_ITEMS.length-ans?`${SOP_ITEMS.length-ans} checks left`:'All checks done'}</span><span class="acts" style="margin:0"><button class="btn light" data-act="inspCancel">Discard</button><button class="btn" data-act="inspFinish">Finish and update works</button></span></div></div>`;
  }
  const hist=past.map(i=>{const v=Object.values(i.items),iss=v.filter(x=>x.st==='issue').length,ok=v.filter(x=>x.st==='ok').length,na=v.filter(x=>x.st==='na').length,med=v.reduce((n,x)=>n+(x.media||[]).length,0),r=i.result||{};
@@ -1577,6 +1577,7 @@ const ACT={
  inspDelMedia(id,key){const i=inspOpen(B());if(!i||!ok(view.b))return;const it=i.items[key];if(!it)return;it.media=(it.media||[]).filter(m=>m.id!==id);save();render()},
  inspCancel(){const i=inspOpen(B());if(!i||!ok(view.b))return;const b=$('content').querySelector('[data-act=inspCancel]');if(b.dataset.arm!=='1'){b.dataset.arm='1';b.textContent='Tap again to discard';return}db.inspections=db.inspections.filter(x=>x!==i);save();render();toast('Inspection discarded')},
  inspFinish(){
+  {const k=Object.keys(pendMedia).find(k=>(pendMedia[k]||[]).length);if(k){const x=SOP_ITEMS.find(i=>i.key===k);toast('Photos or videos on '+(x?x.label:'a check')+' are not uploaded yet. Confirm or discard them first.');goCheck({key:k});return}}
   const b=B(),i=inspOpen(b);if(!i||!ok(b.name))return;
   document.querySelectorAll('[data-inote]').forEach(el=>{const it=i.items[el.dataset.inote];if(it)it.note=el.value.trim().slice(0,NOTE_MAX)});
   const left=SOP_ITEMS.filter(x=>!(i.items[x.key]||{}).st);if(left.length)return toast(`${left.length} check${left.length===1?'':'s'} left, starting with ${left[0].label}.`);
@@ -2267,6 +2268,26 @@ function headDetailRes(b,h){const i=headInfo(b,h),inv=i.inv.filter(v=>['Approved
  return `<tr class="hdrow"><td colspan="3"><div class="hdbox"><p><b>${money(h.actual)}</b> spent of <b>${money(h.budget)}</b> so far this year (${pct}%). Your share of the budget is <b>${money(Math.round(h.budget/b.units))}</b>.</p>
  ${inv.length?`<div class="tablewrap"><table class="mini"><thead><tr><th>Date</th><th>Supplier</th><th>What for</th><th class="num">Amount</th></tr></thead><tbody>${inv.map(v=>`<tr><td>${invDate(v)?fmtDate(invDate(v)):''}</td><td>${esc(v.supplier)}</td><td>${esc(v.desc)}</td><td class="num">${money(v.amount)}</td></tr>`).join('')}</tbody></table></div>`:'<p class="muted small">No approved invoices on this heading yet.</p>'}
  <p class="muted small">You can ask your key client manager for copies of invoices.</p><div class="acts"><button class="btn light" data-act="headOpen" data-id="${esc(h.head)}">Close</button></div></div></td></tr>`}
+
+/* ---------- V13.5 camera capture and confirm upload on site inspection ---------- */
+const pendMedia={};
+function pendHtml(key){const p=pendMedia[key]||[];if(!p.length)return '';
+ return `<div class="pend" role="group" aria-label="Not uploaded yet"><p class="small"><b>${p.length} not uploaded yet.</b> Check them, then confirm.</p><div class="media">${p.map((m,i)=>`<figure class="pfig">${m.type==='video'?`<video src="${m.url}" controls playsinline preload="metadata"></video>`:`<img src="${m.url}" alt="New photo ${i+1}">`}<button class="pdel" data-act="pendDel" data-id="${key}" data-x="${i}" aria-label="Remove this ${m.type}">×</button></figure>`).join('')}</div>
+ <div class="acts"><button class="btn" data-act="pendOk" data-id="${key}">Confirm upload (${p.length}) and move on</button><button class="btn light" data-act="pendClear" data-id="${key}">Discard all</button></div></div>`}
+function capBtns(key){return `<div class="capbar"><label class="btn light cap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg> Take photo<input type="file" accept="image/*" capture="environment" data-icap="${key}"></label><label class="btn light cap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3z"/></svg> Record video<input type="file" accept="video/*" capture="environment" data-icap="${key}"></label><label class="upl">From gallery<input type="file" accept="image/*,video/*" multiple data-icap="${key}"></label></div>`}
+document.addEventListener('change',e=>{const el=e.target;if(!el.dataset||!el.dataset.icap||!el.files||!el.files.length)return;const key=el.dataset.icap,list=pendMedia[key]=pendMedia[key]||[];let bad=0;
+ [...el.files].forEach(f=>{const type=f.type.startsWith('image/')?'image':f.type.startsWith('video/')?'video':null;if(!type||(type==='video'&&f.size>100*1024*1024)){bad++;return}list.push({file:f,type,url:URL.createObjectURL(f)})});el.value='';
+ render();setTimeout(()=>{const n=document.querySelector(`#ins_${key} .pend`);if(n)n.scrollIntoView({block:'center',behavior:motionOff()?'auto':'smooth'})},60);if(bad)toast(bad+' skipped. Only photos, and videos up to 100 MB.')});
+function nextCheck(key){const cur=inspOpen(B());if(!cur)return null;const i=SOP_ITEMS.findIndex(x=>x.key===key),rest=[...SOP_ITEMS.slice(i+1),...SOP_ITEMS.slice(0,i)];return rest.find(x=>!(cur.items[x.key]||{}).st)||null}
+function goCheck(x){setTimeout(()=>{const n=document.getElementById('ins_'+x.key);if(!n)return;n.scrollIntoView({block:'center',behavior:motionOff()?'auto':'smooth'});n.classList.add('flashins');setTimeout(()=>n.classList.remove('flashins'),1600);const b=n.querySelector('.seg button');if(b&&matchMedia('(hover:hover)').matches)b.focus({preventScroll:true})},120)}
+Object.assign(ACT,{
+ pendDel(key,i){const p=pendMedia[key]||[],[m]=p.splice(+i,1);if(m)URL.revokeObjectURL(m.url);render()},
+ pendClear(key){(pendMedia[key]||[]).forEach(m=>URL.revokeObjectURL(m.url));delete pendMedia[key];render();toast('Discarded')},
+ async pendOk(key){const p=pendMedia[key]||[];if(!p.length||!ok(view.b))return;const files=p.map(m=>m.file);p.forEach(m=>URL.revokeObjectURL(m.url));delete pendMedia[key];
+  await addMedia(key,files);const cur=inspOpen(B()),it=cur&&cur.items[key]||{};
+  if(!it.st){toast('Uploaded. Now mark this check OK, Issue or N/A.');goCheck({key});return}
+  const nx=nextCheck(key);if(nx){toast('Uploaded. Next: '+nx.label);goCheck(nx)}else toast('Uploaded. All checks done. Finish when ready.')}
+});
 
 document.addEventListener('change',e=>{const el=e.target;if(el.dataset&&el.dataset.accfile&&el.files&&el.files[0]){const f=el.files[0];el.value='';accUpload(f)}});
 const compRows=bs=>bs.flatMap(b=>b.compliance.filter(compIn).map(c=>[...(bs.length>1?[b.name]:[]),c.item,c.due?fmtDate(c.due):'Not recorded',compStatus(c),lastHist(c)||'']));
