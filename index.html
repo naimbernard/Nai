@@ -8,7 +8,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="JFM">
-<title>JFM Property Platform V13.5</title>
+<title>JFM Property Platform V13.6</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700&family=Public+Sans:wght@400;600&display=swap">
 <style>
 /* Layout idea: JFM charcoal rail with lime accents (jfm-management.co.uk colours), lists the buildings; each building opens one workspace with tabs for every part of the job. */
@@ -595,7 +595,7 @@ select.unset{border-color:var(--warn);background:var(--warn-bg)}
   <aside>
     <p class="brand">JFM <span>Platform</span></p>
     <nav id="nav" aria-label="Sections"></nav>
-    <p class="ver" id="ver">Version 13.5</p>
+    <p class="ver" id="ver">Version 13.6</p>
     <button class="settingsbtn" id="setBtn" data-act="settings" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>User settings</span></button>
   </aside>
   <main>
@@ -624,7 +624,7 @@ select.unset{border-color:var(--warn);background:var(--warn-bg)}
 <script>
 /* Live database. config.js sets window.JFM_LIVE={url:'...',key:'...'}; without it the app runs on this device only. */
 const LIVE=window.JFM_LIVE||{url:'',key:''};
-const APP_VERSION='13.5';
+const APP_VERSION='13.6';
 const KINDS=['buildings','tasks','docs','legal','invoices','emails','requests','sync','notes','mytasks','inspections','pos','contractors','people','clients','accver','staff','bank','notices'];
 const seedClients=()=>[
  {id:'CL1',name:'Saffron Square RMC Ltd',type:'Residents management company',contact:'Helen Ward',contactRole:'Chair of directors',email:'directors@saffronsquarermc.example',phone:'020 7946 0211',address:'Saffron Square, London',companyNo:'09876543',since:'2019-04-01',renewal:iso(140),fee:280,buildings:['Saffron Square'],rm:'p1',notes:'Board meets quarterly. Prefers updates by email.'},
@@ -1645,12 +1645,42 @@ const fileSafe=s=>String(s).replace(/[^A-Za-z0-9]+/g,'_').replace(/^_|_$/g,'');
 const stampLine=()=>'Downloaded by '+nameOf(uid)+' on '+new Date().toLocaleString('en-GB',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
 async function saveBlob(blob,name){if(window.claude&&typeof window.claude.use==='function'){try{const d=await window.claude.use('downloads');if(d){await d.save({filename:name,data:blob});return true}}catch(e){if(e&&e.code==='declined')return false;if(e&&e.code&&e.code!=='unavailable'&&e.code!=='not_granted'){toast('Download not available here');return false}}}const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);return true}
 window.JFM_LAST_EXPORT=null;
+/* ---------- V13.6 every Excel download in the JFM style ---------- */
+const XMONEY=/amount|receipts|payments in|budget|actual|balance|paid|charge|spent|committed|remaining|forecast|saving|rent|reserve|arrears|received|cost|fee|estimate|value|total|share|^in$|^out$|paid in|paid out|bank balance|platform balance|difference|opening/i;
+const XGOOD=/^(ok|done|valid|paid|matched|approved|reconciled|accepted|completed|in date|yes|issued|checked.*)$/i,XBAD=/^(issue|overdue|missing|rejected|unmatched|reversed|declined|to review|escalated|not checked|over budget)$/i,XWARN=/^(due soon|awaiting.*|suggested|pending|partly|not yet|n\/a)$/i;
+async function styledExcel(name,sheets){await loadLib(LIBS.exceljs);const wb=new ExcelJS.Workbook();wb.creator='JFM Property Platform';wb.created=new Date();
+ const thin={style:'thin',color:{argb:XC.line}},border={top:thin,left:thin,bottom:thin,right:thin},fill=c=>({type:'pattern',pattern:'solid',fgColor:{argb:c}});
+ sheets.forEach(sh=>{const rows=sh.rows||[],ncol=Math.max(1,...rows.map(r=>r.length));const ws=wb.addWorksheet(String(sh.name).replace(/[\\\/?*\[\]:]/g,' ').slice(0,31),{views:[{showGridLines:false}],properties:{tabColor:{argb:XC.lime}}});
+  const isHead=(r,i)=>r&&r.filter(c=>c!==''&&c!=null).length>=(i===0?2:3)&&r.every(c=>c===''||c==null||typeof c==='string');
+  let hIdx=-1,blank=rows.findIndex(r=>!r.length||r.every(c=>c===''||c==null));
+  if(isHead(rows[0],0)&&!(blank>0))hIdx=0;else if(blank>=0){for(let i=blank+1;i<rows.length;i++){if(isHead(rows[i],i)){hIdx=i;break}if(rows[i].some(c=>c!==''&&c!=null))break}}
+  const head=hIdx>=0?rows[hIdx].map(String):[],money=head.map(h=>XMONEY.test(h)&&!/date|when|at$|number|flat|by$/i.test(h)),stat=head.map(h=>/status|state|result|bank$|checked|stage/i.test(h));
+  rows.forEach((r,i)=>{const row=ws.addRow(r.map(c=>c==null?'':c));
+   if(hIdx===0||i>=Math.max(0,hIdx)){}
+   if(i===0&&hIdx!==0){row.height=26;row.getCell(1).font={name:'Calibri',size:15,bold:true,color:{argb:XC.white}};for(let c=1;c<=ncol;c++)row.getCell(c).fill=fill(XC.char);row.getCell(1).alignment={vertical:'middle'};return}
+   if(hIdx>0&&i<hIdx){row.getCell(1).font={italic:true,size:10,color:{argb:XC.muted}};return}
+   if(i===hIdx){row.height=22;for(let c=1;c<=ncol;c++){const k=row.getCell(c);k.fill=fill(XC.lime);k.font={bold:true,color:{argb:XC.ink}};k.border=border;k.alignment={vertical:'middle',wrapText:true,horizontal:money[c-1]?'right':'left'}}return}
+   if(hIdx<0){const k=row.getCell(1);if(typeof r[0]==='string'&&r.length>=2)k.font={bold:true,color:{argb:XC.ink}};for(let c=2;c<=ncol;c++){const v=row.getCell(c);if(typeof r[c-1]==='number'&&XMONEY.test(String(r[0]||'')))v.numFmt='£#,##0.00'}return}
+   const tot=typeof r[0]==='string'&&/^total|^balance due/i.test(r[0])||typeof r[1]==='string'&&/^total|^balance due/i.test(r[1]),zebra=(i-hIdx)%2===0;
+   for(let c=1;c<=ncol;c++){const k=row.getCell(c),v=r[c-1];k.border=border;k.alignment={vertical:'top',wrapText:typeof v==='string'&&v.length>40};
+    if(zebra)k.fill=fill(XC.zebra);if(tot){k.font={bold:true};k.fill=fill(XC.soft);k.border={...border,top:{style:'medium',color:{argb:XC.olive}}}}
+    if(typeof v==='number'&&money[c-1])k.numFmt='£#,##0.00';
+    if(typeof v==='string'&&v&&(stat[c-1]||XGOOD.test(v)||XBAD.test(v)||XWARN.test(v))){const g=XGOOD.test(v),b=XBAD.test(v),w=XWARN.test(v);if(g||b||w){k.font={bold:true,color:{argb:g?XC.good:b?XC.crit:XC.warn}};k.fill=fill(g?XC.goodBg:b?XC.critBg:XC.warnBg)}}}});
+  if(hIdx>=0)ws.views=[{state:'frozen',ySplit:hIdx+1,showGridLines:false}];
+  for(let c=1;c<=ncol;c++){let w=8;rows.forEach((r,i)=>{if(i===0&&hIdx!==0)return;const v=r[c-1];w=Math.max(w,Math.min(48,String(v??'').length+2))});ws.getColumn(c).width=money[c-1]?Math.max(w,13):w}
+  if(hIdx!==0&&ncol>1)try{ws.mergeCells(1,1,1,ncol)}catch(e){}
+  ws.headerFooter={oddFooter:'&LJFM Property Platform&RPage &P of &N'};ws.pageSetup={orientation:ncol>6?'landscape':'portrait',fitToPage:true,fitToWidth:1,fitToHeight:0}});
+ return wb.xlsx.writeBuffer()}
+
 /* sheets: [{name, rows:[[...]], widths?:[...]}] */
 async function toExcel(name,sheets){
  window.JFM_LAST_EXPORT={type:'xlsx',name,sheets};
+ try{const buf=await styledExcel(name,sheets);window.JFM_LAST_EXPORT.styled=true;if(await saveBlob(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),name+'.xlsx'))toast('Excel file downloaded');return}catch(e){try{console.warn(e)}catch(x){}}
+ return plainExcel(name,sheets,true)}
+async function plainExcel(name,sheets,fell){
  try{await loadLib(LIBS.xlsx);const wb=XLSX.utils.book_new();
   sheets.forEach(s=>{const ws=XLSX.utils.aoa_to_sheet(s.rows);ws['!cols']=s.rows.reduce((w,r)=>{r.forEach((c,i)=>{w[i]=Math.min(60,Math.max(w[i]||8,String(c??'').length+2))});return w},[]).map(w=>({wch:w}));XLSX.utils.book_append_sheet(wb,ws,s.name.slice(0,31))});
-  if(await saveBlob(new Blob([XLSX.write(wb,{bookType:'xlsx',type:'array'})],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),name+'.xlsx'))toast('Excel file downloaded')}
+  if(await saveBlob(new Blob([XLSX.write(wb,{bookType:'xlsx',type:'array'})],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),name+'.xlsx'))toast(fell?'The JFM style could not load, so a plain Excel was downloaded. Try again with a better signal.':'Excel file downloaded')}
  catch(e){const csv=sheets.map(s=>[[s.name],...s.rows,[]].map(r=>r.map(c=>{c=String(c??'');return /[",\n]/.test(c)?'"'+c.replace(/"/g,'""')+'"':c}).join(',')).join('\r\n')).join('\r\n');
   if(await saveBlob(new Blob(['﻿'+csv],{type:'text/csv'}),name+'.csv'))toast('Offline, so saved as a CSV file that opens in Excel')}
 }
@@ -1805,7 +1835,7 @@ async function accExcel(name,bs,o){
   window.JFM_LAST_EXPORT={type:'xlsx',styled:true,name,sheets:wb.worksheets.filter(w=>w.name!=='_jfm').map(w=>w.name)};
   const buf=await wb.xlsx.writeBuffer();
   if(await saveBlob(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),name+'.xlsx'))toast('Excel file downloaded');
- }catch(e){try{console.warn(e)}catch(x){}toExcel(name,accSheets(bs))}
+ }catch(e){try{console.warn(e)}catch(x){}plainExcel(name,accSheets(bs),true)}
 }
 /* ===== V10.10 Accounts upload and Accounts history =====
    Download the accounts Excel, edit it, upload it back on the building's Accounts tab. The file is read in the browser,
