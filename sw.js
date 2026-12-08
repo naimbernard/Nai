@@ -1,5 +1,5 @@
 /* JFM Property Platform service worker: works offline with the last version opened, keeps the Excel and PDF libraries, never caches live data */
-const C='jfm-shell-v13.6',LIB='jfm-libs-v1';
+const C='jfm-shell-v13.11',LIB='jfm-libs-v1';
 const SHELL=['./','./index.html','./config.js','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(SHELL).catch(()=>{})));self.skipWaiting()});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C&&x!==LIB).map(x=>caches.delete(x)))).then(()=>self.clients.claim()))});
