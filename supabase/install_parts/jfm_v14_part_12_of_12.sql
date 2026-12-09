@@ -1,5 +1,5 @@
--- JFM V14 setup, part 11 of 11. Run the parts in order. This part runs as one step: if it fails, nothing in it is changed.
--- When it works, the result shows: Part 11 of 11 done
+-- JFM V14 setup, part 12 of 12. Run the parts in order. This part runs as one step: if it fails, nothing in it is changed.
+-- When it works, the result shows: Part 12 of 12 done
 begin;
 
 with b as (select id, org_id, name, (right(id::text,1))::int as i from public.buildings where org_id = '00000000-0000-0000-0000-00000000a001'),
@@ -100,5 +100,5 @@ begin
 end $$;
 
 commit;
-select 'Part 11 of 11 done' as result;
--- END OF PART 11 OF 11
+select 'Part 12 of 12 done' as result;
+-- END OF PART 12 OF 12

@@ -1,5 +1,5 @@
--- JFM V14 setup, part 10 of 11. Run the parts in order. This part runs as one step: if it fails, nothing in it is changed.
--- When it works, the result shows: Part 10 of 11 done
+-- JFM V14 setup, part 11 of 12. Run the parts in order. This part runs as one step: if it fails, nothing in it is changed.
+-- When it works, the result shows: Part 11 of 12 done
 begin;
 
 with a(k, name, cat, loc, make, months, con) as (values
@@ -116,11 +116,12 @@ with b as (select id, org_id, name, (right(id::text,1))::int as i from public.bu
   (0, 'Northway Lifts', 'Lifts', 'Replace lift landing door operator, 3rd floor', 1450, 95),
   (1, 'ClearFlow Drainage', 'Repairs and maintenance', 'Clear and CCTV survey of the main drain run', 980, 60),
   (2, 'Sentinel Fire', 'Fire and safety', 'Replace 6 emergency lighting units in stairwell B', 1260, 40))
-insert into public.purchase_orders (org_id, building_id, ref, contractor_id, scope, heading, amount, needed_by, status, created_at)
-select b.org_id, b.id, 'PO-' || upper(left(replace(b.name, ' ', ''), 3)) || '-' || lpad((w.k + 1)::text, 4, '0'), k.id, w.scope, w.heading, w.amount + b.i * 40, current_date - w.days + 14, 'Invoiced', now() - make_interval(days => w.days)
+insert into public.purchase_orders (org_id, building_id, ref, contractor_id, scope, heading, amount, needed_by, status, created_at, lines, quote_ref, invoice_to)
+select b.org_id, b.id, (23400 + b.i * 3 + w.k)::text, k.id, w.scope, w.heading, w.amount + b.i * 40, current_date - w.days + 14, 'Invoiced', now() - make_interval(days => w.days),
+       jsonb_build_array(jsonb_build_object('d', w.scope, 'qty', 1, 'price', w.amount + b.i * 40)), 'Q' || (200 + b.i * 9 + w.k)::text, (select c.name from public.clients c join public.buildings bb on bb.client_id = c.id where bb.id = b.id)
 from b cross join w join public.contractors k on k.name = w.con and k.org_id = b.org_id
 where not exists (select 1 from public.purchase_orders x where x.building_id = b.id and x.scope = w.scope);
 
 commit;
-select 'Part 10 of 11 done' as result;
--- END OF PART 10 OF 11
+select 'Part 11 of 12 done' as result;
+-- END OF PART 11 OF 12

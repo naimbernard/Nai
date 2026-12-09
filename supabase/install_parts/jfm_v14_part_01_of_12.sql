@@ -1,5 +1,5 @@
--- JFM V14 setup, part 1 of 11. Run the parts in order. This part runs as one step: if it fails, nothing in it is changed.
--- When it works, the result shows: Part 1 of 11 done
+-- JFM V14 setup, part 1 of 12. Run the parts in order. This part runs as one step: if it fails, nothing in it is changed.
+-- When it works, the result shows: Part 1 of 12 done
 begin;
 
 -- ===== setup =====
@@ -279,5 +279,5 @@ begin
 end $$;
 
 commit;
-select 'Part 1 of 11 done' as result;
--- END OF PART 1 OF 11
+select 'Part 1 of 12 done' as result;
+-- END OF PART 1 OF 12
