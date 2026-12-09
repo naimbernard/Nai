@@ -1,0 +1,44 @@
+# Sets up the V14 database in Supabase by running supabase/install_parts in order.
+# Needs the repository secret SUPABASE_DB_URL (Supabase, Connect, Session pooler connection string, with your database password).
+# Run it from Actions, "Set up the V14 database", Run workflow, and type SETUP to confirm.
+name: Set up the V14 database
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type SETUP to run it'
+        required: true
+permissions:
+  contents: read
+jobs:
+  setup:
+    if: ${{ inputs.confirm == 'SETUP' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the Postgres client
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client > /dev/null
+      - name: Check the connection
+        env:
+          DB: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          if [ -z "$DB" ]; then echo "::error::Add the SUPABASE_DB_URL secret first (Settings, Secrets and variables, Actions)."; exit 1; fi
+          case "$DB" in *sslmode=*) ;; *\?*) DB="$DB&sslmode=require" ;; *) DB="$DB?sslmode=require" ;; esac
+          echo "::add-mask::$DB"
+          echo "DBX=$DB" >> "$GITHUB_ENV"
+          psql "$DB" -X -q -t -c "select 'Connected to the database'" || { echo "::error::Could not connect. Use the Session pooler string from Supabase, Connect, and check the password."; exit 1; }
+      - name: Stop if V14 is already set up
+        run: |
+          done=$(psql "$DBX" -X -q -t -A -c "select to_regclass('public.organisations') is not null")
+          if [ "$done" = "t" ]; then echo "::error::V14's tables are already there, so nothing was run. Ask Claude before running anything again."; exit 1; fi
+      - name: Run the setup parts in order
+        run: |
+          set -o pipefail
+          for f in supabase/install_parts/jfm_v14_part_*.sql; do
+            echo "Running $f"
+            psql "$DBX" -X -q -v ON_ERROR_STOP=1 -t -A -f "$f" | tail -1 || { echo "::error::$f failed. Nothing in that part was changed. Earlier parts are kept."; exit 1; }
+          done
+      - name: Check the result
+        run: |
+          psql "$DBX" -X -q -t -A -c "select 'Buildings ' || (select count(*) from public.buildings) || ', contracts ' || (select count(*) from public.contracts) || ', demo sign ins ' || (select count(*) from public.profiles) || ', V13 records untouched ' || (select count(*) from public.records)"
