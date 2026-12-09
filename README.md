@@ -113,13 +113,16 @@ Before any real resident data: change the demo passwords, and tighten V13's open
 
 ## Deploy
 
-* Web: a new Vercel project pointing at this repository (settings are in `vercel.json`).
+* Live: the Nai repository (github.com/naimbernard/Nai) builds on Vercel at nai-jet.vercel.app on every push to main. Settings are in `vercel.json`.
+* V13.13 is kept in `public/v13` and served at /v13/. Its Outlook sign in needs https://nai-jet.vercel.app/v13/ added as a redirect in Azure.
+* `public/sw.js` hands phones that had V13 installed over to V14.
+* If V14's tables are missing from Supabase, the app starts as the demo with a note (see `src/main.ts`).
 * Phones: `npx cap add ios`, `npx cap add android`, `npm run cap:sync`, then open in Xcode or Android Studio.
 
 ## Plan B and Plan C
 
 * **Plan A:** this app on Vercel with Supabase London.
-* **Plan B:** if a module is not ready, staff keep using that page in V13, which stays live.
+* **Plan B:** V13.13 stays live at /v13/ for anything staff still need from it.
 * **Plan C:** with no database, the app runs in demo mode from the same code, and all data can be exported from Supabase as SQL or CSV at any time. Nothing is locked in.
 
 ## Move order from V13
