@@ -1,0 +1,24 @@
+/* JFM brand: lime green, charcoal, Montserrat headings (as on jfm-management.co.uk) */
+:root {
+  --jfm-charcoal: #3a3e42;
+  --jfm-display: 'Montserrat', system-ui, sans-serif;
+  --ion-font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --ion-color-primary: #9dc33c;
+  --ion-color-primary-rgb: 157, 195, 60;
+  --ion-color-primary-contrast: #1e2326;
+  --ion-color-primary-contrast-rgb: 30, 35, 38;
+  --ion-color-primary-shade: #4f7312;
+  --ion-color-primary-tint: #a7c950;
+  --ion-color-secondary: #3a3e42;
+  --ion-color-secondary-rgb: 58, 62, 66;
+  --ion-color-secondary-contrast: #ffffff;
+  --ion-color-secondary-contrast-rgb: 255, 255, 255;
+  --ion-color-secondary-shade: #333639;
+  --ion-color-secondary-tint: #4e5155;
+  --ion-background-color: #f4f5f2;
+  --ion-card-background: #ffffff;
+  --ion-item-background: #ffffff;
+  --ion-toolbar-background: #ffffff;
+}
+ion-segment-button { --indicator-color: var(--ion-color-primary); --color-checked: var(--ion-color-primary-shade); text-transform: none; font-weight: 600; }
+ion-fab-button { --background: var(--ion-color-primary); --color: var(--ion-color-primary-contrast); }

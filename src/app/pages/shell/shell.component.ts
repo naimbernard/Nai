@@ -1,0 +1,133 @@
+import { Component, computed, effect, inject, OnDestroy, OnInit, signal } from '@angular/core';
+import { live, LiveComponent } from '../../shared/live';
+import { RouterLink, RouterLinkActive } from '@angular/router';
+import { IonContent, IonMenu, IonMenuToggle, IonRouterOutlet, IonSplitPane } from '@ionic/angular';
+import { BellComponent } from '../../shared/bell.component';
+import { DataApi } from '../../core/api';
+import { Building, ComplianceItem, Email, Invoice, isStaff, isTop, KeyDate, Profile, ROLE_NAME } from '../../core/models';
+import { VERSION } from '../../version';
+import { Ui } from '../../shared/ui';
+import { Session } from '../../core/session';
+import { today } from '../../shared/format';
+import { addDays } from '../../shared/dates';
+
+@Component({
+  selector: 'app-shell',
+  imports: [RouterLink, RouterLinkActive, IonSplitPane, IonMenu, IonContent, IonMenuToggle, IonRouterOutlet, BellComponent, LiveComponent],
+  template: `
+  <ion-split-pane contentId="main" when="lg">
+    <ion-menu contentId="main" class="jfm-menu">
+      <ion-content>
+        <aside>
+          <p class="brand">JFM <span>Platform</span></p>
+          <nav>
+            <ion-menu-toggle [autoHide]="false">
+              <a routerLink="/" routerLinkActive="on" [routerLinkActiveOptions]="{ exact: true }">{{ session.staff() ? 'Portfolio' : 'Home' }}</a>
+              @if (session.staff()) {
+                <a routerLink="/inbox" routerLinkActive="on">Inbox @if (count().inbox) { <span class="badge">{{ count().inbox }}</span> }</a>
+                <a routerLink="/my-tasks" routerLinkActive="on">My tasks @if (count().mine) { <span class="badge">{{ count().mine }}</span> }</a>
+                @if (top()) {
+                  <a routerLink="/clients" routerLinkActive="on">My clients @if (renewing()) { <span class="badge warn" title="Contracts renewing within 60 days">{{ renewing() }}</span> }</a>
+                  <a routerLink="/team" routerLinkActive="on">Team @if (noLead()) { <span class="badge warn" title="Buildings with no lead">{{ noLead() }}</span> }</a>
+                }
+                <a routerLink="/activity" routerLinkActive="on">Sync activity</a>
+                <a routerLink="/integrations" routerLinkActive="on">Integrations</a>
+              }
+            </ion-menu-toggle>
+            <p class="navhead">{{ session.staff() ? 'BUILDINGS' : 'YOUR BUILDING' }}</p>
+            <ion-menu-toggle [autoHide]="false">
+              @for (b of buildings(); track b.id) {
+                <a class="bld" [routerLink]="['/buildings', b.id]" routerLinkActive="on">{{ b.name }} @if (count().b[b.id]) { <span class="badge">{{ count().b[b.id] }}</span> }</a>
+              }
+            </ion-menu-toggle>
+            <p class="ver">Version {{ version.replace('V', '') }}</p>
+          </nav>
+          <div class="foot">
+            @if (isAdmin() || from()) {
+              <select class="viewas" aria-label="View as another account" (change)="viewAs($any($event.target).value)">
+                <option value="">{{ from() ? 'Switch to another account' : 'View as another account' }}</option>
+                @for (p of others(); track p.id) { <option [value]="p.id">{{ p.short_name }} · {{ p.title || roleName(p) }}</option> }
+              </select>
+            }
+            <ion-menu-toggle [autoHide]="false"><a class="settingsbtn" routerLink="/settings" routerLinkActive="on"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>User settings</a></ion-menu-toggle>
+          </div>
+        </aside>
+      </ion-content>
+    </ion-menu>
+    <div id="main" class="mainwrap">
+      @if (from()) { <div class="bar viewing">Viewing as <b>{{ session.label() }}</b>, with their access. <button (click)="session.backToMe()">Back to {{ fromName() }}</button></div> }
+      @if (offline()) { <div class="bar off">Offline. Changes will not save until you are back online.</div> }
+      <ion-router-outlet />
+    </div>
+  </ion-split-pane>
+  @if (session.staff()) { <app-bell /> }
+  <app-live />`,
+  styles: [`
+    ion-split-pane { --side-width: 250px; --side-min-width: 250px; --side-max-width: 250px; --border: 0; }
+    .jfm-menu { --background: var(--side); --width: 250px; } .jfm-menu ion-content { --background: var(--side); }
+    aside { min-height: 100%; padding: 22px 14px 18px; display: flex; flex-direction: column; color: var(--side-ink); }
+    .brand { font: 700 20px var(--display); color: #fff; margin: 0 0 14px 6px; } .brand span { color: var(--brand); }
+    nav { display: flex; flex-direction: column; gap: 2px; flex: 1; } nav ion-menu-toggle { display: flex; flex-direction: column; gap: 2px; }
+    nav a, .settingsbtn { display: flex; justify-content: space-between; align-items: center; gap: 8px; color: var(--side-ink); text-decoration: none; border-radius: 8px; padding: 10px 12px; font: 14px var(--body); cursor: pointer; position: relative; transition: background .2s; }
+    nav a:hover, .settingsbtn:hover { background: var(--side-on); }
+    nav a.on, .settingsbtn.on { background: var(--side-on); color: #fff; font-weight: 600; box-shadow: inset 3px 0 0 var(--brand); }
+    .navhead { font-size: 11px; letter-spacing: .08em; opacity: .65; margin: 16px 0 4px 12px; }
+    .badge { background: #c9414f; color: #fff; border-radius: 10px; font-size: 11px; font-weight: 700; padding: 1px 7px; } .badge.warn { background: #e2a23b; color: #2c2100; }
+    .ver { font-size: 11px; opacity: .55; margin: 18px 0 0 12px; }
+    .foot { border-top: 1px solid rgba(255,255,255,.1); padding-top: 12px; margin-top: 12px; }
+    .settingsbtn { justify-content: flex-start; gap: 10px; } .settingsbtn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+    .mainwrap { position: relative; display: flex; flex-direction: column; height: 100%; flex: 1 1 auto; width: 100%; min-width: 0; } .mainwrap ion-router-outlet { position: relative; flex: 1; }
+    .bar { padding: 6px 16px; font-size: 13px; text-align: center; z-index: 5; } .bar.viewing { background: #3d4a22; color: #fff; } .bar.viewing button { margin-left: 10px; background: var(--brand); color: var(--charcoal); border: 0; border-radius: 14px; padding: 4px 12px; font-weight: 700; cursor: pointer; }
+    .bar.off { background: #9b1c1c; color: #fff; }
+    .viewas { margin: 0 0 8px; width: 100%; background: rgba(255,255,255,.08); color: var(--side-ink); border: 1px solid rgba(255,255,255,.15); border-radius: 8px; padding: 7px; font: 13px var(--body); } .viewas option { color: #222; }`],
+})
+export class ShellComponent implements OnInit, OnDestroy {
+  readonly api = inject(DataApi);
+  readonly session = inject(Session);
+  readonly buildings = signal<Building[]>([]);
+  readonly top = computed(() => isTop(this.session.me()) && this.session.me()?.role !== 'kcm' && this.session.me()?.role !== 'staff');
+  readonly renewing = signal(0);
+  private ui = inject(Ui);
+  readonly version = VERSION; readonly roleName = (p: Profile) => ROLE_NAME[p.role];
+  readonly people = signal<Profile[]>([]);
+  readonly from = signal(this.api.viewingFrom());
+  readonly isAdmin = computed(() => this.session.me()?.role === 'admin');
+  readonly others = computed(() => this.people().filter(p => p.role !== 'admin' && p.id !== this.session.me()?.id && p.active !== false).sort((a, z) => (isStaff(z) ? 1 : 0) - (isStaff(a) ? 1 : 0) || a.short_name.localeCompare(z.short_name)));
+  readonly fromName = computed(() => this.people().find(p => p.id === this.from())?.short_name ?? 'me');
+  readonly offline = signal(!navigator.onLine);
+  async viewAs(id: string) { if (!id) return; try { await this.session.viewAs(id); } catch (e: any) { this.ui.say(e.message, true); } }
+  readonly noLead = computed(() => this.buildings().filter(b => !b.lead_id).length);
+  private off?: () => void;
+  async ngOnInit() {
+    addEventListener('online', () => this.offline.set(false)); addEventListener('offline', () => this.offline.set(true));
+    if (this.isAdmin() || this.from()) this.people.set(await this.api.people());
+    await this.load(); this.off = this.api.onChange(t => { if (t === 'buildings' || t === 'building_staff' || t === 'clients' || t === 'all') this.load(); else this.recount(); }); }
+  /** The database confirms each of your own money and works changes back to you, live, with its time. */
+  private offMine?: () => void;
+  private mine = effect(() => { const id = this.session.me()?.id; this.offMine?.(); this.offMine = undefined; live.reset(); if (id) this.offMine = this.api.onMyActivity(a => live.confirm(a)); });
+  ngOnDestroy() { this.off?.(); this.offMine?.(); }
+  /** Red counts as on V13: unread emails, my tasks due, and what needs attention in each building. */
+  readonly count = signal<{ inbox: number; mine: number; b: Record<string, number> }>({ inbox: 0, mine: 0, b: {} });
+  private countTimer: any;
+  private recount() { clearTimeout(this.countTimer); this.countTimer = setTimeout(() => this.doCount(), 600); }
+  private async doCount() {
+    if (!this.session.staff()) return;
+    const B = this.buildings(), t = today(), soon = addDays(t, 14);
+    try {
+      const [mineE, bE, tasks, comp, inv, keys] = await Promise.all([this.api.emails(null), Promise.all(B.map(b => this.api.emails(b.id))), this.api.tasks({}),
+        Promise.all(B.map(b => this.api.list<ComplianceItem>('compliance', b.id))), Promise.all(B.map(b => this.api.list<Invoice>('invoices', b.id))), Promise.all(B.map(b => this.api.list<KeyDate>('key_dates', b.id)))]);
+      const me = this.session.me()?.id, unread = (L: Email[]) => L.filter(e => e.dir === 'in' && !e.read_at).length;
+      const mine = tasks.filter(x => x.stage < 4 && ((!x.building_id && x.due && x.due <= t) || (x.assign?.status === 'Sent' && x.assign.to === me))).length;
+      const b: Record<string, number> = {};
+      B.forEach((bl, i) => {
+        b[bl.id] = tasks.filter(x => x.building_id === bl.id && x.stage < 4 && ((x.due && x.due < t) || x.priority === 'Critical')).length
+          + comp[i].filter(c => !c.due || c.due < t).length + inv[i].filter(v => v.status === 'Awaiting approval').length + keys[i].filter(k => k.kind === 'Key date' && k.date <= soon).length;
+      });
+      this.count.set({ inbox: unread(mineE) + bE.reduce((s2, L) => s2 + unread(L), 0), mine, b });
+    } catch { /* counts are a nicety */ }
+  }
+  private async load() {
+    this.buildings.set(await this.api.buildings()); this.recount();
+    if (this.top()) { const soon = addDays(today(), 60); this.renewing.set((await this.api.clients().catch(() => [])).filter(c => c.renewal && c.renewal <= soon).length); }
+  }
+}

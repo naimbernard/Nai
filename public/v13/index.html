@@ -8,7 +8,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="JFM">
-<title>JFM Property Platform V13.11</title>
+<title>JFM Property Platform V13.13</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700&family=Public+Sans:wght@400;600&display=swap">
 <style>
 /* Layout idea: JFM charcoal rail with lime accents (jfm-management.co.uk colours), lists the buildings; each building opens one workspace with tabs for every part of the job. */
@@ -102,7 +102,13 @@ h3{font:700 16px var(--display);margin:0 0 10px;text-wrap:balance}
 .ins input[data-inote]{margin-top:4px}
 .upl{display:inline-flex;align-items:center;gap:8px;cursor:pointer;color:var(--accent);font-weight:600;font-size:13px;border:1px dashed var(--accent);border-radius:8px;padding:8px 12px;margin-top:4px}
 .upl input{position:absolute;width:1px;height:1px;opacity:0}
-.fgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:8px 0}.fgrid label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600}.subrow{display:flex;align-items:center;gap:8px;justify-content:space-between;padding:4px 0;border-bottom:1px solid var(--line,#e5e5e5)}.subrow.done span{text-decoration:line-through;opacity:.6}.subadd{gap:8px;margin-top:8px}.subadd input{flex:1}.mention{color:var(--accent)}.ntc.pinned{border-left:3px solid var(--brand,#9dc33c);padding-left:10px}.hdtap{cursor:pointer}.hdtap:hover td,.hdtap.on td{background:var(--hover,rgba(157,195,60,.08))}.hdbtn{text-align:left;font-weight:600}.hdrow>td{padding:0 0 12px}.hdbox{border:1px solid var(--line,#ddd);border-radius:10px;padding:14px;margin-top:4px}.hdbox h4{margin:14px 0 6px}.hdtiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:8px}.hdtiles>div{display:flex;flex-direction:column;gap:2px}.hdtiles b{font-size:1.15em}.hdtiles .crit,.hdbox b.crit{color:var(--crit,#c62828)}table.mini td,table.mini th{padding:6px 8px;font-size:13px}.capbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}.cap{position:relative;cursor:pointer;display:inline-flex;align-items:center;gap:6px;min-height:44px}.cap svg{width:18px;height:18px;flex:none}.cap input{position:absolute;width:1px;height:1px;opacity:0}.cap:focus-within{outline:2px solid var(--accent);outline-offset:2px}.pend{border:2px dashed var(--brand,#9dc33c);border-radius:10px;padding:10px;margin-top:8px}.pfig{position:relative}.pdel{position:absolute;top:4px;right:4px;width:28px;height:28px;border-radius:50%;border:0;background:rgba(0,0,0,.65);color:#fff;font-size:18px;line-height:28px;cursor:pointer}.flashins{animation:flashI 1.6s ease}@keyframes flashI{0%,40%{box-shadow:0 0 0 3px var(--brand,#9dc33c)}100%{box-shadow:0 0 0 0 transparent}}.rsteps{list-style:none;padding:0;margin:10px 0;display:grid;gap:8px}.rstep{display:flex;gap:10px;align-items:flex-start}.rnum{flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:13px;border:2px solid var(--accent);color:var(--accent)}.rstep.done .rnum{background:var(--brand,#9dc33c);border-color:var(--brand,#9dc33c);color:#1e2326}.pendbox{border:2px solid #e2a23b;background:rgba(226,162,59,.1);border-radius:10px;padding:12px;margin:12px 0}.recsum{border:1px solid var(--line,#ddd);border-radius:10px;padding:10px 12px;margin:8px 0}.recgrid{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;font-size:14px;margin:6px 0}.recgrid>b{text-align:right}.recitem{display:block;border-left:4px solid var(--line,#ddd);padding:10px 0 10px 12px;margin:10px 0;border-bottom:1px solid var(--line,#eee)}.recitem .flex{display:flex;justify-content:space-between;align-items:center;gap:8px}.recres{margin:6px 0;font-size:15px}.pendlist{display:grid;gap:6px;margin-top:8px}.pendrow{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid rgba(226,162,59,.35)}.pendrow>b{white-space:nowrap}.recitem.good{border-left-color:#1f8a4c}.recitem.bad{border-left-color:#c62828}.recitem.warn{border-left-color:#e2a23b}.goodtxt{color:#1f8a4c}.paidline{color:#1f8a4c;font-weight:600}.warntxt{color:#a86a00;font-weight:600}.rcwrap{position:relative}.rcbox{display:flex;flex-wrap:wrap;gap:6px;align-items:center;border:1px solid var(--line,#ccc);border-radius:10px;padding:6px 8px;min-height:46px;background:var(--card,#fff)}.rcbox input{flex:1;min-width:160px;border:0!important;outline:0;box-shadow:none!important;margin:0!important;padding:6px 4px!important;background:transparent}.rchip{display:inline-flex;align-items:center;gap:6px;background:var(--hover,rgba(157,195,60,.15));border-radius:16px;padding:4px 4px 4px 10px;font-size:13px}.rchip.grp{background:var(--brand,#9dc33c);color:#1e2326;font-weight:600}.rchipx{border:0;background:rgba(0,0,0,.12);color:inherit;width:22px;height:22px;border-radius:50%;cursor:pointer;line-height:22px;padding:0}.rcgrp{width:100%}.rcgrp>summary{list-style:none;cursor:pointer}.rcgrp>summary::-webkit-details-marker{display:none}.rclist{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 4px;max-height:220px;overflow:auto}.rcsug{position:absolute;left:0;right:0;z-index:20;background:var(--card,#fff);border:1px solid var(--line,#ccc);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.15);margin-top:4px;max-height:320px;overflow:auto}.rcopt{display:flex;flex-direction:column;align-items:flex-start;width:100%;text-align:left;padding:10px 12px;border:0;background:none;cursor:pointer;border-bottom:1px solid var(--line,#eee);color:inherit}.rcopt:hover,.rcopt:focus{background:var(--hover,rgba(157,195,60,.12))}.rcopt.grp b{color:var(--accent)}.payref{font-size:1.15em;letter-spacing:.04em;color:var(--accent)}td select{max-width:220px}
+.fgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:8px 0}.fgrid label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600}.subrow{display:flex;align-items:center;gap:8px;justify-content:space-between;padding:4px 0;border-bottom:1px solid var(--line,#e5e5e5)}.subrow.done span{text-decoration:line-through;opacity:.6}.subadd{gap:8px;margin-top:8px}.subadd input{flex:1}.mention{color:var(--accent)}.ntc.pinned{border-left:3px solid var(--brand,#9dc33c);padding-left:10px}.hdtap{cursor:pointer}.hdtap:hover td,.hdtap.on td{background:var(--hover,rgba(157,195,60,.08))}.hdbtn{text-align:left;font-weight:600}.hdrow>td{padding:0 0 12px}.hdbox{border:1px solid var(--line,#ddd);border-radius:10px;padding:14px;margin-top:4px}.hdbox h4{margin:14px 0 6px}.hdtiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:8px}.hdtiles>div{display:flex;flex-direction:column;gap:2px}.hdtiles b{font-size:1.15em}.hdtiles .crit,.hdbox b.crit{color:var(--crit,#c62828)}table.mini td,table.mini th{padding:6px 8px;font-size:13px}.capbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}.cap{position:relative;cursor:pointer;display:inline-flex;align-items:center;gap:6px;min-height:44px}.cap svg{width:18px;height:18px;flex:none}.cap input{position:absolute;width:1px;height:1px;opacity:0}.cap:focus-within{outline:2px solid var(--accent);outline-offset:2px}.pend{border:2px dashed var(--brand,#9dc33c);border-radius:10px;padding:10px;margin-top:8px}.pfig{position:relative}.pdel{position:absolute;top:4px;right:4px;width:28px;height:28px;border-radius:50%;border:0;background:rgba(0,0,0,.65);color:#fff;font-size:18px;line-height:28px;cursor:pointer}.flashins{animation:flashI 1.6s ease}@keyframes flashI{0%,40%{box-shadow:0 0 0 3px var(--brand,#9dc33c)}100%{box-shadow:0 0 0 0 transparent}}.rsteps{list-style:none;padding:0;margin:10px 0;display:grid;gap:8px}.rstep{display:flex;gap:10px;align-items:flex-start}.rnum{flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:13px;border:2px solid var(--accent);color:var(--accent)}.rstep.done .rnum{background:var(--brand,#9dc33c);border-color:var(--brand,#9dc33c);color:#1e2326}.pendbox{border:2px solid #e2a23b;background:rgba(226,162,59,.1);border-radius:10px;padding:12px;margin:12px 0}.recsum{border:1px solid var(--line,#ddd);border-radius:10px;padding:10px 12px;margin:8px 0}.recgrid{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;font-size:14px;margin:6px 0}.recgrid>b{text-align:right}.recitem{display:block;border-left:4px solid var(--line,#ddd);padding:10px 0 10px 12px;margin:10px 0;border-bottom:1px solid var(--line,#eee)}.recitem .flex{display:flex;justify-content:space-between;align-items:center;gap:8px}.recres{margin:6px 0;font-size:15px}.pendlist{display:grid;gap:6px;margin-top:8px}.pendrow{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid rgba(226,162,59,.35)}.pendrow>b{white-space:nowrap}.recitem.good{border-left-color:#1f8a4c}.recitem.bad{border-left-color:#c62828}.recitem.warn{border-left-color:#e2a23b}.goodtxt{color:#1f8a4c}.paidline{color:#1f8a4c;font-weight:600}.warntxt{color:#a86a00;font-weight:600}.rcwrap{position:relative}.rcbox{display:flex;flex-wrap:wrap;gap:6px;align-items:center;border:1px solid var(--line,#ccc);border-radius:10px;padding:6px 8px;min-height:46px;background:var(--card,#fff)}.rcbox input{flex:1;min-width:160px;border:0!important;outline:0;box-shadow:none!important;margin:0!important;padding:6px 4px!important;background:transparent}.rchip{display:inline-flex;align-items:center;gap:6px;background:var(--hover,rgba(157,195,60,.15));border-radius:16px;padding:4px 4px 4px 10px;font-size:13px}.rchip.grp{background:var(--brand,#9dc33c);color:#1e2326;font-weight:600}.rchipx{border:0;background:rgba(0,0,0,.12);color:inherit;width:22px;height:22px;border-radius:50%;cursor:pointer;line-height:22px;padding:0}.rcgrp{width:100%}.rcgrp>summary{list-style:none;cursor:pointer}.rcgrp>summary::-webkit-details-marker{display:none}.rclist{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 4px;max-height:220px;overflow:auto}.rcsug{position:absolute;left:0;right:0;z-index:20;background:var(--card,#fff);border:1px solid var(--line,#ccc);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.15);margin-top:4px;max-height:320px;overflow:auto}.rcopt{display:flex;flex-direction:column;align-items:flex-start;width:100%;text-align:left;padding:10px 12px;border:0;background:none;cursor:pointer;border-bottom:1px solid var(--line,#eee);color:inherit}.rcopt:hover,.rcopt:focus{background:var(--hover,rgba(157,195,60,.12))}.rcopt.grp b{color:var(--accent)}.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}.fact{border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:2px}.fact>span:first-child{font-size:12px;color:var(--muted)}.fact b{font-size:15px}.fact input{margin-top:6px}
+.cinfo.site dd{white-space:normal}.three3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.cal{margin:10px 0}.chead,.cgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}.chead span{font-size:12px;color:var(--muted);text-align:center}.cday{min-height:78px;border:1px solid var(--line);border-radius:8px;padding:4px;display:flex;flex-direction:column;gap:2px;overflow:hidden}.cday.empty{border:0}.cday.today{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}.cnum{font-size:12px;font-weight:700}.cev{font-size:11px;line-height:1.25;border-radius:4px;padding:1px 4px;background:#eef3e2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cev.k0{background:#e6f0fa}.cev.k1{background:#fff3dc}.cev.k2{background:#f1ebfa}.cev.k3{background:#eef3e2}.cev.k4{background:#e3f5ec}.cev.crit{background:#fde3e3;color:#9b1c1c}.calt{min-width:130px;text-align:center}.clist{margin-top:8px}.caladd{margin-top:10px}
+@media(max-width:640px){.cday{min-height:52px}.cev{font-size:0;height:6px;padding:0}.three3{grid-template-columns:1fr}}
+.rtabs{display:flex;gap:6px;margin:8px 0 12px;border-bottom:1px solid var(--line)}.rtab{border:0;background:none;padding:8px 12px;font:inherit;font-weight:600;color:var(--muted);border-bottom:3px solid transparent;cursor:pointer}.rtab.on{color:var(--ink);border-bottom-color:var(--accent)}
+.mmflats{display:flex;flex-wrap:wrap;gap:6px 14px;margin:6px 0 10px}.mmf{font-family:ui-monospace,monospace;font-size:12px;padding:2px 8px;margin:2px}.inspiss{margin-top:10px}.ntfile{margin-left:6px}td.bad{color:#9b1c1c;font-weight:600}
+.payref{font-size:1.15em;letter-spacing:.04em;color:var(--accent)}td select{max-width:220px}
 .upl:focus-within{outline:2px solid var(--accent);outline-offset:2px}
 .media{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;margin:8px 0}
 .media figure{position:relative;margin:0;background:var(--bg);border-radius:8px;overflow:hidden}
@@ -595,7 +601,7 @@ select.unset{border-color:var(--warn);background:var(--warn-bg)}
   <aside>
     <p class="brand">JFM <span>Platform</span></p>
     <nav id="nav" aria-label="Sections"></nav>
-    <p class="ver" id="ver">Version 13.11</p>
+    <p class="ver" id="ver">Version 13.13</p>
     <button class="settingsbtn" id="setBtn" data-act="settings" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>User settings</span></button>
   </aside>
   <main>
@@ -624,8 +630,8 @@ select.unset{border-color:var(--warn);background:var(--warn-bg)}
 <script>
 /* Live database. config.js sets window.JFM_LIVE={url:'...',key:'...'}; without it the app runs on this device only. */
 const LIVE=window.JFM_LIVE||{url:'',key:''};
-const APP_VERSION='13.11';
-const KINDS=['buildings','tasks','docs','legal','invoices','emails','requests','sync','notes','mytasks','inspections','pos','contractors','people','clients','accver','staff','bank','notices'];
+const APP_VERSION='13.13';
+const KINDS=['buildings','tasks','docs','legal','invoices','emails','requests','sync','notes','mytasks','inspections','pos','contractors','people','clients','accver','staff','bank','notices','letters'];
 const seedClients=()=>[
  {id:'CL1',name:'Saffron Square RMC Ltd',type:'Residents management company',contact:'Helen Ward',contactRole:'Chair of directors',email:'directors@saffronsquarermc.example',phone:'020 7946 0211',address:'Saffron Square, London',companyNo:'09876543',since:'2019-04-01',renewal:iso(140),fee:280,buildings:['Saffron Square'],rm:'p1',notes:'Board meets quarterly. Prefers updates by email.'},
  {id:'CL2',name:'Hartwell Estates Ltd',type:'Freeholder',contact:'James Hartwell',contactRole:'Director',email:'james@hartwellestates.example',phone:'020 7946 0388',address:'14 Kings Road, London',companyNo:'04561234',since:'2017-06-01',renewal:iso(45),fee:250,buildings:['Spline Place','Beta Road','Blue Lion Place'],rm:'p1',notes:'Freeholder approves major works over £20,000.'},
@@ -647,7 +653,7 @@ const STAGES=['Reported','Under review','Approved / planned','Works underway','C
 const PCT=[10,25,45,70,100];
 const PRI={Critical:0,High:1,Medium:2,Low:3};
 const CATS=['Maintenance','Compliance','Finance','Cleaning','Safety','Other'];
-const TABS=['Overview','Inbox','Works','Site inspection','Accounts','Client account','Compliance','Legal','People','Documents','History'];
+const TABS=['Overview','Inbox','Works','Site inspection','Site','Calendar','Accounts','Client account','Compliance','Legal','People','Documents','History'];
 const LSTAGE={'Section 20':['Notice of intention','Statement of estimates','Award of contract','Closed'],other:['Open','With solicitor','Awaiting response','Closed']};
 const TPL={
  'Blank':['',''],
@@ -771,17 +777,19 @@ const myB=()=>isTop()?db.buildings:db.buildings.filter(b=>['kcm','staff'].includ
 const canSee=n=>myB().some(b=>b.name===n);
 const B=()=>db.buildings.find(b=>b.name===view.b);
 const fmtDate=d=>d?new Date(d+'T00:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}):'Not recorded';
-const PERS=[['7','Last 7 days'],['30','Last 30 days'],['90','Last 90 days'],['365','Last 12 months'],['all','All time']];
+const PERS=[['7','Last 7 days'],['30','Last 30 days'],['90','Last 90 days'],['365','Last 12 months'],['all','All time'],...[1,2,3].map(k=>{const y=+today().slice(0,4)-(today().slice(5)<'04-01'?1:0)-k;return ['fy'+y,'Year to 31 Mar '+(y+1)]})];
 const perNow=()=>{let v=ui.per;if(!v){try{v=sessionStorage.getItem('jfm_per')}catch(e){}}return PERS.some(x=>x[0]===v)?v:'30'};
 const perName=()=>PERS.find(x=>x[0]===perNow())[1];
-const perFrom=()=>perNow()==='all'?null:iso(-Number(perNow()));
-const inPer=d=>{const f=perFrom();return !f||!d||String(d).slice(0,10)>=f};
+const perFy=()=>/^fy/.test(perNow())?+perNow().slice(2):null;
+const perFrom=()=>perNow()==='all'?null:perFy()?perFy()+'-04-01':iso(-Number(perNow()));
+const perTo=()=>perFy()?(perFy()+1)+'-03-31':null;
+const inPer=d=>{const f=perFrom(),t=perTo();if(!d)return true;const x=String(d).slice(0,10);return (!f||x>=f)&&(!t||x<=t)};
 const invDate=v=>v.date||(v.requestedAt||'').slice(0,10)||(v.decidedAt||'').slice(0,10)||'';
 const perBar=note=>`<div class="perbar"><label for="perSel">Period</label><select id="perSel">${PERS.map(([v,l])=>`<option value="${v}" ${v===perNow()?'selected':''}>${l}</option>`).join('')}</select><span class="muted small">${note}</span></div>`;
 const perEmpty=what=>`<p class="muted">No ${what} in the ${perName().toLowerCase()}. Choose a longer period to see more.</p>`;
 const money=n=>new Intl.NumberFormat('en-GB',{style:'currency',currency:'GBP',maximumFractionDigits:0}).format(n);
 const sum=(a,f)=>a.reduce((s,x)=>s+f(x),0);
-const compIn=c=>{const s=compStatus(c);return perNow()==='all'||s==='Overdue'||s==='Missing'||c.due<=iso(Number(perNow()))};
+const compIn=c=>{const s=compStatus(c);return perNow()==='all'||!!perFy()||s==='Overdue'||s==='Missing'||c.due<=iso(Number(perNow()))};
 const compStatus=c=>!c.due?'Missing':c.due<today()?'Overdue':c.due<=iso(30)?'Due soon':'Valid';
 const late=t=>t.stage<4&&t.due<today();
 const tasksOf=b=>db.tasks.filter(t=>t.building===b.name);
@@ -1026,8 +1034,8 @@ function renderDraft(){
  const first=!el;if(first){el=document.createElement('div');el.id='olModal';el.className='modalbg';document.body.appendChild(el)}
  const m=draft.m,bs=myB().map(b=>b.name),n=draft.tasks.filter(t=>t.on).length,dest=t=>`${bs.includes(t.building)||t.building==='__my'?'':'<option value="">Choose where it goes…</option>'}<option value="__my" ${t.building==='__my'?'selected':''}>My tasks (only you)</option>${bs.map(x=>`<option value="${esc(x)}" ${x===t.building?'selected':''}>${esc(x)} works</option>`).join('')}`;
  el.innerHTML=`<div class="modal" role="dialog" aria-modal="true" aria-labelledby="dTitle">
- <div class="flex"><h3 id="dTitle" style="margin:0">Create task from email</h3>${draft.loading?'':pill(draft.basic?'Drafted without AI':'Drafted by AI',draft.basic?'warn':'good')}</div>
- <p class="muted small">${esc(m.subject||'(no subject)')} · from ${esc(olWho(m))}</p>
+ <div class="flex"><h3 id="dTitle" style="margin:0">${draft.kind==='survey'?'Create tasks from '+esc(draft.svKind||'report'):'Create task from email'}</h3>${draft.loading?'':pill(draft.basic?'Drafted without AI':'Drafted by AI',draft.basic?'warn':'good')}</div>
+ <p class="muted small">${esc(m.subject||'(no subject)')}${draft.kind==='survey'?'':' · from '+esc(olWho(m))}</p>
  ${draft.loading?'<p class="draftload">Reading the email and drafting tasks…</p>':`
  ${draft.msg?`<div class="notice">${esc(draft.msg)}</div>`:''}
  <p class="small"><b>Check your work.</b> Read each task and edit anything you like. Untick any you don't want. Nothing is created until you confirm.</p>
@@ -1103,9 +1111,9 @@ const posOf=id=>{const u=users.find(x=>x.id===id);return u?roleOf(u):''};
 /* Name with position, e.g. Dana (CEO) */
 const nameOf=id=>{const u=users.find(x=>x.id===id);return u?`${u.short} (${roleOf(u)})`:'someone'};
 const NOTE_MAX=140;
-function notesHtml(list){return (list||[]).map(n=>`<div class="nt"><b>${esc(n.by)}</b> ${mentionHtml(n.text)}<span class="muted small"> · ${esc(when(n.at))}${n.tag?' · '+esc(n.tag):''}</span></div>`).join('')}
+function notesHtml(list){return (list||[]).map(n=>`<div class="nt"><b>${esc(n.by)}</b> ${mentionHtml(n.text)}${n.file?` <button class="btn link sm ntfile" data-act="tfOpen" data-id="${esc(n.file.task)}" data-x="${esc(n.file.id)}">📎 ${esc(n.file.name)}</button>`:''}<span class="muted small"> · ${esc(when(n.at))}${n.tag?' · '+esc(n.tag):''}</span></div>`).join('')}
 function noteInput(id,label,ph){return `<label for="${id}">${label}</label><input id="${id}" maxlength="${NOTE_MAX}" data-count="${id}_c" placeholder="${ph||'Short note'}" autocomplete="off"><p class="small muted ntcount"><span id="${id}_c">0/${NOTE_MAX}</span> characters</p>`}
-function noteForm(kind,id){const f='nf_'+id;return `<div class="ntform">${noteInput(f,'Add a note','Short note for anyone who can see this')}<div class="flex"><span class="small muted">${kind==='my'?'Only you can see this task and its notes.':'Everyone who can see this '+(kind==='task'?'task':'approval')+' can read its notes.'+(kind==='task'?' Type @ and a name to notify a colleague.':'')}</span><button class="btn light" data-act="addNote" data-id="${id}" data-x="${kind}">Add note</button></div></div>`}
+function noteForm(kind,id){const f='nf_'+id;return `<div class="ntform">${noteInput(f,'Add a note','Short note for anyone who can see this')}<div class="flex"><span class="small muted">${kind==='my'?'Only you can see this task and its notes.':'Everyone who can see this '+(kind==='task'?'task':'approval')+' can read its notes.'+(kind==='task'?' Type @ and a name to notify a colleague.':'')}</span><span class="acts" style="margin:0">${kind==='task'?`<label class="btn light dlup">📎 Attach<input type="file" data-nfile="${id}"></label>`:''}<button class="btn light" data-act="addNote" data-id="${id}" data-x="${kind}">Add note</button></span></div>${kind==='task'?`<p class="small muted" id="nfn_${id}">${ui.nfile&&ui.nfile[id]?'Attached: '+esc(ui.nfile[id].name):''}</p>`:''}</div>`}
 const approvers=()=>users.filter(u=>u.role==='ceo'||u.role==='senior');
 const canDecide=v=>v.amount>LIMIT&&((v.status==='Awaiting decision'&&v.approver===uid)||(v.status==='Awaiting approval'&&isTop()));
 function histBlock(x){return histCount(x)?`<details class="ntd"><summary>History (${histCount(x)})</summary>${histHtml(x.history)}</details>`:''}
@@ -1184,6 +1192,7 @@ const TAB={
  return `<div class="grid four">${tile('Units',b.units)}${tile('Open works',openT(b).length)}${tile('Arrears',money(arrears(b)))}${tile('Reserve fund',money(b.reserve))}</div>
  ${noticeStaffPanel(b)}
  ${keyDatesPanel(b)}
+ ${factsHtml(b)}
  <div class="grid"><div class="panel"><h3>Needs attention</h3>${attentionList([b],10)}</div>
  <div class="panel"><h3>Building facts</h3>${(()=>{const c=clientOf(b.name);return c?`<p><b>Client:</b> ${isTop()?`<button class="btn link" data-act="openClient" data-id="${c.id}">${esc(c.name)}</button>`:esc(c.name)}</p>`:''})()}<p><b>Key client manager:</b> ${isTop()?`<select data-kcm="${esc(b.name)}" aria-label="Key client manager" style="width:auto;display:inline-block;margin:0 0 0 6px"><option value="">Not assigned</option>${users.filter(u=>u.role==='kcm').map(u=>`<option ${b.manager===u.short?'selected':''} value="${esc(u.short)}">${esc(u.short)}</option>`).join('')}</select>`:esc(b.manager||'Not assigned')}</p>${(()=>{const tm=(b.team||[]).map(id=>users.find(u=>u.id===id)).filter(Boolean);return tm.length?`<p><b>Also working on it:</b> ${tm.map(u=>esc(u.short)+' ('+esc(roleOf(u))+')').join(', ')}</p>`:''})()}<p><b>Service charge year end:</b> ${esc(b.yearEnd)}</p><p><b>Annual budget:</b> ${money(sum(b.budget,x=>x.budget))}</p><p><b>Last site inspection:</b> ${(()=>{const l=inspDone(b)[0];return l?esc(when(l.completedAt))+' by '+esc(l.completedBy):'None recorded'})()}${inspOpen(b)?' · '+pill('One in progress','warn'):''}</p><p><b>Open legal matters:</b> ${db.legal.filter(l=>l.building===b.name&&LSTAGEOF(l)[l.stage]!=='Closed').length}</p>
  <h3 style="margin-top:14px">Latest activity</h3>${act.map(s=>`<p class="small">${pill(s.system)} ${esc(s.text)}</p>`).join('')||'<p class="muted small">No activity yet</p>'}</div></div>`;
@@ -1208,8 +1217,8 @@ const TAB={
   <label class="check"><input type="checkbox" id="uMail"> Email all leaseholders through Outlook</label>
   <p><button class="btn" data-act="updateAll" data-id="${t.id}">Update everywhere</button></p>`;}
  return `${reqs.length?`<div class="panel"><h3>Reported by residents</h3>${reqs.map(r=>`<div class="row"><b>${esc(r.category)} · ${esc(r.location)}</b><p>${esc(r.body)}</p><div class="acts"><button class="btn" data-act="convertReq" data-id="${r.id}">Convert to task</button><button class="btn light" data-act="closeReq" data-id="${r.id}">Close</button></div></div>`).join('')}</div>`:''}
- <div class="grid"><div class="panel"><div class="flex"><h3>Works and tasks</h3><span class="tags">${dlBtn('xTasks',null,'Excel')}<button class="btn light" data-act="form" data-id="task">${ui.form==='task'?'Cancel':'New task'}</button></span></div>
- ${ui.form==='task'?ntFormHtml(b):''}
+ <div class="grid"><div class="panel"><div class="flex"><h3>Works and tasks</h3><span class="tags">${ok(b.name)?`<button class="btn light" data-act="form" data-id="survey">${ui.form==='survey'?'Cancel upload':'Upload survey or report'}</button>`:''}${dlBtn('xTasks',null,'Excel')}<button class="btn light" data-act="form" data-id="task">${ui.form==='task'?'Cancel':'New task'}</button></span></div>
+ ${ui.form==='task'?ntFormHtml(b):''}${ui.form==='survey'?surveyForm(b):''}
  ${list.filter(x=>x.stage<4).map(x=>taskRow(x,t&&x.id===t.id)).join('')||'<p class="muted">No open works. Nice work.</p>'}${(c=>c.length?`<details class="donegrp"><summary>Completed (${c.length})</summary>${c.map(x=>taskRow(x,t&&x.id===t.id)).join('')}</details>`:'')(list.filter(x=>x.stage===4&&inPer(x.updatedAt||((x.history||[]).slice(-1)[0]||{}).at||x.due)))}</div><div class="panel">${d}</div></div>`;
 },
 'Accounts'(b){
@@ -1219,7 +1228,7 @@ const TAB={
  ${b.budget.map(x=>{const p=Math.round(x.actual/x.budget*100),op=ui.head===x.head;return `<tr class="hdtap ${op?'on':''}" data-act="headOpen" data-id="${esc(x.head)}"><td><button class="btn link hdbtn" data-act="headOpen" data-id="${esc(x.head)}" aria-expanded="${op}">${esc(x.head)} <span class="chev" aria-hidden="true">${op?'▾':'›'}</span></button></td><td class="num">${money(x.budget)}</td><td class="num">${money(x.actual)}</td><td><div class="bar"><span class="${p>100?'over':''}" style="width:${Math.min(100,p)}%"></span></div><span class="small ${p>100?'':'muted'}">${p}%${p>100?' over budget':''}</span></td></tr>${op?headDetail(b,x):''}`}).join('')}</tbody></table></div></div>
  <div class="grid"><div class="panel"><h3>Supplier invoices</h3><p class="small"><b>${inv.length} invoice${inv.length===1?'':'s'}, ${money(sum(inv,v=>v.amount))}</b> in the ${perName().toLowerCase()}</p><p class="muted small">Managers approve up to ${money(LIMIT)}. Anything above is sent to a named approver.</p>${inv.map(invRow).join('')||perEmpty('invoices')}</div>
  <div class="panel"><div class="flex"><h3>Purchase orders</h3>${pill(money(committed([b]))+' committed')}</div><p class="muted small">Raise orders from a task in Works. Orders in the chosen period.</p>${(db.pos||[]).filter(p=>p.building===b.name&&inPer(p.raisedAt)).slice().reverse().map(poRow).join('')||perEmpty('purchase orders')}</div>
- <div class="panel"><h3>Arrears</h3>${ar.map(x=>`<div class="row flex"><span><b>Flat ${esc(x.unit)}, ${esc(x.leaseholder)}</b><br><span class="muted small">${money(x.balance)} outstanding</span></span><button class="btn light" data-act="remind" data-id="${esc(x.unit)}">Draft reminder</button></div>`).join('')||'<p class="muted">No arrears</p>'}</div></div></div>${accHistHtml(b)}</div>`;
+ <div class="panel"><h3>Arrears</h3>${ar.map(x=>`<div class="row flex"><span><b>Flat ${esc(x.unit)}, ${esc(x.leaseholder)}</b><br><span class="muted small">${money(x.balance)} outstanding</span></span><button class="btn light" data-act="remind" data-id="${esc(x.unit)}">Draft reminder</button></div>`).join('')||'<p class="muted">No arrears</p>'}</div></div>${yearsHtml(b)}</div>${accHistHtml(b)}</div>`;
 },
 'Client account'(b){return clientAccountTab(b)},
 'Compliance'(b){
@@ -1242,7 +1251,7 @@ const TAB={
 'Documents'(b){
  const list=db.docs.filter(d=>d.building===b.name&&inPer(d.date));
  return `<div class="panel"><div class="flex"><h3>Documents</h3><span class="tags">${dlBtn('pDocs',null,'Download PDF')}<button class="btn light" data-act="form" data-id="doc">${ui.form==='doc'?'Cancel':'Add record'}</button></span></div>
- ${ui.form==='doc'?`<div class="note"><label for="dcName">Name</label><input id="dcName"><div class="form2"><div><label for="dcCat">Category</label><select id="dcCat">${opts(['Leases','Insurance','Certificates','Budgets','Minutes','Legal','General'])}</select></div><div><label for="dcVis">Who can see it</label><select id="dcVis">${opts(['Staff','Leaseholders','All residents'])}</select></div></div><button class="btn" data-act="addDoc">Save record</button> <span class="small muted">File upload needs the live build.</span></div>`:''}
+ ${ui.form==='doc'?`<div class="note"><label for="dcName">Name</label><input id="dcName"><div class="form2"><div><label for="dcCat">Category</label><select id="dcCat">${opts(['Leases','Insurance','Certificates','Surveys and reports','Budgets','Minutes','Legal','General'])}</select></div><div><label for="dcVis">Who can see it</label><select id="dcVis">${opts(['Staff','Leaseholders','All residents'])}</select></div></div><button class="btn" data-act="addDoc">Save record</button> <span class="small muted">File upload needs the live build.</span></div>`:''}
  ${list.map(d=>`<div class="row flex"><span><b>${esc(d.name)}</b><br><span class="muted small">${esc(d.cat)} · ${fmtDate(d.date)}</span></span>${pill(d.vis,d.vis==='Staff'?'warn':'')}</div>`).join('')||perEmpty('documents')}</div>`;
 },
 'Site inspection'(b){
@@ -1271,9 +1280,11 @@ const TAB={
   return `<div class="row"><div class="flex"><b>${fmtDate(i.completedAt.slice(0,10))}</b><span class="tags">${pill(ok+' OK','good')}${iss?pill(iss+' issue'+(iss===1?'':'s'),'crit'):''}${na?pill(na+' N/A'):''}${med?pill(med+' photo'+(med===1?'':'s')+' or videos'):''}</span></div>
   <p class="small stamp">Completed by ${esc(i.completedBy)} ${esc(when(i.completedAt))}${i.startedBy!==i.completedBy?' · started by '+esc(i.startedBy):''}</p>
   <p class="muted small">Works updated: ${(r.raised||[]).length} raised, ${(r.updated||[]).length} updated, ${(r.closed||[]).length} closed</p>
-  <div class="recrow"><details><summary>Full record</summary>${SOP_ITEMS.map(x=>{const it=i.items[x.key]||{};return `<div class="ins ${it.st||''}"><div class="flex"><b>${esc(x.label)}</b>${pill(it.st==='ok'?'OK':it.st==='issue'?'Issue':'N/A',it.st==='ok'?'good':it.st==='issue'?'crit':'')}</div>${it.note?`<p class="small">${esc(it.note)}</p>`:''}${it.by?`<p class="small muted">${esc(it.by)} · ${esc(when(it.at))}</p>`:''}${mediaHtml(it.media,false)}</div>`}).join('')}</details>${dlBtn('xInsp',i.id,'Download Excel')}</div></div>`}).join('');
- return main+`<div class="panel"><div class="flex"><h3>Inspection records</h3>${past.length?dlBtn('xInspAll',null,'All inspections, Excel'):''}</div>${hist||(inspDone(b).length?perEmpty('inspections'):'<p class="muted">No inspections recorded yet.</p>')}</div>`;
+  <div class="recrow"><details><summary>Full record</summary>${SOP_ITEMS.map(x=>{const it=i.items[x.key]||{};return `<div class="ins ${it.st||''}"><div class="flex"><b>${esc(x.label)}</b>${pill(it.st==='ok'?'OK':it.st==='issue'?'Issue':'N/A',it.st==='ok'?'good':it.st==='issue'?'crit':'')}</div>${it.note?`<p class="small">${esc(it.note)}</p>`:''}${it.by?`<p class="small muted">${esc(it.by)} · ${esc(when(it.at))}</p>`:''}${mediaHtml(it.media,false)}</div>`}).join('')}</details>${dlBtn('pInsp',i.id,'Download PDF')}</div>${inspIssueHtml(i)}</div>`}).join('');
+ return main+`<div class="panel"><div class="flex"><h3>Inspection records</h3>${past.length?dlBtn('pInspAll',null,'All inspections, PDF'):''}</div>${hist||(inspDone(b).length?perEmpty('inspections'):'<p class="muted">No inspections recorded yet.</p>')}</div>`;
 },
+'Site'(b){return siteHtml(b)+assetsHtml(b)},
+'Calendar'(b){return maintCalHtml(b)},
 'History'(b){
  const all=db.sync.filter(x=>x.building===b.name),areas=['All',...new Set(all.map(x=>x.system))],f=areas.includes(ui.hArea)?ui.hArea:'All',list=all.filter(x=>(f==='All'||x.system===f)&&inPer(x.at));
  return `<div class="panel"><div class="flex"><h3>Building history</h3>${pill(all.length+' entries')}</div><p class="muted small">Every change made at ${esc(b.name)}, newest first, with who made it and when.</p>
@@ -1531,10 +1542,10 @@ const ACT={
  cfNo(){closeDlg()},
  addNote(id,kind){
   const x=kind==='task'?db.tasks.find(t=>t.id===id):kind==='my'?db.mytasks.find(t=>t.id===id):db.invoices.find(v=>v.id===id);if(!x||(kind==='my'?x.owner!==uid:!ok(x.building)))return;
-  const el=$('nf_'+id),text=(el&&el.value||'').trim();if(!text)return toast('Write a note first.');
+  const nf=kind==='task'&&ui.nfile&&ui.nfile[id],el=$('nf_'+id),text=(el&&el.value||'').trim()||(nf?'Attached '+nf.name:'');if(!text)return toast('Write a note first.');
   if(text.length>NOTE_MAX)return toast(`Notes can be up to ${NOTE_MAX} characters.`);
   if(kind==='task'&&x.visibility==='Residents'&&MONEY.test(text))return toast('Tenants can see this task, so the note cannot mention money. Change who sees it to Leaseholders only first.');
-  (x.notes=x.notes||[]).push({by:nameOf(uid),text,at:new Date().toISOString()});
+  const note={by:nameOf(uid),text,at:new Date().toISOString()};if(nf){note.file=noteFileAttach(x,nf);delete ui.nfile[id]}(x.notes=x.notes||[]).push(note);
   if(kind==='task'){const hit=mentionNotify(x,text);if(hit.length){ui.openNotes=null;save();render();return toast('Note added. '+hit.join(', ')+' notified.')}}
   if(kind==='inv')[x.requestedBy,x.approver].filter((p,i,a)=>p&&p!==uid&&a.indexOf(p)===i).forEach(p=>notify(p,`${nameOf(uid)} added a note on ${money(x.amount)} from ${x.supplier}: ${text}`,x.id));
   ui.openNotes=kind==='task'?null:id;save();render();toast('Note added');
@@ -1556,7 +1567,7 @@ const ACT={
  compTask(i){const c=B().compliance[+i];if(!c||!ok(view.b))return;addHist(c,'Renewal task raised');ui.task=newTask(view.b,'Renew: '+c.item,'Compliance','High','Raised from the compliance register.','Raised from compliance register');save();view.tab='Works';render();toast('Task created here and in Asana');confirmFx('created')},
  compRenew(i){const c=B().compliance[+i],bn=view.b;if(!c||!ok(bn))return;const nd=iso(365);
   askSure({title:'Record this renewal?',ok:'Yes, record renewal',lines:[['Item',esc(c.item)],['Building',esc(bn)],['Next due',`${c.due?fmtDate(c.due):'Not recorded'} → <b>${fmtDate(nd)}</b>`],['Check','Only confirm if you have the new certificate or report in hand.']]},
-   ()=>{const c2=db.buildings.find(x=>x.name===bn).compliance[+i];addHist(c2,'Renewal recorded, next due '+fmtDate(nd));c2.due=nd;sync('Blockman','Certificate recorded: '+c2.item+', next due '+fmtDate(nd),bn);save();render();toast('Renewal recorded');confirmFx('done','Renewal recorded')})},
+   ()=>{const c2=db.buildings.find(x=>x.name===bn).compliance[+i];addHist(c2,'Renewal recorded, next due '+fmtDate(nd));c2.due=nd;c2.last=today();sync('Blockman','Certificate recorded: '+c2.item+', next due '+fmtDate(nd),bn);save();render();toast('Renewal recorded');confirmFx('done','Renewal recorded')})},
  addLegal(){if(!ok(view.b))return;const title=$('lgTitle').value.trim();if(!title)return toast('Add a title');db.legal.unshift({id:newId('L'),building:view.b,type:$('lgType').value,title,stage:0,next:iso(14),note:$('lgNote').value.trim()||'No note yet'});addHist(db.legal[0],'Matter opened');sync('Legal','Matter opened: '+title,view.b);ui.form=null;save();render()},
  legalDraft(id){const l=db.legal.find(x=>x.id===id);if(!l||!ok(l.building))return;compose={box:'b:'+view.b,to:`All leaseholders (${B().units})`,subject:fill(TPL['Section 20 notice'][0],view.b)+': '+l.title,body:fill(TPL['Section 20 notice'][1],view.b)};view.tab='Inbox';render();window.scrollTo(0,0)},
  addDoc(){if(!ok(view.b))return;const name=$('dcName').value.trim();if(!name)return toast('Add a name');sync('Documents','Document added: '+name,view.b);db.docs.unshift({id:newId('D'),building:view.b,name,cat:$('dcCat').value,vis:$('dcVis').value,date:today()});ui.form=null;save();render()},
@@ -1601,12 +1612,12 @@ const ACT={
  draftConfirm(){
   if(!draft||draft.loading)return;draftSync();const m=draft.m,pickd=draft.tasks.filter(t=>t.on);if(!pickd.length)return;
   if(pickd.some(t=>!t.title.trim()||!(t.building==='__my'||ok(t.building))))return toast('Give each ticked task a title and choose where it goes');
-  const who='Raised from Outlook email from '+olWho(m),ids=[];let mine=0;
+  const sv=draft.kind==='survey',who=sv?'Raised from '+draft.svKind+': '+m.subject:'Raised from Outlook email from '+olWho(m),ids=[];let mine=0;
   pickd.forEach(t=>{
-   if(t.building==='__my'){db.mytasks.unshift({id:newId('M'),owner:uid,title:t.title.trim(),due:iso(7),done:false,source:'From Outlook email: '+olWho(m),body:t.note.trim(),notes:[],createdAt:new Date().toISOString()});mine++}
+   if(t.building==='__my'){db.mytasks.unshift({id:newId('M'),owner:uid,title:t.title.trim(),due:iso(7),done:false,source:sv?'From '+draft.svKind+': '+m.subject:'From Outlook email: '+olWho(m),body:t.note.trim(),notes:[],createdAt:new Date().toISOString()});mine++}
    else ids.push([t.building,newTask(t.building,t.title.trim(),t.category,t.priority,t.note.trim()||'No internal note',who)]);
   });
-  const d=olDone();if(!d.includes(m.id)){d.push(m.id);olSaveDone(d)}
+  if(sv){const bn=(ids[0]||[])[0]||view.b;if(bn){db.docs.unshift({id:newId('D'),building:bn,name:m.subject,cat:'Surveys and reports',vis:'Staff',date:today(),by:nameOf(uid)});const bb=db.buildings.find(x=>x.name===bn);if(bb)addHist(bb,`${draft.svKind} uploaded: ${m.subject}, ${ids.length} task${ids.length===1?'':'s'} raised`);sync('Surveys',`${draft.svKind} at ${bn}: ${ids.length} tasks raised from ${m.subject}`,bn)}ui.sv=null}else{const d=olDone();if(!d.includes(m.id)){d.push(m.id);olSaveDone(d)}}
   save();draft=null;renderDraft();
   const n=pickd.length;
   if(ids.length){const b0=ids[0][0],one=new Set(ids.map(x=>x[0])).size===1;view={page:'building',b:b0,tab:'Works'};ui.task=ids[0][1];ui.form=null;
@@ -1644,7 +1655,7 @@ const ACT={
 const LIBS={xlsx:'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js',pdf:'https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js',pdfT:'https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js'};
 const _lib={};
 function loadLib(src){return _lib[src]||(_lib[src]=new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>{delete _lib[src];rej(new Error('load'))};document.head.appendChild(s)}))}
-const perFile=()=>perNow()==='all'?'all_time':'last_'+perNow()+'_days';
+const perFile=()=>perNow()==='all'?'all_time':perFy()?'year_to_31_Mar_'+(perFy()+1):'last_'+perNow()+'_days';
 const fileSafe=s=>String(s).replace(/[^A-Za-z0-9]+/g,'_').replace(/^_|_$/g,'');
 const stampLine=()=>'Downloaded by '+nameOf(uid)+' on '+new Date().toLocaleString('en-GB',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
 async function saveBlob(blob,name){if(window.claude&&typeof window.claude.use==='function'){try{const d=await window.claude.use('downloads');if(d){await d.save({filename:name,data:blob});return true}}catch(e){if(e&&e.code==='declined')return false;if(e&&e.code&&e.code!=='unavailable'&&e.code!=='not_granted'){toast('Download not available here');return false}}}const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);return true}
@@ -2173,6 +2184,239 @@ Object.assign(ACT,{
  rcDelGroup(g){RC[rcBox()]=rcList().filter(p=>p.group!==g);rcRefresh()}
 });
 
+/* ---------- V13.12 building facts, site information, asset register, maintenance calendar ---------- */
+const addMonths=(d,m)=>{const t=new Date(d+'T00:00:00Z'),dd=t.getUTCDate();t.setUTCMonth(t.getUTCMonth()+m);if(t.getUTCDate()!==dd)t.setUTCDate(0);return t.toISOString().slice(0,10)};
+/* Building facts */
+function compByName(b,re){return (b.compliance||[]).find(c=>re.test(c.item))}
+function lastOf(c){if(!c)return null;if(c.last)return{d:c.last,est:false};if(c.due)return{d:addMonths(c.due,-12),est:true};return null}
+function factsHtml(b){const ed=ok(b.name),li=inspDone(b).slice().sort((a,z)=>(z.completedAt||'').localeCompare(a.completedAt||''))[0],fra=lastOf(compByName(b,/fire risk/i)),f=b.facts||{};
+ const row=(label,val,key,note)=>`<div class="fact"><span>${label}</span><b>${val}</b>${note?`<span class="muted small">${note}</span>`:''}${ed&&key&&ui.form==='facts'?`<input type="date" max="${today()}" data-fact="${key}" value="${esc(f[key]||'')}" aria-label="${label}">`:''}</div>`;
+ const age=d=>{if(!d)return'';const m=Math.round((Date.parse(today())-Date.parse(d))/(30.4*864e5));return m<1?'this month':m===1?'1 month ago':m<24?m+' months ago':Math.round(m/12)+' years ago'};
+ return `<div class="panel"><div class="flex"><h3>Building facts</h3>${ed?`<button class="btn light" data-act="form" data-id="facts">${ui.form==='facts'?'Done':'Edit dates'}</button>`:''}</div><div class="facts">
+ ${row('Last set of accounts issued',f.accIssued?fmtDate(f.accIssued):'Not recorded','accIssued',age(f.accIssued))}
+ ${row('Last health and safety assessment',f.hs?fmtDate(f.hs):'Not recorded','hs',age(f.hs))}
+ ${row('Last fire risk assessment',f.fra?fmtDate(f.fra):fra?fmtDate(fra.d)+(fra.est?' (about)':''):'Not recorded','fra',f.fra?age(f.fra):fra?(fra.est?'Worked out from the next due date':age(fra.d)):'')}
+ ${row('Last site inspection',li?fmtDate(li.completedAt.slice(0,10)):'None yet',null,li?age(li.completedAt.slice(0,10))+' by '+esc(li.completedBy):'')}
+ </div></div>`}
+document.addEventListener('change',e=>{const el=e.target;if(!el.dataset||!el.dataset.fact)return;const b=B();if(!ok(b.name))return;if(el.value&&el.value>today()){el.value=today();toast('That date cannot be in the future, so it is set to today.')}
+ b.facts=b.facts||{};const k=el.dataset.fact,was=b.facts[k];b.facts[k]=el.value||null;const L={accIssued:'Last accounts issued',hs:'Last health and safety assessment',fra:'Last fire risk assessment'}[k];
+ addHist(b,`${L}: ${el.value?fmtDate(el.value):'cleared'}${was?' (was '+fmtDate(was)+')':''}`);sync('Facts',`${L} set to ${el.value?fmtDate(el.value):'not recorded'} at ${b.name}`,b.name);save();render();toast('Saved')});
+/* Site information */
+const SITEF=[['address','Address'],['access','Access and entry','Staff only. Door codes, key safe, where keys are kept'],['bins','Bin collection days'],['meters','Meter locations'],['stopcock','Water stopcock'],['alarm','Fire alarm panel'],['assembly','Fire assembly point'],['parking','Parking'],['contacts','Out of hours and emergency contacts'],['notes','Other notes']];
+function siteOf(b){const i=Math.max(0,NAMES.indexOf(b.name));return Object.assign({address:`${10+i*7} ${b.name.split(' ')[0]} Road, London`,access:'',bins:['Monday','Tuesday','Wednesday','Thursday','Friday'][i%5]+' morning',meters:'Ground floor plant room',stopcock:'Basement plant room, left of the door',alarm:'Main entrance lobby',assembly:'Front car park',parking:'Residents only, permits required',contacts:'',notes:''},b.site||{})}
+function siteHtml(b){const ed=ok(b.name),s=siteOf(b),editing=ui.form==='site';
+ return `<div class="panel"><div class="flex"><h3>Site information</h3>${ed?`<button class="btn light" data-act="form" data-id="site">${editing?'Cancel':'Edit'}</button>`:''}</div>
+ ${editing?`${SITEF.map(([k,l,h])=>`<label for="si_${k}">${l}${h?` <span class="muted small">${h}</span>`:''}</label>${k==='notes'||k==='contacts'||k==='access'?`<textarea id="si_${k}" rows="2">${esc(s[k])}</textarea>`:`<input id="si_${k}" value="${esc(s[k])}">`}`).join('')}<div class="acts"><button class="btn" data-act="siteSave">Save site information</button></div>`
+ :`<dl class="cinfo site">${SITEF.map(([k,l])=>`<dt>${l}</dt><dd>${s[k]?esc(s[k]).replace(/\n/g,'<br>'):'<span class="muted">Not recorded</span>'}</dd>`).join('')}</dl>${histBlock({history:(b.history||[]).filter(h=>/^Site information/.test(typeof h==='string'?h:h.text))})}`}</div>`}
+/* Asset register */
+const ACATS=['Lift','Fire safety','Heating and water','Electrical','Security and access','Building fabric','Grounds','Other'];
+function assetsOf(b){if(b.assets)return b.assets;const i=Math.max(0,NAMES.indexOf(b.name)),base=iso(-((i*41)%200)-40),L=[
+ ['Passenger lift','Lift','Core A, all floors','Otis Gen2',12,'Northway Lifts'],['Fire alarm system','Fire safety','Panel in main lobby','Gent Vigilon',6,'Sentinel Fire'],['Emergency lighting','Fire safety','All stairwells and corridors','Mixed',12,'Sentinel Fire'],
+ ['Smoke ventilation (AOV)','Fire safety','Top of each stairwell','SE Controls',12,'Sentinel Fire'],['Door entry system','Security and access','Main entrance','Comelit',12,'Secure Access Ltd'],['Booster pump set','Heating and water','Basement plant room','Grundfos',12,'Aqua Services'],
+ ['CCTV','Security and access','Entrance, car park, bin store','Hikvision',12,'Secure Access Ltd'],['Car park gate','Security and access','Car park entrance','FAAC',6,'Gatekeepers UK']];
+ return L.filter((_,k)=>k!==0||b.units>30).map(([name,cat,loc,make,months,con],k)=>({id:'A'+(i*10+k+1),name,cat,loc,make,interval:months,lastService:addMonths(base,-(k%4)*(months/4|0)),installed:(2008+((i+k)%12))+'-0'+(1+k%9)+'-01',contractor:con,warranty:'',cond:['Good','Good','Fair','Good','Poor'][(i+k)%5],notes:'',history:[]}))}
+const nextService=a=>a.lastService&&a.interval?addMonths(a.lastService,+a.interval):null;
+const assetStatus=a=>{const n=nextService(a);return !n?['Not scheduled','']:n<today()?['Service overdue','crit']:n<=iso(30)?['Service due soon','warn']:['In date','good']};
+const aOwn=b=>{if(!b.assets)b.assets=assetsOf(b).map(a=>({...a}));return b.assets};
+function assetsHtml(b){const ed=ok(b.name),list=assetsOf(b),f=ui.af||{},editing=ui.form==='asset';
+ const over=list.filter(a=>assetStatus(a)[1]==='crit').length,soon=list.filter(a=>assetStatus(a)[1]==='warn').length;
+ return `<div class="panel"><div class="flex"><h3>Asset register</h3><span class="tags">${pill(list.length+' assets')}${over?pill(over+' overdue','crit'):''}${soon?pill(soon+' due soon','warn'):''}${dlBtn('xAssets',null,'Excel')}${ed?`<button class="btn light" data-act="assetNew">${editing&&!f.id?'Cancel':'Add asset'}</button>`:''}</span></div>
+ <p class="muted small">Every piece of equipment the building relies on, when it was last serviced and when it is next due. Service dates show on the maintenance calendar.</p>
+ ${editing?`<div class="note"><h4 style="margin:0 0 6px">${f.id?'Edit '+esc(f.name):'New asset'}</h4><div class="fgrid">
+  <label>Name<input id="as_name" value="${esc(f.name||'')}" maxlength="60" placeholder="e.g. Passenger lift"></label><label>Type<select id="as_cat">${opts(ACATS,f.cat||ACATS[0])}</select></label>
+  <label>Location<input id="as_loc" value="${esc(f.loc||'')}"></label><label>Make and model<input id="as_make" value="${esc(f.make||'')}"></label>
+  <label>Installed<input id="as_installed" type="date" max="${today()}" value="${esc(f.installed||'')}"></label><label>Last serviced<input id="as_last" type="date" max="${today()}" value="${esc(f.lastService||'')}"></label>
+  <label>Service every (months)<input id="as_int" type="number" min="1" max="120" value="${esc(f.interval||12)}"></label><label>Service contractor<input id="as_con" value="${esc(f.contractor||'')}" list="conList"></label>
+  <label>Warranty ends<input id="as_war" type="date" value="${esc(f.warranty||'')}"></label><label>Condition<select id="as_cond">${opts(['Good','Fair','Poor','Out of use'],f.cond||'Good')}</select></label></div>
+  <label for="as_notes">Notes</label><textarea id="as_notes" rows="2">${esc(f.notes||'')}</textarea><datalist id="conList">${(db.contractors||[]).map(c=>`<option value="${esc(c.name)}">`).join('')}</datalist>
+  <div class="acts"><button class="btn" data-act="assetSave">Save asset</button><button class="btn light" data-act="assetCancel">Cancel</button></div></div>`:''}
+ <div class="tablewrap"><table><thead><tr><th>Asset</th><th>Location</th><th>Last service</th><th>Next service</th><th>Condition</th><th></th></tr></thead><tbody>
+ ${list.slice().sort((a,z)=>(nextService(a)||'9').localeCompare(nextService(z)||'9')).map(a=>{const [s,k]=assetStatus(a),n=nextService(a);return `<tr><td><b>${esc(a.name)}</b><br><span class="muted small">${esc(a.cat)}${a.make?' · '+esc(a.make):''}${a.contractor?' · '+esc(a.contractor):''}</span>${histBlock(a)}</td><td>${esc(a.loc||'')}</td><td>${a.lastService?fmtDate(a.lastService):'Not recorded'}</td><td>${n?fmtDate(n):'Not scheduled'}<br>${pill(s,k)}</td><td>${pill(a.cond||'Good',a.cond==='Poor'||a.cond==='Out of use'?'crit':a.cond==='Fair'?'warn':'')}</td>
+ <td>${ed?`<div class="acts" style="margin:0"><button class="btn light sm" data-act="assetServiced" data-id="${a.id}">Serviced</button>${k==='crit'||k==='warn'?`<button class="btn light sm" data-act="assetTask" data-id="${a.id}">Create task</button>`:''}<button class="btn link sm" data-act="assetEdit" data-id="${a.id}">Edit</button></div>`:''}</td></tr>`}).join('')||'<tr><td colspan="6" class="muted">No assets recorded yet.</td></tr>'}</tbody></table></div></div>`}
+/* Maintenance calendar */
+function calEvents(b){const ev=[];
+ assetsOf(b).forEach(a=>{const n=nextService(a);if(n)ev.push({d:n,t:a.name+' service',k:'Asset',c:n<today()?'crit':'warn'})});
+ (b.compliance||[]).forEach(c=>{if(c.due)ev.push({d:c.due,t:c.item,k:'Compliance',c:c.due<today()?'crit':''})});
+ keyDates(b).forEach(k=>ev.push({d:k.date,t:k.what,k:'Key date',c:''}));
+ openT(b).forEach(t=>{if(t.due)ev.push({d:t.due,t:t.title,k:'Works',c:t.due<today()?'crit':'',id:t.id})});
+ (db.mytasks||[]).forEach(()=>{});
+ inspDone(b).forEach(i=>ev.push({d:i.completedAt.slice(0,10),t:'Site inspection by '+i.completedBy,k:'Inspection',c:'good'}));
+ return ev}
+function maintCalHtml(b){const base=ui.calM||today().slice(0,7),[y,m]=base.split('-').map(Number),first=new Date(Date.UTC(y,m-1,1)),days=new Date(Date.UTC(y,m,0)).getUTCDate(),lead=(first.getUTCDay()+6)%7,mStr=base,ev=calEvents(b).filter(e=>e.d.slice(0,7)===mStr).sort((a,z)=>a.d.localeCompare(z.d)),kinds=['Asset','Compliance','Key date','Works','Inspection'],flt=ui.calK||'All';
+ const shown=ev.filter(e=>flt==='All'||e.k===flt),byDay={};shown.forEach(e=>{(byDay[+e.d.slice(8)]=byDay[+e.d.slice(8)]||[]).push(e)});
+ const title=first.toLocaleDateString('en-GB',{month:'long',year:'numeric',timeZone:'UTC'});
+ const cells=[...Array(lead).fill(0).map(()=>'<div class="cday empty"></div>'),...Array.from({length:days},(_,k)=>{const d=k+1,ds=`${mStr}-${String(d).padStart(2,'0')}`,l=byDay[d]||[];return `<div class="cday ${ds===today()?'today':''}"><span class="cnum">${d}</span>${l.slice(0,3).map(e=>`<span class="cev ${e.c} k${kinds.indexOf(e.k)}" title="${esc(e.k+': '+e.t)}">${esc(e.t)}</span>`).join('')}${l.length>3?`<span class="muted small">+${l.length-3} more</span>`:''}</div>`})];
+ return `<div class="panel"><div class="flex"><h3>Maintenance calendar</h3><span class="tags"><button class="btn light sm" data-act="calMove" data-id="-1" aria-label="Previous month">‹</button><b class="calt">${title}</b><button class="btn light sm" data-act="calMove" data-id="1" aria-label="Next month">›</button><button class="btn link sm" data-act="calMove" data-id="0">Today</button></span></div>
+ <p class="muted small">Asset services, compliance renewals, key dates, works due and site inspections for ${esc(b.name)} in one place.</p>
+ <div class="chips">${['All',...kinds].map(k=>`<button class="chip ${flt===k?'on':''}" data-act="calKind" data-id="${k}">${k}${k==='All'?'':' ('+ev.filter(e=>e.k===k).length+')'}</button>`).join('')}</div>
+ <div class="cal"><div class="chead">${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d=>`<span>${d}</span>`).join('')}</div><div class="cgrid">${cells.join('')}</div></div>
+ <div class="clist">${shown.map(e=>`<div class="row flex"><span><b>${fmtDate(e.d)}</b> · ${esc(e.t)}</span>${pill(e.k,e.c)}</div>`).join('')||'<p class="muted small">Nothing this month.</p>'}</div>
+ ${ok(b.name)?`<details class="caladd"><summary>Add planned maintenance</summary><div class="fgrid"><label>What<input id="cmWhat" maxlength="80" placeholder="e.g. Gutter clearance"></label><label>Date<input id="cmDate" type="date" min="${today()}"></label></div><label class="check"><input type="checkbox" id="cmYear"> Repeats every year</label><div class="acts"><button class="btn" data-act="calAdd">Add to calendar</button></div></details>`:''}</div>`}
+Object.assign(ACT,{
+ siteSave(){const b=B();if(!ok(b.name))return;const before=siteOf(b),nv={};SITEF.forEach(([k])=>{const e=$('si_'+k);if(e)nv[k]=e.value.trim().slice(0,600)});const ch=SITEF.filter(([k])=>(before[k]||'')!==(nv[k]||'')).map(([,l])=>l);
+  if(!ch.length){ui.form=null;render();return toast('No changes')}b.site=nv;addHist(b,'Site information updated: '+ch.join(', '));sync('Site',`Site information updated at ${b.name}: ${ch.join(', ')}`,b.name);ui.form=null;save();render();toast('Site information saved')},
+ assetNew(){if(ui.form==='asset'&&!(ui.af||{}).id){ui.form=null;ui.af=null}else{ui.form='asset';ui.af={}}render()},
+ assetEdit(id){const a=assetsOf(B()).find(x=>x.id===id);if(!a)return;ui.form='asset';ui.af={...a};render();setTimeout(()=>{const n=$('as_name');if(n)n.scrollIntoView({block:'center'})},50)},
+ assetCancel(){ui.form=null;ui.af=null;render()},
+ assetSave(){const b=B();if(!ok(b.name))return;const v=k=>(($(k)||{}).value||'').trim(),name=v('as_name');if(!name)return toast('Give the asset a name.');
+  const last=v('as_last');if(last&&last>today())return toast('Last serviced cannot be in the future.');const int=Math.max(1,Math.min(120,parseInt(v('as_int'))||12));
+  const list=aOwn(b),f=ui.af||{},data={name,cat:v('as_cat'),loc:v('as_loc'),make:v('as_make'),installed:v('as_installed'),lastService:last,interval:int,contractor:v('as_con'),warranty:v('as_war'),cond:v('as_cond'),notes:v('as_notes')};
+  let a=f.id&&list.find(x=>x.id===f.id);if(a){Object.assign(a,data);addHist(a,'Details updated')}else{a={id:newId('A'),...data,history:[]};addHist(a,'Added to the register');list.push(a)}
+  sync('Assets',`${f.id?'Asset updated':'Asset added'} at ${b.name}: ${name}`,b.name);ui.form=null;ui.af=null;save();render();toast('Asset saved')},
+ assetServiced(id){const b=B(),a=aOwn(b).find(x=>x.id===id);if(!a||!ok(b.name))return;ui.svDate=today();
+  askSure({title:'Record a service?',ok:'Yes, record service',lines:[['Asset',esc(a.name)],['Serviced on',`<input id="svDate" type="date" max="${today()}" value="${today()}">`],['Next service',`Every ${a.interval} month${a.interval===1?'':'s'}, so the date moves on`]]},()=>{const d=ui.svDate||today();if(d>today())return toast('The service date cannot be in the future.');
+   const was=a.lastService;a.lastService=d;addHist(a,'Serviced '+fmtDate(d)+(was?' (previous '+fmtDate(was)+')':''));sync('Assets',`${a.name} serviced ${fmtDate(d)} at ${b.name}, next due ${fmtDate(nextService(a))}`,b.name);save();render();toast('Next service '+fmtDate(nextService(a)))})},
+ assetTask(id){const b=B(),a=aOwn(b).find(x=>x.id===id);if(!a||!ok(b.name))return;const tid=newTask(b.name,a.name+' service',a.cat==='Fire safety'?'Safety':'Maintenance',assetStatus(a)[1]==='crit'?'High':'Medium',`Service due ${fmtDate(nextService(a))}${a.contractor?'. Usual contractor: '+a.contractor:''}`,'Created from the asset register by '+me().name);
+  const t=db.tasks.find(x=>x.id===tid);t.due=nextService(a)<today()?today():nextService(a);addHist(a,'Task '+tid+' created for the service');save();render();toast('Task created in Works')},
+ xAssets(){const b=B();if(!staff()||!canSee(b.name))return;toExcel('Asset_register_'+fileSafe(b.name)+'_'+today(),[{name:'Asset register',rows:[['Asset register, '+b.name],[stampLine()],[],['Asset','Type','Location','Make and model','Installed','Last service','Service every (months)','Next service','Status','Condition','Contractor','Warranty ends','Notes'],...assetsOf(b).map(a=>[a.name,a.cat,a.loc,a.make,a.installed,a.lastService,a.interval,nextService(a)||'',assetStatus(a)[0],a.cond,a.contractor,a.warranty,a.notes])]}])},
+ calMove(n){n=+n;if(!n){ui.calM=null}else{const [y,m]=(ui.calM||today().slice(0,7)).split('-').map(Number),d=new Date(Date.UTC(y,m-1+n,1));ui.calM=d.toISOString().slice(0,7)}render()},
+ calKind(k){ui.calK=k;render()},
+ calAdd(){const b=B();if(!ok(b.name))return;const what=(($('cmWhat')||{}).value||'').trim(),date=($('cmDate')||{}).value,yr=!!($('cmYear')||{}).checked;if(!what)return toast('Say what the maintenance is.');if(!date)return toast('Choose the date.');
+  kdOwn(b).push({id:newId('K'),what,date,every:yr?'year':''});addHist(b,'Planned maintenance added: '+what+', '+fmtDate(date));sync('Dates',`Planned maintenance at ${b.name}: ${what}, ${fmtDate(date)}`,b.name);ui.calM=date.slice(0,7);save();render();toast('Added to the calendar')}
+});
+document.addEventListener('input',e=>{if(e.target.id==='svDate')ui.svDate=e.target.value});document.addEventListener('change',e=>{if(e.target.id==='svDate')ui.svDate=e.target.value});
+
+/* ---------- V13.12 leaseholder record, mail merge, inspection PDF and actions, surveys to tasks, note files, subtask owners, previous years ---------- */
+/* Leaseholder record tabs */
+function personDocs(b,x){const r=resInfo(b,x),u=String(x.unit),out=[];
+ (db.letters||[]).filter(l=>l.building===b.name&&String(l.unit)===u).forEach(l=>out.push({d:l.date,what:l.subject,how:'Letter'+(l.emailed?' and email':''),who:l.toName,kind:'letter',id:l.id}));
+ (db.emails||[]).filter(e=>e.building===b.name&&e.dir==='out'&&e.status!=='Draft').forEach(e=>{const to=String(e.to||''),rc=e.rcpts||[];
+  const mine=to.includes('Flat '+u+',')||to.includes('Flat '+u+' ')||rc.some(p=>(r.lhEmail&&p.email===r.lhEmail)||(r.tEmail&&p.email===r.tEmail)||(p.name&&(p.name===r.lhName||(x.tenant&&p.name===r.tName))));
+  const grp=/All (leaseholders|residents|owners)/i.test(to)||(/All tenants/i.test(to)&&x.tenant);
+  if(mine||grp)out.push({d:e.date,what:e.subject,how:grp&&!mine?'Email to '+to.split(',')[0]:'Email',who:grp&&!mine?'Group':'',kind:'email',id:e.id})});
+ noticesFor(b,'leaseholder').forEach(n=>out.push({d:(n.at||'').slice(0,10),what:n.title,how:'Notice board',who:n.aud,kind:'notice'}));
+ db.docs.filter(d=>d.building===b.name&&d.vis!=='Staff').forEach(d=>out.push({d:d.date,what:d.name,how:'Building document',who:d.vis,kind:'doc'}));
+ return out.sort((a,z)=>String(z.d).localeCompare(String(a.d)))}
+function rdTabs(t){return `<div class="rtabs" role="tablist">${['Details','Account','Documents'].map(k=>`<button class="rtab ${t===k?'on':''}" role="tab" aria-selected="${t===k}" data-act="resTab" data-id="${k}">${k}</button>`).join('')}</div>`}
+const resDlgBase=resDlgHtml;
+resDlgHtml=function(){const d=ui.rdlg,b=db.buildings.find(x=>x.name===d.b),x=b&&b.unitsList.find(u=>u.unit===d.unit);if(!x)return'';const t=d.edit?'Details':(d.tab||'Details'),r=resInfo(b,x);
+ if(t==='Details'){const h=resDlgBase();return d.edit?h:h.replace('</p><div class="resgrid">','</p>'+rdTabs(t)+'<div class="resgrid">')}
+ const head=`<p class="cfeye">${esc(b.name)}</p><h3 id="dlgT">Flat ${esc(x.unit)}, ${esc(r.lhName)}</h3><p class="muted small">Balance ${x.balance<0?money(-x.balance)+' in credit':money(x.balance)}</p>${rdTabs(t)}`;
+ let body;
+ if(t==='Account'){let run=0;const L=stmtLines(b,x).map(l=>{run=r2(run+l[2]-l[3]);return [...l,run]}),ch=sum(L,l=>l[2]),pd=sum(L,l=>l[3]);
+  const pend=pendingCheques(b).filter(tx=>String(tx.unit)===String(x.unit));
+  body=`<div class="grid three3">${tile('Charged',money(ch))}${tile('Paid',money(pd))}${tile(x.balance<0?'In credit':'Balance',money(Math.abs(x.balance)))}</div>
+  <div class="tablewrap"><table><thead><tr><th>Date</th><th>Detail</th><th class="num">Charge</th><th class="num">Paid</th><th class="num">Balance</th></tr></thead><tbody>${L.map(l=>`<tr><td>${fmtDate(l[0])}</td><td>${esc(l[1])}</td><td class="num">${l[2]?money2(l[2]):''}</td><td class="num">${l[3]?money2(l[3]):''}</td><td class="num">${money2(l[4])}</td></tr>`).join('')||'<tr><td colspan="5" class="muted">No transactions</td></tr>'}</tbody></table></div>
+  ${pend.length?`<p class="small"><b>Waiting to clear:</b> ${pend.map(p=>money(p.amount)+' '+esc((p.method||'').toLowerCase())+' entered by '+esc(p.enteredBy||'staff')).join(' · ')}</p>`:''}
+  <p class="muted small">Payment reference <b class="payref">${esc(payRef(b,x))}</b></p><div class="acts">${dlBtn('xResStmt',x.unit,'Statement, Excel')}</div>`}
+ else{const docs=personDocs(b,x);
+  body=`<p class="muted small">Everything issued to this flat: letters, emails, notices and documents they can see.</p>${docs.map(o=>`<div class="row flex"><span><b>${esc(o.what)}</b><br><span class="muted small">${fmtDate(o.d)} · ${esc(o.how)}${o.who&&o.kind==='letter'?' · to '+esc(o.who):''}</span></span>${o.kind==='letter'?`<button class="btn light sm" data-act="letterPdf" data-id="${o.id}">PDF</button>`:pill(o.kind==='email'?'Email':o.kind==='notice'?'Notice':'Document')}</div>`).join('')||'<p class="muted">Nothing issued yet.</p>'}
+  ${ok(b.name)?`<div class="acts"><button class="btn light" data-act="mmFor" data-id="${esc(x.unit)}">Write a letter to this flat</button></div>`:''}`}
+ return head+body+`<div class="choice"><button class="btn light big" data-act="dlgClose">Close</button></div>`};
+/* Mail merge */
+const MMT={
+ 'Arrears reminder':['Service charge balance, Flat {flat}','Dear {name},\n\nOur records show a balance of {balance} on your service charge account for Flat {flat}, {building}.\n\nPlease pay using your reference {reference}. If you have already paid, thank you, and please ignore this letter.\n\nIf you would like to talk about a payment plan, please contact us.\n\nKind regards,\n{manager}\nJFM Block Management',true],
+ 'Service charge demand':['Service charge demand, Flat {flat}','Dear {name},\n\nPlease find your service charge demand for Flat {flat}, {building}. Your current balance is {balance}.\n\nPlease pay by standing order or bank transfer using your reference {reference}.\n\nKind regards,\n{manager}\nJFM Block Management',true],
+ 'Major works notice':['Planned works at {building}','Dear {name},\n\nWe are writing to let you know about planned works at {building}. We will share full details, timings and any access needs before work starts.\n\nIf you have questions, please reply to this letter or contact us.\n\nKind regards,\n{manager}\nJFM Block Management',false],
+ 'Annual meeting invitation':['Residents meeting, {building}','Dear {name},\n\nYou are invited to the annual residents meeting for {building}. We will cover the year\'s works, the budget and your questions.\n\nWe hope to see you there.\n\nKind regards,\n{manager}\nJFM Block Management',false],
+ 'Blank letter':['','Dear {name},\n\n\n\nKind regards,\n{manager}\nJFM Block Management',false]};
+const MMF=['name','flat','balance','reference','building','manager','date'];
+function mmState(b){if(!ui.mm||ui.mm.b!==b.name){const t=MMT['Arrears reminder'];ui.mm={b:b.name,tpl:'Arrears reminder',subject:t[0],body:t[1],aud:'arrears',flats:[],email:false}}return ui.mm}
+function mmTargets(b,m){const L=[];b.unitsList.forEach(x=>{const r=resInfo(b,x),u=String(x.unit);
+  const pickLh=m.aud==='leaseholders'||(m.aud==='arrears'&&x.balance>0)||(m.aud==='chosen'&&m.flats.includes(u)),pickT=x.tenant&&(m.aud==='tenants'||(m.aud==='everyone'));
+  if(pickLh||m.aud==='everyone')L.push({x,kind:'leaseholder',name:r.lhName,email:r.lhEmail,addr:r.lhAddr});if(pickT)L.push({x,kind:'tenant',name:r.tName,email:r.tEmail,addr:'Flat '+u+', '+b.name})});return L}
+function mmFill(s,b,p){const mgr=users.find(u=>u.short===b.manager),v={name:p.name||'Resident',flat:p.x.unit,balance:money(Math.max(0,p.x.balance)),reference:payRef(b,p.x),building:b.name,manager:mgr?mgr.name:'Your property manager',date:fmtDate(today())};return String(s).replace(/\{(\w+)\}/g,(m,k)=>k in v?v[k]:m)}
+const mmMoney=m=>/\{(balance|reference)\}/.test(m.subject+m.body)||MONEY.test(m.subject+' '+m.body);
+function mergeHtml(b){if(!ok(b.name))return'';const m=mmState(b),open=ui.form==='merge',T=mmTargets(b,m),tenants=T.some(p=>p.kind==='tenant');
+ return `<div class="panel"><div class="flex"><h3>Mail merge letters</h3><button class="btn light" data-act="form" data-id="merge">${open?'Close':'Write letters'}</button></div>
+ <p class="muted small">One letter, personalised for every flat you choose. Each letter is saved under that person's record.</p>
+ ${open?`<div class="fgrid"><label>Template<select id="mmTpl">${opts(Object.keys(MMT),m.tpl)}</select></label><label>Send to<select id="mmAud">${[['arrears','Leaseholders in arrears'],['leaseholders','All leaseholders'],['tenants','All tenants'],['everyone','Everyone'],['chosen','Choose flats']].map(([v,l])=>`<option value="${v}" ${m.aud===v?'selected':''}>${l}</option>`).join('')}</select></label></div>
+ ${m.aud==='chosen'?`<div class="mmflats">${b.unitsList.map(x=>`<label class="check"><input type="checkbox" data-mmflat="${esc(x.unit)}" ${m.flats.includes(String(x.unit))?'checked':''}> Flat ${esc(x.unit)}</label>`).join('')}</div>`:''}
+ <label for="mmSub">Subject</label><input id="mmSub" value="${esc(m.subject)}" maxlength="120">
+ <label for="mmBody">Letter</label><textarea id="mmBody" rows="9">${esc(m.body)}</textarea>
+ <p class="small muted">Merge fields: ${MMF.map(f=>`<button class="chip mmf" data-act="mmField" data-id="${f}">{${f}}</button>`).join(' ')}</p>
+ <label class="check"><input type="checkbox" id="mmEmail" ${m.email?'checked':''}> Also email each person who has an email address</label>
+ ${tenants&&mmMoney(m)?`<div class="notice">Tenants are included and this letter mentions money. Choose leaseholders only, or remove the money details.</div>`:''}
+ <div class="note"><b>Preview</b> ${T.length?`<span class="muted small">(${esc(T[0].name)}, Flat ${esc(T[0].x.unit)})</span><p class="small"><b>${esc(mmFill(m.subject,b,T[0]))}</b></p><p class="small" style="white-space:pre-wrap">${esc(mmFill(m.body,b,T[0]))}</p>`:'<p class="muted small">No one matches. Choose who to send to.</p>'}</div>
+ <div class="acts"><button class="btn" data-act="mmGo" ${T.length?'':'disabled'}>Create ${T.length} letter${T.length===1?'':'s'}</button></div>`
+ :`${(db.letters||[]).filter(l=>l.building===b.name).length?`<p class="small">${(db.letters||[]).filter(l=>l.building===b.name).length} letters on file. Open a flat to see its letters.</p>`:''}`}</div>`}
+document.addEventListener('input',e=>{const m=ui.mm;if(!m)return;if(e.target.id==='mmSub')m.subject=e.target.value;else if(e.target.id==='mmBody')m.body=e.target.value});
+document.addEventListener('change',e=>{const el=e.target,m=ui.mm;if(!m)return;
+ if(el.id==='mmTpl'){m.tpl=el.value;const t=MMT[el.value];m.subject=t[0];m.body=t[1];if(t[2]&&m.aud==='tenants')m.aud='arrears';render()}
+ else if(el.id==='mmAud'){m.aud=el.value;render()}else if(el.id==='mmEmail')m.email=el.checked;
+ else if(el.dataset&&el.dataset.mmflat!=null){const u=el.dataset.mmflat;m.flats=el.checked?[...new Set([...m.flats,u])]:m.flats.filter(f=>f!==u);render()}});
+async function lettersPdf(list,name){window.JFM_LAST_EXPORT={type:'letters',name,count:list.length,letters:list.map(l=>({to:l.toName,subject:l.subject,body:l.body}))};
+ try{await loadLib(LIBS.pdf);const doc=new window.jspdf.jsPDF({unit:'pt',format:'a4'});
+  list.forEach((l,k)=>{if(k)doc.addPage();doc.setFillColor(58,62,66);doc.rect(0,0,595,54,'F');doc.setFillColor(157,195,60);doc.rect(0,54,595,4,'F');doc.setTextColor(255);doc.setFontSize(15);doc.text('JFM Block Management',40,34);
+   doc.setTextColor(30);doc.setFontSize(10);let y=96;[l.toName,...String(l.addr||'').split(/,\s*|\n/)].filter(Boolean).forEach(s=>{doc.text(s,40,y);y+=14});doc.text(fmtDate(l.date),555,96,{align:'right'});
+   y+=20;doc.setFontSize(11);doc.setFont(undefined,'bold');doc.splitTextToSize(l.subject,515).forEach(s=>{doc.text(s,40,y);y+=15});doc.setFont(undefined,'normal');y+=6;doc.setFontSize(10.5);
+   doc.splitTextToSize(l.body,515).forEach(s=>{if(y>790){doc.addPage();y=60}doc.text(s,40,y);y+=14.5});doc.setFontSize(8);doc.setTextColor(120);doc.text(l.building+' · Flat '+l.unit+' · Ref '+l.id,40,820)});
+  if(await saveBlob(doc.output('blob'),name+'.pdf'))toast('Letters downloaded')}catch(e){toast('The PDF could not be made here. Letters are still saved on each record.')}}
+/* Inspection PDF and issue actions */
+function inspIssues(i){const r=i.result||{};return [...new Set([...(r.raised||[]),...(r.updated||[])])].map(id=>db.tasks.find(t=>t.id===id)).filter(Boolean)}
+function inspIssueHtml(i){const L=inspIssues(i);if(!L.length)return'';const ed=L.some(t=>ok(t.building));
+ return `<div class="inspiss"><p class="setgroup">ISSUES FROM THIS INSPECTION</p>${L.map(t=>{const a=t.assign,po=(db.pos||[]).find(p=>p.task===t.id&&p.status!=='Cancelled');
+  return `<div class="row flex"><span><b>${esc(t.title)}</b><br><span class="muted small">${esc(t.id)} · ${esc(STAGES[t.stage]||'')}${a&&a.to?' · assigned to '+esc(nameOf(a.to)):''}${po?' · works order '+esc(po.id):''}</span></span>
+  <span class="acts" style="margin:0">${ed&&t.stage<4?`<button class="btn light sm" data-act="asgSendOpen" data-id="${t.id}">${a&&a.to?'Reassign':'Assign'}</button>${po?'':`<button class="btn light sm" data-act="poNew" data-id="${t.id}">Raise works order</button>`}`:''}<button class="btn link sm" data-act="inspTask" data-id="${t.id}">Open</button></span></div>`}).join('')}</div>`}
+/* Surveys and reports to tasks */
+LIBS.pdfjs='https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js';
+const DEFECT=/\b(crack\w*|damp\w*|leak\w*|defect\w*|damage\w*|broken|missing|corro\w*|rot\w*|loose|worn|deteriorat\w*|fail\w*|blocked|stain\w*|mou?ld\w*|hazard\w*|trip|not working|inoperative|non.?complian\w*|remedial|recommend\w*|requires?|should be|must be|replace\w*|repair\w*|install\w*|upgrade\w*|urgent\w*|immediate\w*)\b/i;
+function surveyItems(text){const segs=[];String(text||'').replace(/\r/g,'').split(/\n+/).map(l=>l.replace(/^\s*([-*•·]|\d+(\.\d+)*[.)]?)\s+/,'').trim()).filter(Boolean).forEach(l=>l.split(/(?<=[.!?])\s+(?=[A-Z])/).forEach((s,k)=>{s=s.trim();if(k&&segs.length&&s.split(/\s+/).length<=5)segs[segs.length-1]+=' '+s;else segs.push(s)}));
+ const seen=new Set();return segs.filter(s=>s.length>18&&s.length<400&&DEFECT.test(s)&&!/^(page|date|client|prepared|report|contents|introduction)\b/i.test(s)).filter(s=>{const k=s.toLowerCase().slice(0,60);if(seen.has(k))return false;seen.add(k);return true}).slice(0,20)}
+async function pdfText(file){await loadLib(LIBS.pdfjs);const lib=window.pdfjsLib;lib.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+ const pdf=await lib.getDocument({data:await file.arrayBuffer()}).promise;let out='';for(let p=1;p<=Math.min(pdf.numPages,60);p++){const c=await (await pdf.getPage(p)).getTextContent();let last=null;c.items.forEach(it=>{const y=it.transform[5];out+=(last!==null&&Math.abs(y-last)>2?'\n':' ')+it.str;last=y});out+='\n'}return out}
+function surveyForm(b){const s=ui.sv||{};return `<div class="note"><h4 style="margin:0 0 6px">Upload a survey or report</h4><p class="muted small">Fire risk assessments, building surveys, asbestos reports, contractor reports. Each issue found becomes a draft task for you to check before anything is created.</p>
+ <label class="btn light dlup">${ico('up')} Choose PDF or text file<input type="file" accept=".pdf,.txt,application/pdf,text/plain" data-svfile="1"></label>${s.name?` <span class="small"><b>${esc(s.name)}</b>${s.busy?' · reading…':''}</span>`:''}
+ <label for="svText">Or paste the findings</label><textarea id="svText" rows="5" placeholder="Paste the recommendations or action plan">${esc(s.paste||'')}</textarea>
+ <label for="svKind">Report type</label><select id="svKind">${opts(['Fire risk assessment','Building survey','Asbestos survey','Health and safety assessment','Contractor report','Other report'],s.kind||'Fire risk assessment')}</select>
+ <div class="acts"><button class="btn" data-act="svGo">Find issues</button><button class="btn light" data-act="form" data-id="survey">Cancel</button></div></div>`}
+document.addEventListener('input',e=>{if(e.target.id==='svText'){ui.sv=ui.sv||{};ui.sv.paste=e.target.value}});
+document.addEventListener('change',async e=>{const el=e.target;if(el.id==='svKind'){ui.sv=ui.sv||{};ui.sv.kind=el.value}
+ if(!el.dataset||!el.dataset.svfile||!el.files||!el.files[0])return;const f=el.files[0];el.value='';if(f.size>25*1024*1024)return toast('That file is over 25 MB.');
+ ui.sv=Object.assign(ui.sv||{},{name:f.name,busy:true,text:''});render();
+ try{ui.sv.text=/\.pdf$/i.test(f.name)||f.type==='application/pdf'?await pdfText(f):await f.text();ui.sv.busy=false;render();toast(ui.sv.text.trim()?'File read. Press Find issues.':'No text found. It may be a scanned image, so paste the findings instead.')}
+ catch(err){ui.sv.busy=false;render();toast('That file could not be read here. Paste the findings instead.')}});
+/* Note attachments */
+function noteFileAttach(t,f){const fid=newId('F');mediaPut(fid,f).catch(()=>{});mediaURL[fid]=URL.createObjectURL(f);t.files=t.files||[];t.files.push({id:fid,name:f.name,size:f.size,type:f.type,url:null,by:nameOf(uid),at:new Date().toISOString(),fromNote:true});addHist(t,'File added with a note: '+f.name);return{id:fid,name:f.name,task:t.id}}
+document.addEventListener('change',e=>{const el=e.target;if(!el.dataset||el.dataset.nfile==null||!el.files||!el.files[0])return;const f=el.files[0];el.value='';if(f.size>10*1024*1024)return toast('Files can be up to 10 MB.');ui.nfile=ui.nfile||{};ui.nfile[el.dataset.nfile]=f;const s=$('nfn_'+el.dataset.nfile);if(s)s.textContent='Attached: '+f.name;toast('File ready. Add the note to save it.')});
+/* Previous years */
+const FYS=()=>{const y=+today().slice(0,4)-(today().slice(5)<'04-01'?1:0);return [y,y-1,y-2,y-3]};
+const fyName=y=>'Year to 31 Mar '+(y+1);
+function pastBudget(b,y){const cur=FYS()[0];if(y===cur)return b.budget.map(h=>({head:h.head,budget:h.budget,actual:h.actual,live:true}));const k=cur-y,i=Math.max(0,NAMES.indexOf(b.name));
+ const saved=(b.pastAcc||{})[y];if(saved)return saved;return b.budget.map((h,j)=>{const bud=Math.round(h.budget/Math.pow(1.05,k)/10)*10,v=((i*7+j*13+k*5)%17-8)/100;return{head:h.head,budget:bud,actual:Math.round(bud*(1+v))}})}
+function yearsHtml(b){const ys=FYS(),y=ui.fy&&ys.includes(ui.fy)?ui.fy:ys[1],L=pastBudget(b,y),bud=sum(L,x=>x.budget),act=sum(L,x=>x.actual),diff=bud-act,live=y===ys[0];
+ return `<div class="panel"><div class="flex"><h3>Previous years</h3><span class="tags">${dlBtn('xYear',String(y),'Excel')}</span></div>
+ <div class="chips">${ys.map(v=>`<button class="chip ${v===y?'on':''}" data-act="fyPick" data-id="${v}">${fyName(v)}${v===ys[0]?' (this year)':''}</button>`).join('')}</div>
+ <div class="grid three3" style="margin-top:10px">${tile('Budget',money(bud))}${tile(live?'Spent to date':'Actual spend',money(act))}${tile(live?'Left to spend':diff>=0?'Surplus':'Deficit',money(Math.abs(diff)))}</div>
+ <div class="tablewrap"><table><thead><tr><th>Heading</th><th class="num">Budget</th><th class="num">Actual</th><th class="num">Variance</th></tr></thead><tbody>${L.map(x=>`<tr><td>${esc(x.head)}</td><td class="num">${money(x.budget)}</td><td class="num">${money(x.actual)}</td><td class="num ${x.actual>x.budget?'bad':''}">${x.actual>x.budget?'Over '+money(x.actual-x.budget):money(x.budget-x.actual)+' under'}</td></tr>`).join('')}</tbody></table></div>
+ <p class="muted small">${live?'This year updates as invoices are approved.':(b.pastAcc||{})[y]?'Figures from the accounts uploaded for that year.':'Illustrative figures until past year accounts are imported from Blockman.'} Invoices, orders and documents for any past year: choose it in the Period menu at the top.</p></div>`}
+Object.assign(ACT,{
+ resTab(t){if(!ui.rdlg)return;ui.rdlg.tab=t;paintDlg()},
+ xResStmt(unit){const b=db.buildings.find(x=>x.name===(ui.rdlg&&ui.rdlg.b)||x.name===view.b),x=b&&b.unitsList.find(u=>String(u.unit)===String(unit));if(!x||!staff()||!canSee(b.name))return;let run=0;
+  toExcel('Statement_Flat_'+fileSafe(x.unit)+'_'+fileSafe(b.name)+'_'+today(),[{name:'Statement',rows:[['Statement, Flat '+x.unit+', '+b.name],[stampLine()],[],['Date','Detail','Charge','Paid','Balance'],...stmtLines(b,x).map(l=>{run=r2(run+l[2]-l[3]);return [l[0],l[1],l[2]||'',l[3]||'',run]})]}])},
+ letterPdf(id){const l=(db.letters||[]).find(x=>x.id===id);if(!l||!staff()||!canSee(l.building))return;lettersPdf([l],'Letter_'+fileSafe(l.building)+'_Flat_'+fileSafe(l.unit)+'_'+l.date)},
+ mmFor(unit){const b=db.buildings.find(x=>x.name===ui.rdlg.b);if(!b||!ok(b.name))return;const m=mmState(b);m.aud='chosen';m.flats=[String(unit)];closeDlg();ui.form='merge';view.tab='People';render();setTimeout(()=>{const e=$('mmBody');if(e)e.scrollIntoView({block:'center'})},60)},
+ mmField(f){const el=$('mmBody'),m=ui.mm;if(!el||!m)return;const s=el.selectionStart??el.value.length;el.value=el.value.slice(0,s)+'{'+f+'}'+el.value.slice(el.selectionEnd??s);m.body=el.value;render();const n=$('mmBody');if(n){n.focus();n.selectionStart=n.selectionEnd=s+f.length+2}},
+ mmGo(){const b=B();if(!ok(b.name))return;const m=mmState(b),T=mmTargets(b,m);if(!T.length)return toast('No one matches. Choose who to send to.');if(!m.subject.trim()||!m.body.trim())return toast('Add a subject and the letter.');
+  if(T.some(p=>p.kind==='tenant')&&mmMoney(m))return toast('This letter mentions money and tenants are included. Choose leaseholders only.');const mail=T.filter(p=>p.email).length;
+  askSure({title:`Create ${T.length} letter${T.length===1?'':'s'}?`,ok:'Yes, create',lines:[['Template',esc(m.tpl)],['Recipients',T.length+' ('+T.filter(p=>p.kind==='leaseholder').length+' leaseholders, '+T.filter(p=>p.kind==='tenant').length+' tenants)'],['Email',m.email?mail+' will also get an email':'Letters only'],['Saved','On each person\'s record']]},()=>{
+   db.letters=db.letters||[];const made=[],batch=newId('MM');
+   T.forEach(p=>{const l={id:newId('L'),batch,building:b.name,unit:String(p.x.unit),kind:p.kind,toName:p.name,addr:p.addr,subject:mmFill(m.subject,b,p),body:mmFill(m.body,b,p),date:today(),by:uid,byName:nameOf(uid),tpl:m.tpl,emailed:!!(m.email&&p.email)};db.letters.unshift(l);made.push(l);addHist(p.x,'Letter issued: '+l.subject);
+    if(l.emailed)db.emails.unshift({id:newId('E'),mailbox:'b:'+b.name,building:b.name,dir:'out',from:b.name+' inbox ('+me().short+')',to:`Flat ${p.x.unit}, ${p.name} <${p.email}>`,rcpts:[{name:p.name,email:p.email,kind:p.kind}],subject:l.subject,body:l.body,date:today(),status:'Sent'})});
+   addHist(b,`Mail merge: ${made.length} letters, ${m.tpl}`);sync('Letters',`${made.length} letters created at ${b.name} (${m.tpl})${m.email?', '+made.filter(l=>l.emailed).length+' emailed':''}`,b.name);ui.form=null;save();render();
+   lettersPdf(made,'Letters_'+fileSafe(b.name)+'_'+fileSafe(m.tpl)+'_'+today());toast(made.length+' letters saved to each record')})},
+ pInsp(id){const i=db.inspections.find(x=>x.id===id);if(!i||!staff()||!canSee(i.building))return;const r=i.result||{},v=Object.values(i.items||{}),iss=inspIssues(i);
+  toPdf('Site_inspection_'+fileSafe(i.building)+'_'+(i.completedAt||'').slice(0,10),'Site inspection, '+i.building,`Completed by ${i.completedBy} on ${fmtDate((i.completedAt||'').slice(0,10))} · ${v.filter(x=>x.st==='ok').length} OK, ${v.filter(x=>x.st==='issue').length} issues, ${v.filter(x=>x.st==='na').length} not applicable`,[
+   {title:'Checklist',head:['Area','Result','Note','Checked by','Photos'],body:SOP_ITEMS.map(x=>{const it=(i.items||{})[x.key]||{};return [x.label,it.st==='ok'?'OK':it.st==='issue'?'Issue':'N/A',it.note||'',it.by?it.by+', '+when(it.at):'',String((it.media||[]).length||'')]})},
+   {title:'Works raised or updated',head:['Task','Title','Stage','Assigned to','Works order'],body:iss.map(t=>{const a=t.assign,po=(db.pos||[]).find(p=>p.task===t.id&&p.status!=='Cancelled');return [t.id,t.title,STAGES[t.stage]||'',a&&a.to?nameOf(a.to):'Not assigned',po?po.id+', '+money(po.amount):'None']})},
+   {title:'Closed at this inspection',head:['Task','Title'],body:(r.closed||[]).map(id=>{const t=db.tasks.find(x=>x.id===id);return [id,t?t.title:'']})}])},
+ svGo(){const b=B();if(!ok(b.name))return;const s=ui.sv||{},text=((s.text||'')+'\n'+(s.paste||'')).trim();if(!text)return toast('Choose a file or paste the findings first.');
+  const kind=s.kind||'Fire risk assessment',name=s.name||kind+' (pasted)',items=surveyItems(text);
+  const m={subject:name,from:{emailAddress:{name:kind+' upload'}}};
+  draft={m,kind:'survey',svKind:kind,loading:false,basic:true,notTasks:[],focused:0,
+   tasks:items.length?items.map(it=>({title:ruleTitle(it,''),building:b.name,category:/fire|alarm|smoke|escape|door/i.test(it)||kind==='Fire risk assessment'?'Safety':/asbestos|assessment|certificate/i.test(it)?'Compliance':ruleCat(it),priority:/\b(immediate|urgent|high)\b/i.test(it)?'High':/\b(low|advisory|consider)\b/i.test(it)?'Low':rulePri(it),note:it+'\n\nFrom '+kind+': '+name+'.',on:true})):[{title:kind+' actions',building:b.name,category:'Compliance',priority:'Medium',note:'Review '+name+'.',on:true}],
+   msg:items.length?`${items.length} issue${items.length===1?' was':'s were'} found in ${name}. Check each one, untick anything that is not needed, then confirm.`:'No clear issues were found. Here is one task to review the report.'};renderDraft()},
+ inspTask(id){const t=db.tasks.find(x=>x.id===id);if(!t||!canSee(t.building))return;view={page:'building',b:t.building,tab:'Works'};ui.task=id;ui.form=null;render();window.scrollTo(0,0)},
+ pInspAll(){const b=B();if(!staff()||!canSee(b.name))return;const past=inspDone(b).filter(i=>inPer(i.completedAt));if(!past.length)return toast('No inspections in this period.');
+  toPdf('Site_inspections_'+fileSafe(b.name)+'_'+perFile(),'Site inspections, '+b.name,perName()+' · '+past.length+' inspection'+(past.length===1?'':'s'),[
+   {title:'Summary',head:['Date','Completed by','OK','Issues','N/A','Raised','Updated','Closed'],body:past.map(i=>{const v=Object.values(i.items||{}),r=i.result||{};return [fmtDate(i.completedAt.slice(0,10)),i.completedBy,String(v.filter(x=>x.st==='ok').length),String(v.filter(x=>x.st==='issue').length),String(v.filter(x=>x.st==='na').length),String((r.raised||[]).length),String((r.updated||[]).length),String((r.closed||[]).length)]})},
+   ...past.map(i=>({title:'Issues, '+fmtDate(i.completedAt.slice(0,10)),head:['Area','Note','Task','Assigned to','Works order'],body:SOP_ITEMS.filter(x=>((i.items||{})[x.key]||{}).st==='issue').map(x=>{const it=i.items[x.key],t=inspIssues(i).find(t=>t.inspKey===x.key),po=t&&(db.pos||[]).find(p=>p.task===t.id&&p.status!=='Cancelled');return [x.label,it.note||'',t?t.id:'',t&&t.assign&&t.assign.to?nameOf(t.assign.to):'Not assigned',po?po.id:'None']})}))])},
+ fyPick(y){ui.fy=+y;render()},
+ xYear(y){const b=B();y=+y;if(!staff()||!canSee(b.name))return;const L=pastBudget(b,y);toExcel('Accounts_'+fileSafe(b.name)+'_'+fyName(y).replace(/ /g,'_'),[{name:fyName(y),rows:[[b.name+', '+fyName(y)],[stampLine()],[],['Heading','Budget','Actual','Variance'],...L.map(x=>[x.head,x.budget,x.actual,x.budget-x.actual]),['Total',sum(L,x=>x.budget),sum(L,x=>x.actual),sum(L,x=>x.budget-x.actual)]]}])}
+});
+
+{const _pp=TAB['People'];TAB['People']=b=>_pp(b)+mergeHtml(b)}
+
 function recPreview(){const o=$('recPrev'),b=B();if(!o||!b)return;const raw=(($('recBal')||{}).value||'').trim(),date=($('recDate')||{}).value||today(),ac=acctOf(b),ls=bankOf(b).filter(t=>t.src!=='manual'&&t.date<=date),inn=r2(sum(ls.filter(t=>t.amount>0),t=>t.amount)),out=r2(-sum(ls.filter(t=>t.amount<0),t=>t.amount)),plat=bankAt(b,date);
  let h=`<div class="recgrid"><span>Opening balance</span><b>${money2(ac.opening)}</b><span>Money in to ${fmtDate(date)}</span><b>+ ${money2(inn)}</b><span>Money out to ${fmtDate(date)}</span><b>− ${money2(out)}</b><span><b>Platform balance</b></span><b>${money2(plat)}</b>`;
  if(raw===''){o.innerHTML=h+'</div><p class="small muted">Type the bank statement balance to compare.</p>';return}
@@ -2196,8 +2440,8 @@ function spawnRepeats(){if(spawning)return;spawning=true;try{(db.tasks||[]).forE
 const subProg=t=>{const s=t.subs||[];return s.length?`${s.filter(x=>x.done).length} of ${s.length} done`:''};
 function subsBlock(t){const s=t.subs||[],ed=ok(t.building),w=canWork(t);
  return `<h3 style="margin-top:14px">Checklist${s.length?' ('+subProg(t)+')':''}</h3>${s.length?`<div class="bar slim"><span style="width:${Math.round(s.filter(x=>x.done).length/s.length*100)}%"></span></div>`:''}
- <div class="subs">${s.map(x=>`<div class="subrow ${x.done?'done':''}"><label class="check"><input type="checkbox" data-act="subTick" data-id="${t.id}" data-x="${x.id}" ${x.done?'checked':''} ${w?'':'disabled'}> <span>${esc(x.text)}</span></label>${x.done&&x.by?`<span class="muted small">${esc(x.by)}</span>`:''}${ed?`<button class="btn link sm" data-act="subDel" data-id="${t.id}" data-x="${x.id}" aria-label="Remove ${esc(x.text)}">Remove</button>`:''}</div>`).join('')||'<p class="muted small">Break the job into steps. Each step can be ticked off.</p>'}</div>
- ${ed?`<div class="flex subadd"><input id="sub_${t.id}" data-subadd="${t.id}" placeholder="Add a step, then press Enter" maxlength="120" autocomplete="off"><button class="btn light" data-act="subAdd" data-id="${t.id}">Add step</button></div>`:''}`}
+ <div class="subs">${s.map(x=>`<div class="subrow ${x.done?'done':''}"><label class="check"><input type="checkbox" data-act="subTick" data-id="${t.id}" data-x="${x.id}" ${x.done?'checked':''} ${w?'':'disabled'}> <span>${esc(x.text)}</span></label>${x.who||x.due?`<span class="tags">${x.who?pill(nameOf(x.who)):''}${x.due?pill('Due '+fmtDate(x.due),!x.done&&x.due<today()?'crit':''):''}</span>`:''}${x.done&&x.by?`<span class="muted small">${esc(x.by)}</span>`:''}${ed?`<button class="btn link sm" data-act="subDel" data-id="${t.id}" data-x="${x.id}" aria-label="Remove ${esc(x.text)}">Remove</button>`:''}</div>`).join('')||'<p class="muted small">Break the job into steps. Each step can be ticked off.</p>'}</div>
+ ${ed?`<div class="flex subadd"><input id="sub_${t.id}" data-subadd="${t.id}" placeholder="Add a step, then press Enter" maxlength="120" autocomplete="off"><select id="subw_${t.id}" aria-label="Who does this step" style="width:auto"><option value="">Anyone</option>${users.filter(u=>!['leaseholder','tenant'].includes(u.role)&&(['ceo','senior'].includes(u.role)||onB(db.buildings.find(b=>b.name===t.building),u))).map(u=>`<option value="${u.id}">${esc(u.name)}</option>`).join('')}</select><input type="date" id="subd_${t.id}" min="${today()}" aria-label="Step due date" style="width:auto"><button class="btn light" data-act="subAdd" data-id="${t.id}">Add step</button></div>`:''}`}
 function filesBlock(t){const f=t.files||[],ed=ok(t.building);
  return `<h3 style="margin-top:14px">Files${f.length?' ('+f.length+')':''}</h3>${f.map(x=>`<div class="row flex"><span><b>${esc(x.name)}</b><br><span class="muted small">${Math.max(1,Math.round(x.size/1024))} KB · ${esc(x.by)} ${when(x.at)}${x.url?'':' · on the device that added it'}</span></span><span class="tags"><button class="btn light sm" data-act="tfOpen" data-id="${t.id}" data-x="${x.id}">Download</button>${ed?`<button class="btn link sm" data-act="tfDel" data-id="${t.id}" data-x="${x.id}">Remove</button>`:''}</span></div>`).join('')||'<p class="muted small">No files yet. Add quotes, photos, certificates or letters.</p>'}
  ${ed?`<label class="btn light dlup">${ico('up')} Add files<input type="file" multiple data-tfile="${t.id}"></label><p class="muted small">Up to 10 MB each.</p>`:''}`}
@@ -2217,7 +2461,7 @@ document.addEventListener('input',e=>{if(e.target.id==='mpWhy')ui.mpWhy=e.target
 document.addEventListener('keydown',e=>{const el=e.target;if(e.key==='Enter'&&el.dataset&&el.dataset.subadd){e.preventDefault();ACT.subAdd(el.dataset.subadd)}});
 Object.assign(ACT,{
  subAdd(id){const t=db.tasks.find(x=>x.id===id);if(!t||!ok(t.building))return;const el=$('sub_'+id),v=(el&&el.value||'').trim();if(!v)return toast('Write the step first.');
-  (t.subs=t.subs||[]).push({id:newId('C'),text:v.slice(0,120),done:false});addHist(t,'Step added: '+v);save();render();setTimeout(()=>{const n=$('sub_'+id);if(n)n.focus()},40)},
+  const who=($('subw_'+id)||{}).value||'',due=($('subd_'+id)||{}).value||'';(t.subs=t.subs||[]).push({id:newId('C'),text:v.slice(0,120),done:false,who,due});addHist(t,'Step added: '+v+(who?', for '+nameOf(who):'')+(due?', due '+fmtDate(due):''));if(who&&who!==uid)notify(who,`${nameOf(uid)} gave you a step on ${t.title} at ${t.building}: ${v}${due?', due '+fmtDate(due):''}`,null,false,{task:t.id});save();render();setTimeout(()=>{const n=$('sub_'+id);if(n)n.focus()},40)},
  subTick(id,sid){const t=db.tasks.find(x=>x.id===id),s=t&&(t.subs||[]).find(x=>x.id===sid);if(!s||!canWork(t))return;s.done=!s.done;s.by=s.done?me().short:'';s.at=new Date().toISOString();addHist(t,(s.done?'Step done: ':'Step reopened: ')+s.text);
   const all=t.subs.every(x=>x.done);save();render();if(all&&s.done&&t.stage<4)toast('All steps done. Mark the task done when you are ready.')},
  subDel(id,sid){const t=db.tasks.find(x=>x.id===id);if(!t||!ok(t.building))return;const i=(t.subs||[]).findIndex(x=>x.id===sid);if(i<0)return;const [s]=t.subs.splice(i,1);addHist(t,'Step removed: '+s.text);save();render();toastUndo('Step removed',()=>{t.subs.splice(i,0,s);addHist(t,'Step restored: '+s.text);save();render()})},

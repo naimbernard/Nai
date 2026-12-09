@@ -1,0 +1,89 @@
+import { DraftTask } from '../shared/survey';
+import { emailDraft } from '../shared/email-draft';
+import { Activity, BankAccount, Building, Client, Contractor, Email, Notice, NoticeRead, StaffLink, BudgetLine, BuildingFacts, NewTask, Profile, Table, Task, TaskFile, TaskNote, TaskStep, Unit , AccFigs, AccountsVersion, Spend, LedgerCheck } from './models';
+
+/** Everything the app reads or writes goes through this. Two versions: the real Supabase one and an in memory demo. */
+export abstract class DataApi {
+  abstract readonly demo: boolean;
+  abstract signIn(email: string, password: string, keep?: boolean): Promise<Profile>;
+  abstract resetPassword(email: string): Promise<void>;
+  abstract restore(): Promise<Profile | null>;
+  /** Master admins only: see the platform as another account, with its own access rules. */
+  abstract viewAs(profileId: string): Promise<Profile>;
+  /** Back to the master admin's own account. */
+  abstract backToMe(): Promise<Profile>;
+  /** The master admin's id while viewing as someone else, otherwise null. */
+  abstract viewingFrom(): string | null;
+  /** Splits an email into draft works: Claude where it is set up, otherwise the built in rules. Nothing is created. */
+  abstract draftTasks(subject: string, body: string, ctx?: { from?: string; buildings?: { id: string; name: string }[] }): Promise<{ tasks: DraftTask[]; notTasks: string[]; ai: boolean }>;
+  abstract signOut(): Promise<void>;
+  abstract people(): Promise<Profile[]>;
+  abstract buildings(): Promise<Building[]>;
+  abstract units(buildingId: string): Promise<Unit[]>;
+  abstract budget(buildingId: string): Promise<BudgetLine[]>;
+  /** Staff on the building: names, lease and contact details of a flat. */
+  abstract updateUnit(id: string, patch: Partial<Unit>): Promise<Unit>;
+  abstract tasks(opts: { buildingId?: string; personal?: boolean; assigned?: boolean }): Promise<Task[]>;
+  abstract createTask(t: NewTask): Promise<Task>;
+  abstract updateTask(id: string, patch: Partial<Task>): Promise<Task>;
+  abstract steps(taskId: string): Promise<TaskStep[]>;
+  abstract addStep(taskId: string, body: string, position: number, extra?: { owner_id?: string | null; due?: string | null }): Promise<TaskStep>;
+  abstract setStep(id: string, done: boolean): Promise<void>;
+  abstract deleteStep(id: string): Promise<void>;
+  abstract notes(taskId: string): Promise<TaskNote[]>;
+  abstract addNote(taskId: string, body: string, fileId?: string | null): Promise<TaskNote>;
+  abstract files(taskId: string): Promise<TaskFile[]>;
+  /** Saves a file against a task (10 MB limit). */
+  abstract addFile(taskId: string, file: File): Promise<TaskFile>;
+  abstract fileUrl(f: TaskFile): Promise<string | null>;
+  /** Sends a bell notification to a colleague. */
+  abstract notify(toId: string, body: string, taskId?: string | null, urgent?: boolean): Promise<void>;
+  /** My bell: newest first. */
+  abstract notices(): Promise<Notice[]>;
+  abstract markRead(ids: string[]): Promise<void>;
+  /** Team (CEO, senior managers): who works where. */
+  abstract staffLinks(): Promise<StaffLink[]>;
+  abstract setStaff(buildingId: string, profileId: string, on: boolean): Promise<void>;
+  abstract updateBuilding(id: string, patch: Partial<Building>): Promise<Building>;
+  abstract updateProfile(id: string, patch: Partial<Profile>): Promise<Profile>;
+  /** Creates the person and emails them a sign in invitation (live database: the invite-employee function). */
+  abstract addEmployee(p: { full_name: string; short_name: string; email: string; title: string; role: Profile['role']; sees_all: boolean }): Promise<Profile>;
+  abstract clients(): Promise<Client[]>;
+  /** A building inbox, or my own inbox when buildingId is null. */
+  abstract emails(buildingId: string | null): Promise<Email[]>;
+  /** Sends from a building inbox or my own. Goes out through the send-email function on the live database. */
+  abstract sendEmail(e: Partial<Email>): Promise<Email>;
+  abstract markEmail(id: string, patch: Partial<Pick<Email, 'read_at' | 'task_ids'>>): Promise<void>;
+  /** A resident reports an issue: it arrives in their building inbox. */
+  abstract report(buildingId: string, subject: string, body: string): Promise<void>;
+  abstract noticeReads(buildingId: string): Promise<NoticeRead[]>;
+  abstract readNotice(noticeId: string): Promise<void>;
+  abstract saveClient(c: Partial<Client>): Promise<Client>;
+  /** Building-level records: assets, key dates, compliance, inspections, documents. Same access rules as the database. */
+  abstract list<T>(table: Table, buildingId: string): Promise<T[]>;
+  /** Contractors are shared by the whole company. */
+  abstract contractors(): Promise<Contractor[]>;
+  /** The building's client money account (staff, and leaseholders to pay into). */
+  abstract bankAccount(buildingId: string): Promise<BankAccount | null>;
+  abstract saveBankAccount(a: BankAccount): Promise<BankAccount>;
+  abstract saveContractor(c: Partial<Contractor>): Promise<Contractor>;
+  abstract insert<T>(table: Table, row: Partial<T>): Promise<T>;
+  abstract update<T>(table: Table, id: string, patch: Partial<T>): Promise<T>;
+  abstract remove(table: Table, id: string): Promise<void>;
+  /** Staff on a building can change its site information and facts, nothing else. */
+  abstract setBuildingInfo(buildingId: string, site?: Record<string, string> | null, facts?: BuildingFacts | null): Promise<Building>;
+  /** Accounts uploads: every version kept, staff only. */
+  abstract accountsVersions(buildingId: string): Promise<AccountsVersion[]>;
+  /** Applies new figures for this year in one step and returns the new version number. */
+  abstract applyAccounts(buildingId: string, figs: AccFigs, changes: string[], file?: File | null, restoredFrom?: number | null): Promise<number>;
+  /** Approved invoices this year, for leaseholders. */
+  abstract buildingSpend(buildingId: string): Promise<Spend[]>;
+  abstract wantDirectDebit(yes: boolean): Promise<void>;
+  abstract activity(opts: { buildingId?: string; rowId?: string; limit?: number }): Promise<Activity[]>;
+  /** Calls back whenever anything changes, from this device or anyone else's. Returns an unsubscribe function. */
+  abstract onChange(cb: (table: string) => void): () => void;
+  /** The database confirming back each change you make, with its exact time. */
+  abstract onMyActivity(cb: (a: Activity) => void): () => void;
+  /** Checks the sealed change record for your company (CEO and senior managers). */
+  abstract verifyLedger(): Promise<LedgerCheck>;
+}

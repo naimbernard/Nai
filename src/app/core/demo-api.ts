@@ -1,0 +1,569 @@
+import { emailDraft } from '../shared/email-draft';
+import { DataApi } from './api';
+import { AccFigs, AccountsVersion, Activity, LedgerCheck, Asset, Assign, BankAccount, BoardNotice, Client, Email, NoticeRead, StaffLink, BankTx, Contractor, ManualPayment, Reconciliation, Invoice, LIMIT, Letter, MONEY, PurchaseOrder, yearEndOf, Building, BudgetLine, BuildingFacts, ComplianceItem, Doc, isStaff, isTop, KeyDate, NewTask, Profile, Table, Task, TaskFile, TaskNote, TaskStep, Unit } from './models';
+import { fmtDate } from '../shared/format';
+
+/**
+ * Runs the app with fictional data and no database, following the same access rules as the database.
+ * Used for demos, for testing, and as Plan C if the database is down.
+ */
+const ORG = 'org-jfm';
+const NAMES = ['Saffron Square', 'Spline Place', 'Beta Road', 'Blue Lion Place', 'Horton Kirby', 'Garrick Hendon', 'Glen Eagle Heights', 'Hamilton Court', 'Park View Estate'];
+const SUR = ['Hughes', 'Okafor', 'Lindqvist', 'Barros', 'Nowak', 'Adeyemi', 'Castell', 'Whitlock', 'Rahman', 'Fenwick', 'Marlow', 'Osei', 'Draper', 'Kovacs', 'Ibarra', 'Thorne', 'Mensah', 'Radley', 'Suzuki', 'Pell'];
+const HEADS: [string, number][] = [['Cleaning and grounds', .16], ['Repairs and maintenance', .22], ['Lifts', .09], ['Utilities', .14], ['Insurance', .18], ['Fire and safety', .08], ['Management fee', .13]];
+const day = (n: number) => { const d = new Date(Date.now() + n * 864e5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const KEY = 'jfm_app_demo_v1';
+
+interface Notice { id: string; to_id: string; body: string; urgent: boolean; task_id: string | null; created_at: string; read_at: string | null; }
+interface Store {
+  people: Profile[]; buildings: Building[]; staff: { building_id: string; profile_id: string }[]; units: Unit[]; budget: BudgetLine[]; tasks: Task[]; steps: TaskStep[]; notes: TaskNote[]; activity: Activity[]; seq: number;
+  files: TaskFile[]; notifications: Notice[]; assets: Asset[]; key_dates: KeyDate[]; compliance: ComplianceItem[]; inspections: any[]; documents: Doc[]; letters: Letter[]; logins?: Record<string, string>; emails: Email[]; notices: BoardNotice[]; notice_reads: NoticeRead[]; clients: Client[]; contractors: Contractor[]; purchase_orders: PurchaseOrder[]; invoices: Invoice[]; bank_accounts: BankAccount[]; bank_tx: BankTx[]; manual_payments: ManualPayment[]; reconciliations: Reconciliation[]; accounts_versions?: AccountsVersion[]; legal_matters?: any[];
+}
+const COMP = ['Fire risk assessment', 'Lift thorough examination', 'Communal electrical inspection', 'Water hygiene risk assessment', 'Asbestos survey review', 'Buildings insurance renewal', 'Fire door inspection'];
+const ASSETS: [string, string, string, string, number, string][] = [['Passenger lift', 'Lift', 'Core A, all floors', 'Otis Gen2', 12, 'Northway Lifts'], ['Fire alarm system', 'Fire safety', 'Panel in main lobby', 'Gent Vigilon', 6, 'Sentinel Fire'], ['Emergency lighting', 'Fire safety', 'All stairwells and corridors', 'Mixed', 12, 'Sentinel Fire'], ['Smoke ventilation (AOV)', 'Fire safety', 'Top of each stairwell', 'SE Controls', 12, 'Sentinel Fire'], ['Door entry system', 'Security and access', 'Main entrance', 'Comelit', 12, 'Secure Access Ltd'], ['Booster pump set', 'Heating and water', 'Basement plant room', 'Grundfos', 12, 'Aqua Services'], ['CCTV', 'Security and access', 'Entrance, car park, bin store', 'Hikvision', 12, 'Secure Access Ltd'], ['Car park gate', 'Security and access', 'Car park entrance', 'FAAC', 6, 'Gatekeepers UK']];
+/** The alpha 2 records, the same as supabase/seed.sql. */
+/** Contractors and three previous years of accounts, the same as supabase/seed.sql. */
+function seed4(s: Store) {
+  s.legal_matters ??= [
+    { id: 'L1', org_id: ORG, building_id: 'b0', unit_id: null, type: 'Section 20', title: 'Lift replacement major works', stage: 1, next_action: day(21), note: 'Two estimates received. Observation period running.', created_by: 'u-kadri', created_at: new Date(Date.now() - 40 * 864e5).toISOString() },
+    { id: 'L2', org_id: ORG, building_id: 'b0', unit_id: null, type: 'Arrears recovery', title: 'Flat 12 service charge arrears', stage: 1, next_action: day(10), note: 'Letter before action sent. Solicitor instructed.', created_by: 'u-kadri', created_at: new Date(Date.now() - 20 * 864e5).toISOString() },
+    { id: 'L3', org_id: ORG, building_id: 'b1', unit_id: null, type: 'Insurance claim', title: 'Escape of water, flat 7 into flat 3', stage: 2, next_action: day(7), note: 'Loss adjuster visited. Waiting for the report.', created_by: 'u-dana', created_at: new Date(Date.now() - 15 * 864e5).toISOString() },
+  ];
+  const cur = yearEndOf(day(0)), y = +cur.slice(0, 4);
+  s.budget.forEach(h => { if (!h.year_end) h.year_end = cur; });
+  if (!s.budget.some(h => h.year_end < cur)) {
+    const L = s.budget.filter(h => h.year_end === cur);
+    [1, 2, 3].forEach(k => L.forEach(h => { const i = +h.building_id.slice(1), bud = Math.round(h.budget / Math.pow(1.05, k) / 10) * 10;
+      s.budget.push({ id: `${h.id}-y${k}`, building_id: h.building_id, year_end: `${y - k}-03-31`, heading: h.heading, budget: bud, actual: Math.round(bud * (1 + ((i * 7 + h.heading.length * 13 + k * 5) % 17 - 8) / 100) / 10) * 10 }); }));
+  }
+  s.contractors ??= ([['Northway Lifts', 'Lifts', 200], ['Sentinel Fire', 'Fire safety', 20], ['ClearFlow Drainage', 'Drainage', 300], ['Brightside Cleaning', 'Cleaning', 150], ['Secure Access Ltd', 'Security and access', -10]] as [string, string, number][])
+    .map(([name, trade, ins], k) => ({ id: 'con' + k, name, trade, email: name.toLowerCase().replace(/[^a-z]/g, '') + '@example.com', phone: '020 7946 010' + (k + 1), insurance_expiry: day(ins) }));
+  s.purchase_orders ??= []; s.invoices ??= [];
+  s.bank_accounts ??= s.buildings.map((b, i) => ({ building_id: b.id, bank: 'Barclays', account_name: 'JFM Client Account re ' + b.name, sort_code: '20-45-' + (10 + i), account_no: String(40112200 + i * 1313).padStart(8, '0'), opening_balance: 15000 + i * 2500, opening_date: day(-60) }));
+  s.bank_tx ??= []; s.manual_payments ??= []; s.reconciliations ??= [];
+  if (!s.emails) {
+    const M: [string, string, string, string, number][] = [['Priya Patel', 'patel.flat42@example.com', 'Leak in the bin store', 'Hi, water is coming through the bin store ceiling again after the rain. Also the light by the stairs on the 3rd floor is out. Thanks for fixing the gate last week.', 50],
+      ['Northway Lifts', 'jobs@northwaylifts.example', 'Lift service visit', 'Our engineer will attend on Thursday for the routine service. Please arrange access to the motor room.', 300],
+      ['Jane Hollis', 'jane@saffron.example', 'Budget for next year', "Could you send a copy of next year's draft budget before the board meeting?", 1500]];
+    s.emails = s.buildings.flatMap((b, i) => M.map(([n, e, sub, body, mins], k) => ({ id: `${b.id}-e${k}`, building_id: b.id, owner_id: null, dir: 'in' as const, from_name: n, from_email: e, to_text: b.inbox_email, rcpts: [], subject: sub, body, status: 'Received' as const, sent_by: null, read_at: null, task_ids: [], reply_to: null, created_at: new Date(Date.now() - (mins + i * 37) * 60000).toISOString() })));
+    s.notices = []; s.notice_reads = [];
+  }
+  if (!s.clients) {
+    s.clients = [['c1', 'Saffron Square RMC Ltd', 'Residents management company', 'Jane Hollis'], ['c2', 'Northfield Estates', 'Freeholder', 'Tom Baker'], ['c3', 'Garrick Housing Association', 'Housing association', 'Ruth Adeyemi']]
+      .map(([id, name, kind, contact], k) => ({ id, name, kind, contact, email: contact.split(' ')[0].toLowerCase() + '@' + name.split(' ')[0].toLowerCase() + '.example', phone: '020 7946 02' + (k + 10), address: null, company_no: String(10450000 + k * 7331), client_since: `${2016 + k * 2}-04-01`, renewal: day(40 + k * 120), fee: 180 + k * 15, manager_id: 'u-kadri', notes: null }));
+    s.buildings.forEach((b, i) => b.client_id = i === 0 ? 'c1' : i < 5 ? 'c2' : 'c3');
+    s.people.forEach(p => { p.active ??= true; p.cover_id ??= null; });
+    if (!s.people.some(p => p.id === 'u-maya')) s.people.push({ id: 'u-maya', org_id: ORG, full_name: 'Maya Osei', short_name: 'Maya', role: 'kcm', title: 'Key Client Manager', sees_all: false, away: false, building_id: null, unit_id: null, cover_id: null, active: true, email: 'maya@jfm.example' },
+      { id: 'u-tom', org_id: ORG, full_name: 'Tom Hughes', short_name: 'Tom', role: 'staff', title: 'Credit Control', sees_all: false, away: false, building_id: null, unit_id: null, cover_id: null, active: true, email: 'tom@jfm.example' });
+    s.buildings.forEach((b, i) => { if (i >= 3 && i <= 5) b.lead_id = 'u-maya'; });
+    if (!s.staff.length) s.staff.push({ building_id: 'b0', profile_id: 'u-tom' }, { building_id: 'b1', profile_id: 'u-tom' });
+  }
+}
+const nextDue = (d: string, every: string) => { const t = new Date(d + 'T00:00:00Z'), dd = t.getUTCDate();
+  if (every === 'week') t.setUTCDate(dd + 7); else { t.setUTCMonth(t.getUTCMonth() + (every === 'year' ? 12 : every === 'quarter' ? 3 : 1)); if (t.getUTCDate() !== dd) t.setUTCDate(0); }
+  return t.toISOString().slice(0, 10); };
+/** Fictional contact details for every flat, the same as supabase/seed.sql. */
+function seed3(units: Unit[]): Letter[] {
+  units.forEach(u => {
+    if (u.details && Object.keys(u.details).length) return; const n = +u.unit, p5 = (x: number) => String(x % 100000).padStart(5, '0');
+    u.details = { lh_phone: '07700 9' + p5(n * 37 + (u.leaseholder ?? '').length), lh_email: `${(u.leaseholder ?? 'owner').toLowerCase()}.flat${u.unit}@example.com`, lh_addr: u.tenant ? `${12 + n} Elm Grove, London` : '',
+      t_phone: u.tenant ? '07700 8' + p5(n * 53) : '', t_email: u.tenant ? `${u.tenant.toLowerCase()}.flat${u.unit}@example.com` : '', occ: 1 + n % 4, help: n % 13 === 0 ? 'yes' : 'no',
+      help_note: n % 13 === 0 ? 'Uses a wheelchair. Needs help on the stairs.' : '', ec_name: 'Contact for flat ' + u.unit, ec_rel: ['Daughter', 'Son', 'Partner', 'Friend'][n % 4], ec_phone: '07700 7' + p5(n * 71) };
+  });
+  return [];
+}
+function seed2(buildings: Building[]): Pick<Store, 'files' | 'notifications' | 'assets' | 'key_dates' | 'compliance' | 'inspections' | 'documents'> {
+  const assets: Asset[] = [], key_dates: KeyDate[] = [], compliance: ComplianceItem[] = [];
+  buildings.forEach((b, i) => {
+    COMP.forEach((item, k) => compliance.push({ id: `${b.id}-c${k}`, building_id: b.id, item, due: i === 0 && k === 6 ? null : day(((i * 37 + k * 53) % 300) - 35), last_done: null, interval_months: 12 }));
+    ASSETS.forEach(([name, category, location, make, months, contractor], k) => {
+      if (k === 0 && b.units_count <= 30) return;
+      assets.push({ id: `${b.id}-a${k}`, building_id: b.id, name, category, location, make, installed: `${2008 + ((i + k) % 12)}-0${1 + k % 9}-01`, last_service: day(-(((i * 41) % 200) + 40) - (k % 4) * Math.floor(months / 4) * 30), interval_months: months, contractor, warranty_end: null, condition: (['Good', 'Good', 'Fair', 'Good', 'Poor'] as const)[(i + k) % 5], notes: null });
+    });
+    ([['Buildings insurance renewal', 12], ['Budget to leaseholders', 60], ['Service charge year end', 113], ['AGM', 40]] as [string, number][])
+      .forEach(([what, plus], k) => key_dates.push({ id: `${b.id}-k${k}`, building_id: b.id, what, date: day(plus + i * 9), every: 'year', kind: 'Key date' }));
+    b.site = { address: `${10 + i * 7} ${b.name.split(' ')[0]} Road, London`, bins: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'][i % 5] + ' morning', meters: 'Ground floor plant room', stopcock: 'Basement plant room, left of the door', alarm: 'Main entrance lobby', assembly: 'Front car park', parking: 'Residents only, permits required' };
+    b.facts = {};
+  });
+  return { files: [], notifications: [], assets, key_dates, compliance, inspections: [], documents: [] };
+}
+const RESIDENT_DOCS: Record<string, string[]> = { leaseholder: ['Leaseholders', 'All residents'], tenant: ['All residents'] };
+
+function seed(): Store {
+  const p = (id: string, full: string, short: string, role: Profile['role'], title: string, extra: Partial<Profile> = {}): Profile =>
+    ({ id, org_id: ORG, full_name: full, short_name: short, role, title, sees_all: false, away: false, building_id: null, unit_id: null, ...extra });
+  const buildings: Building[] = NAMES.map((name, i) => ({ id: 'b' + i, org_id: ORG, client_id: null, name, address: null, units_count: 24 + ((i * 13 + 3) % 5) * 8, lead_id: i < 3 ? 'u-kadri' : null, year_end: '31 March', reserve: (24 + ((i * 13 + 3) % 5) * 8) * (900 + i * 60), inbox_email: name.toLowerCase().replace(/ /g, '') + '@jfm.example', site: {}, facts: {} }));
+  const units: Unit[] = [], budget: BudgetLine[] = [];
+  buildings.forEach((b, i) => {
+    for (let n = 1; n <= b.units_count; n++) units.push({ id: `${b.id}-u${n}`, building_id: b.id, unit: String(n), details: {}, leaseholder: SUR[(n * 7 + i * 3) % 20], tenant: (n + i) % 4 === 0 ? SUR[(n * 3 + i + 5) % 20] : null, balance: (n * 5 + i) % 11 === 0 ? 300 + ((n * 97 + i * 41) % 14) * 85 : 0, lease_start: `${1985 + ((n * 7 + i) % 35)}-${String(1 + ((n + i) % 12)).padStart(2, '0')}-01`, lease_term: [99, 125, 999, 99][(n + i) % 4], ground_rent: [250, 100, 0, 350][(n + i) % 4] });
+    const total = b.units_count * (2100 + i * 90);
+    HEADS.forEach(([heading, pc], k) => { const bud = Math.round(total * pc / 100) * 100; budget.push({ id: `${b.id}-h${k}`, building_id: b.id, year_end: yearEndOf(day(0)), heading, budget: bud, actual: Math.round(bud * (.6 + ((i + k * 3) % 6) * .1) / 10) * 10 }); });
+  });
+  Object.assign(units.find(u => u.building_id === 'b0' && u.unit === '42')!, { leaseholder: 'Patel', tenant: null, balance: 612 });
+  Object.assign(units.find(u => u.building_id === 'b0' && u.unit === '18')!, { leaseholder: 'Okafor', tenant: 'Reed', balance: 0 });
+  const now = new Date().toISOString();
+  const T = (ref: string, b: string, title: string, category: string, priority: Task['priority'], stage: number, due: number, visibility: Task['visibility'], description: string, internal: string | null): Task =>
+    ({ id: 't-' + ref, org_id: ORG, building_id: b, ref, title, category, priority, stage, due: day(due), owner_id: null, visibility, description, internal_note: internal, repeat: null, created_by: 'u-kadri', created_at: now, updated_at: now, updated_by: 'u-kadri' });
+  const tasks = [
+    T('T101', 'b0', 'Communal water ingress investigation', 'Maintenance', 'Critical', 3, -17, 'Residents', 'Contractor instructed; attendance date not confirmed.', 'Recurring water ingress. Check electrical safety before attendance.'),
+    T('T102', 'b0', 'Fire door inspection evidence', 'Compliance', 'High', 1, -15, 'Internal', 'Awaiting evidence review.', 'Certificate missing from register; compliance not verified.'),
+    T('T103', 'b0', 'Lift repair quotation', 'Maintenance', 'Medium', 2, 9, 'Residents', 'Quotation review underway; no works date confirmed.', 'Compare contractor quotes before approval.'),
+    T('T104', 'b1', 'Communal lighting replacement', 'Maintenance', 'Medium', 2, 8, 'Residents', 'Replacement parts under review.', 'Await contractor specification.'),
+    T('T105', 'b0', 'Service charge variance review', 'Finance', 'Low', 1, 12, 'Internal', 'Budget query being reviewed.', 'Finance records restricted.'),
+    ...['Gutter clearance', 'Entry phone fault', 'Bin store door repair', 'Roof inspection after storm', 'Car park gate service', 'Stairwell redecoration', 'Garden boundary fence']
+      .map((t, k) => T('T' + (106 + k), 'b' + (k + 2), t, 'Maintenance', k % 3 === 0 ? 'High' : 'Medium', k % 4, k * 6 - 8, 'Residents', 'Being arranged with the contractor.', null)),
+  ];
+  return {
+    people: [p('u-dana', 'Dana Whitfield', 'Dana', 'ceo', 'CEO'), p('u-alex', 'Alex Morgan', 'Alex', 'senior', 'Senior Manager'), p('u-kadri', 'Kadri Tamm', 'Kadri', 'kcm', 'Key Client Manager'),
+      p('u-naim', 'Naim', 'Naim', 'admin', 'Master Admin'), p('u-marc', 'Marc', 'Marc', 'admin', 'Master Admin'),
+      p('u-priya', 'Priya Patel', 'Priya', 'leaseholder', 'Leaseholder', { building_id: 'b0', unit_id: 'b0-u42' }), p('u-sam', 'Sam Reed', 'Sam', 'tenant', 'Tenant', { building_id: 'b0', unit_id: 'b0-u18' })],
+    buildings, staff: [], units, budget, tasks, steps: [], notes: [], activity: [], seq: 1, ...seed2(buildings), letters: seed3(units), ...({} as Pick<Store, 'emails' | 'notices' | 'notice_reads' | 'clients' | 'contractors' | 'purchase_orders' | 'invoices' | 'bank_accounts' | 'bank_tx' | 'manual_payments' | 'reconciliations'>),
+  };
+}
+
+const LOGINS: Record<string, string> = { maya: 'u-maya', tom: 'u-tom', dana: 'u-dana', alex: 'u-alex', kadri: 'u-kadri', naim: 'u-naim', marc: 'u-marc', 'flat42.patel': 'u-priya', 'flat18.reed': 'u-sam' };
+
+export class DemoApi extends DataApi {
+  readonly demo = true;
+  private s: Store;
+  private me: Profile | null = null;
+  private subs = new Set<(t: string) => void>();
+  private mine = new Set<(a: Activity) => void>();
+  /** Demo seal: each entry's hash covers the one before it, as in the database. */
+  private seal(prev: string, a: Activity) {
+    const txt = [prev, a.seq, a.building_id, a.table_name, a.row_id, a.action, a.actor_id, a.at, JSON.stringify(a.before), JSON.stringify(a.after)].join('|');
+    let h1 = 0x811c9dc5, h2 = 0x01000193; for (let i = 0; i < txt.length; i++) { const c = txt.charCodeAt(i); h1 = Math.imul(h1 ^ c, 16777619) >>> 0; h2 = Math.imul(h2 ^ c, 2246822519) >>> 0; }
+    return h1.toString(16).padStart(8, '0') + h2.toString(16).padStart(8, '0');
+  }
+  private bc = 'BroadcastChannel' in window ? new BroadcastChannel('jfm-demo') : null;
+
+  constructor() {
+    super();
+    let s: Store | null = null;
+    try { s = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { /* fresh start */ }
+    this.s = s ?? seed();
+    if (!this.s.assets) Object.assign(this.s, seed2(this.s.buildings)); // demo data saved before alpha 2
+    if (!this.s.letters) this.s.letters = seed3(this.s.units); // before alpha 3
+    seed4(this.s);
+    if (this.s.activity.some(a => a.seq == null)) { let prev = 'start', n = 0; for (const a of [...this.s.activity].reverse()) { a.seq = ++n; a.hash = this.seal(prev, a); prev = a.hash; } }
+    if (this.bc) this.bc.onmessage = e => { this.reload(); this.subs.forEach(cb => cb(String(e.data))); };
+    setTimeout(() => this.reminders(), 3000); setInterval(() => this.reminders(), 15 * 60e3); setInterval(() => this.taskReminders(), 20e3);
+  }
+  private reload() { try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s) this.s = s; } catch { /* keep */ } }
+  private save(table: string) {
+    try { localStorage.setItem(KEY, JSON.stringify(this.s)); } catch { /* storage full */ }
+    this.bc?.postMessage(table); this.subs.forEach(cb => cb(table));
+  }
+  private id(p: string) { return `${p}-${Date.now().toString(36)}-${(this.s.seq++).toString(36)}`; }
+  private log(table: string, row: { id: string; building_id?: string | null; [k: string]: any }, action: string, before: any, after: any, buildingId?: string | null) {
+    const last = this.s.activity.find(x => x.seq != null);
+    const a: Activity = { id: this.s.seq++, building_id: buildingId ?? row.building_id ?? null, table_name: table, row_id: row.id, action, actor_id: this.me?.id ?? null, at: new Date().toISOString(), before, after, seq: (last?.seq ?? 0) + 1 };
+    a.hash = this.seal(last?.hash ?? 'start', a);
+    this.s.activity.unshift(a);
+    const copy = this.clone(a); setTimeout(() => this.mine.forEach(cb => cb(copy)), 120);
+  }
+  private clone<T>(x: T): T { return JSON.parse(JSON.stringify(x)); }
+  private seesBuilding(b: Building) {
+    const p = this.me; if (!p) return false;
+    if (!isStaff(p)) return p.building_id === b.id;
+    return isTop(p) || b.lead_id === p.id || this.s.staff.some(x => x.building_id === b.id && x.profile_id === p.id);
+  }
+  private canSeeTask(t: Task) {
+    const p = this.me; if (!p) return false;
+    if (t.assign?.to === p.id) return true;
+    if (!t.building_id) return t.owner_id === p.id;
+    const b = this.s.buildings.find(x => x.id === t.building_id); if (!b || !this.seesBuilding(b)) return false;
+    return isStaff(p) || t.visibility === 'Residents';
+  }
+  private mustEdit(buildingId: string | null) {
+    if (!isStaff(this.me)) throw new Error('Only JFM staff can change this.');
+    if (buildingId) { const b = this.s.buildings.find(x => x.id === buildingId); if (!b || !this.seesBuilding(b)) throw new Error('You are not on this building.'); }
+  }
+
+  async resetPassword(_email: string) { /* demo: nothing to send */ }
+  async signIn(user: string, password: string, keep = false) {
+    const u = user.trim().toLowerCase().replace(/@.*$/, ''), id = LOGINS[u] ?? this.s.logins?.[u];
+    if (!id || password !== 'jfm2026') throw new Error('Wrong username or password.');
+    this.me = this.s.people.find(p => p.id === id)!; sessionStorage.setItem(KEY + '_me', id); if (keep) localStorage.setItem(KEY + '_keep', id); else localStorage.removeItem(KEY + '_keep'); return this.me;
+  }
+  async restore() { const id = sessionStorage.getItem(KEY + '_me') ?? (() => { const k = localStorage.getItem(KEY + '_keep'); if (k) sessionStorage.setItem(KEY + '_me', k); return k; })(); this.me = this.s.people.find(p => p.id === id) ?? null; return this.me; }
+  async signOut() { localStorage.removeItem(KEY + '_keep'); sessionStorage.removeItem(KEY + '_me'); sessionStorage.removeItem(KEY + '_from'); this.me = null; }
+  async viewAs(profileId: string) {
+    const fromId = this.viewingFrom() ?? this.me?.id, from = this.s.people.find(p => p.id === fromId);
+    if (from?.role !== 'admin') throw new Error('Only a master admin can view as another account.');
+    const t = this.s.people.find(p => p.id === profileId); if (!t) throw new Error('That account is not in your company.');
+    if (t.role === 'admin') throw new Error('You cannot view as another master admin.');
+    sessionStorage.setItem(KEY + '_from', from.id); sessionStorage.setItem(KEY + '_me', t.id); this.me = t;
+    this.log('profiles', { id: t.id }, 'update', null, { view_as: t.short_name, by: from.short_name }); this.save('profiles'); return this.clone(t);
+  }
+  async backToMe() {
+    const id = this.viewingFrom(); if (!id) return this.me!;
+    sessionStorage.removeItem(KEY + '_from'); sessionStorage.setItem(KEY + '_me', id); this.me = this.s.people.find(p => p.id === id)!; return this.clone(this.me);
+  }
+  async draftTasks(subject: string, body: string, ctx: { from?: string; buildings?: { id: string; name: string }[] } = {}) { return { ...emailDraft(subject, body, ctx), ai: false }; }
+  viewingFrom() { return sessionStorage.getItem(KEY + '_from'); }
+  async people() { return this.clone(this.s.people); }
+  async buildings() { return this.clone(this.s.buildings.filter(b => this.seesBuilding(b))); }
+  async units(b: string) {
+    const p = this.me; if (!p || p.role === 'tenant') return [];
+    return this.clone(this.s.units.filter(u => u.building_id === b && (isStaff(p) ? this.seesBuilding(this.s.buildings.find(x => x.id === b)!) : u.id === p.unit_id)));
+  }
+  async updateUnit(id: string, patch: Partial<Unit>) {
+    const u = this.s.units.find(x => x.id === id); if (!u) throw new Error('Flat not found.'); this.mustEdit(u.building_id);
+    const before = this.clone(u); Object.assign(u, patch, { id: u.id, building_id: u.building_id });
+    this.log('units', u, 'update', before, this.clone(u)); this.save('units'); return this.clone(u);
+  }
+  async budget(b: string) { return this.me?.role === 'tenant' ? [] : this.clone(this.s.budget.filter(x => x.building_id === b && this.seesBuilding(this.s.buildings.find(y => y.id === b)!))); }
+  async tasks(o: { buildingId?: string; personal?: boolean; assigned?: boolean }) {
+    return this.clone(this.s.tasks.filter(t => this.canSeeTask(t) && (!o.buildingId || t.building_id === o.buildingId) && (!o.personal || (!t.building_id && t.owner_id === this.me?.id)) && (!o.assigned || t.assign?.to === this.me?.id)));
+  }
+  async createTask(n: NewTask) {
+    this.mustEdit(n.building_id);
+    const now = new Date().toISOString(), t: Task = { ...n, id: this.id('t'), org_id: ORG, ref: null, stage: 0, repeat: null, created_by: this.me!.id, created_at: now, updated_at: now, updated_by: this.me!.id };
+    if (!t.title?.trim()) throw new Error('Add a title.');
+    this.s.tasks.unshift(t); this.log('tasks', t, 'insert', null, t); this.save('tasks'); return this.clone(t);
+  }
+  async updateTask(id: string, patch: Partial<Task>) {
+    const t = this.s.tasks.find(x => x.id === id); if (!t || !this.canSeeTask(t)) throw new Error('Task not found.');
+    const mine = t.assign?.to === this.me?.id; if (!mine) this.mustEdit(t.building_id); else if (!isStaff(this.me)) throw new Error('Only JFM staff can change this.');
+    const before = this.clone(t); patch = { ...patch };
+    if ('assign' in patch) this.assignRules(t, patch);
+    if ('remind' in patch && patch.remind !== t.remind) patch.reminded = false;   // same as the database trigger remind_reset
+    Object.assign(t, patch, { updated_at: new Date().toISOString(), updated_by: this.me!.id });
+    if (t.repeat && t.stage === 4 && before.stage !== 4 && !t.next_id) {   // same as the database trigger spawn_repeat
+      const nid = this.id('t'), due = nextDue(t.due ?? day(0), t.repeat), now = new Date().toISOString();
+      this.s.tasks.push({ ...this.clone(t), id: nid, stage: 0, due, assign: null, next_id: null, created_at: now, updated_at: now, created_by: this.me!.id, source: 'Repeats every ' + t.repeat });
+      this.s.steps.filter(x => x.task_id === t.id).forEach(x => this.s.steps.push({ ...x, id: this.id('s'), task_id: nid, done: false, done_by: null, done_at: null }));
+      t.next_id = nid; this.save('task_steps');
+    }
+    this.log('tasks', t, 'update', before, this.clone(t)); this.save('tasks'); return this.clone(t);
+  }
+  /** The same rules as the database trigger assign_rules. */
+  private assignRules(t: Task, patch: Partial<Task>) {
+    const a = patch.assign as Assign, o = t.assign ?? null, me = this.me!.id, now = new Date().toISOString(); if (!a) return;
+    const can = !t.building_id || isTop(this.me) || this.seesBuilding(this.s.buildings.find(b => b.id === t.building_id)!);
+    if (a.status === 'Sent' && (o?.status !== 'Sent' || a.to !== o?.to)) {
+      if (!(can || o?.to === me)) throw new Error('You cannot assign this work.');
+      const p = this.s.people.find(x => x.id === a.to);
+      if (!p || !isStaff(p) || p.active === false) throw new Error('Choose a colleague.');
+      if (p.away) throw new Error(`${p.short_name} is away. Send it to their cover instead.`);
+      if (p.id === me) throw new Error('You cannot assign work to yourself. Make yourself responsible instead.');
+      if (o?.status === 'Escalated' && !String(a.note ?? '').trim()) throw new Error('Write a note when you choose who takes it.');
+      patch.assign = { ...a, from: me, at: now, seen_at: null };
+    } else if ((a.status === 'Accepted' || a.status === 'Declined') && o?.status === 'Sent') {
+      if (o.to !== me) throw new Error('Only the person it was sent to can answer.');
+      if (a.status === 'Declined' && !String(a.reason ?? '').trim()) throw new Error('Say why you are declining.');
+      patch.assign = { ...a, answered_at: now }; if (a.status === 'Accepted') patch.owner_id = me;
+    } else if (a.status === 'Escalated') { if (o?.from !== me && !isTop(this.me)) throw new Error('Only the sender can send this to a manager.'); patch.assign = { ...a, escalated_at: now }; }
+    else if (a.status === 'Taken back') { if (o?.from !== me && !isTop(this.me)) throw new Error('Only the sender can take this back.'); patch.owner_id = me; }
+    else if (a.status === 'Handed back' && o?.status === 'Accepted') { if (o.to !== me) throw new Error('Only the person doing the work can hand it back.'); if (!String(a.reason ?? '').trim()) throw new Error('Say why you are handing it back.'); patch.owner_id = o.from ?? null; }
+    else if (a.status === o?.status && a.seen_at && !o?.seen_at) { /* seen */ }
+    else if (a.status === o?.status && a.new_due_ok != null) { if (o?.from !== me) throw new Error('Only the sender can agree a new date.'); if (a.new_due_ok && o?.new_due) patch.due = o.new_due; }
+    else throw new Error('That change to the assignment is not allowed.');
+  }
+  /** Demo stand in for the database's reminder job (runs every 15 minutes on the live database). */
+  /** Same as the database job task_reminders: each due reminder goes to the bell once. */
+  taskReminders() {
+    const now = new Date().toISOString(); let n = 0;
+    this.s.tasks.filter(t => t.remind && !t.reminded && t.remind <= now && t.stage < 4).forEach(t => {
+      this.s.notifications.unshift({ id: this.id('nt'), to_id: (t.owner_id ?? t.created_by)!, body: `Reminder: ${t.title}${t.due ? ', due ' + fmtDate(t.due) : ''}`, urgent: false, task_id: t.id, created_at: now, read_at: null }); t.reminded = true; n++;
+    });
+    if (n) this.save('notifications'); return n;
+  }
+  reminders() {
+    const now = Date.now(), H = 3600e3, tops = this.s.people.filter(p => (p.role === 'ceo' || p.role === 'senior') && !p.away).map(p => p.id); let n = 0;
+    const note = (to: string, body: string, task_id: string, urgent = false) => this.s.notifications.unshift({ id: this.id('nt'), to_id: to, body, urgent, task_id, created_at: new Date().toISOString(), read_at: null });
+    this.s.tasks.filter(t => t.stage < 4 && t.assign && ['Sent', 'Escalated'].includes(t.assign.status)).forEach(t => {
+      const a: any = t.assign;
+      if (a.status === 'Sent' && Date.parse(a.at) < now - 24 * H && !a.r24) { note(a.to, `Reminder: ${t.title} is waiting for you to accept or decline.`, t.id); a.r24 = new Date().toISOString(); n++; }
+      if (a.status === 'Sent' && Date.parse(a.at) < now - 48 * H && !a.r48) { tops.forEach(x => note(x, `Urgent: ${t.title} has had no answer for 48 hours.`, t.id, true)); a.r48 = new Date().toISOString(); n++; }
+      if (a.status === 'Escalated' && Date.parse(a.escalated_at) < now - 4 * H && !a.r4) { tops.forEach(x => note(x, `Still waiting: choose who takes ${t.title}.`, t.id, true)); if (a.from) note(a.from, `${t.title} is still waiting for a manager. They have been reminded.`, t.id); a.r4 = new Date().toISOString(); n++; }
+    });
+    if (n) { this.save('notifications'); this.save('tasks'); } return n;
+  }
+  async notices() { return this.clone(this.s.notifications.filter(n => n.to_id === this.me?.id).slice(0, 60)) as any; }
+  async markRead(ids: string[]) { const now = new Date().toISOString(); this.s.notifications.forEach(n => { if (ids.includes(n.id) && n.to_id === this.me?.id) n.read_at = now; }); this.save('notifications'); }
+  async staffLinks() { return isStaff(this.me) ? this.clone(this.s.staff) as StaffLink[] : []; }
+  private mustTop() { if (!isTop(this.me)) throw new Error('Only the CEO or a senior manager can change this.'); }
+  async setStaff(building_id: string, profile_id: string, on: boolean) {
+    this.mustTop(); const has = this.s.staff.some(x => x.building_id === building_id && x.profile_id === profile_id);
+    if (on && !has) this.s.staff.push({ building_id, profile_id }); if (!on) this.s.staff = this.s.staff.filter(x => !(x.building_id === building_id && x.profile_id === profile_id));
+    this.log('building_staff', { id: profile_id, building_id }, on ? 'insert' : 'delete', on ? null : { building_id, profile_id }, on ? { building_id, profile_id } : null); this.save('building_staff');
+  }
+  async updateBuilding(id: string, patch: Partial<Building>) {
+    this.mustTop(); const b = this.s.buildings.find(x => x.id === id); if (!b) throw new Error('Building not found.');
+    const before = this.clone(b); Object.assign(b, patch, { id }); this.log('buildings', b, 'update', before, this.clone(b), id); this.save('buildings'); return this.clone(b);
+  }
+  async updateProfile(id: string, patch: Partial<Profile>) {
+    const p = this.s.people.find(x => x.id === id); if (!p) throw new Error('Person not found.'); const me = this.me!;
+    if (id !== me.id) this.mustTop();
+    if (patch.role && patch.role !== p.role) { if (id === me.id) throw new Error('You cannot change your own role.'); if ((patch.role === 'admin' || p.role === 'admin') && me.role !== 'admin') throw new Error('Only a master admin can change a master admin.'); }
+    if (patch.sees_all !== undefined && patch.sees_all !== p.sees_all && !isTop(me)) throw new Error('Only the CEO or a senior manager can change who sees every building.');
+    const before = this.clone(p); Object.assign(p, patch, { id }); if (id === me.id) this.me = p;
+    this.log('profiles', p as any, 'update', before, this.clone(p), null); this.save('profiles'); return this.clone(p);
+  }
+  async addEmployee(n: { full_name: string; short_name: string; email: string; title: string; role: Profile['role']; sees_all: boolean }) {
+    this.mustTop(); if (!n.full_name.trim() || !n.short_name.trim()) throw new Error('Give their name.');
+    if (this.s.people.some(p => p.email && p.email.toLowerCase() === n.email.toLowerCase())) throw new Error('Someone already has that email address.');
+    const p: Profile = { id: this.id('u'), org_id: ORG, full_name: n.full_name.trim(), short_name: n.short_name.trim(), role: n.role, title: n.title, sees_all: n.sees_all, away: false, building_id: null, unit_id: null, cover_id: null, active: true, email: n.email.trim() };
+    this.s.people.push(p); LOGINS[p.short_name.toLowerCase()] = p.id; this.s.logins = { ...(this.s.logins ?? {}), [p.short_name.toLowerCase()]: p.id };
+    this.log('profiles', p as any, 'insert', null, p, null); this.save('profiles'); return this.clone(p);
+  }
+  async emails(b: string | null) {
+    const me = this.me!; if (b) { const bl = this.s.buildings.find(x => x.id === b); if (!isStaff(me) || !bl || !this.seesBuilding(bl)) return []; }
+    return this.clone(this.s.emails.filter(e => b ? e.building_id === b : e.owner_id === me.id).sort((a, z) => z.created_at.localeCompare(a.created_at)));
+  }
+  async sendEmail(e: Partial<Email>) {
+    if (e.building_id) this.mustEdit(e.building_id); else if (!isStaff(this.me)) throw new Error('Only JFM staff can send email.');
+    if ((e.rcpts ?? []).some(r => r.kind === 'tenant') && MONEY.test((e.subject ?? '') + ' ' + (e.body ?? ''))) throw new Error('This email mentions money and has tenants on it. Send it to leaseholders only.');
+    const r: Email = { id: this.id('em'), building_id: e.building_id ?? null, owner_id: e.building_id ? null : this.me!.id, dir: 'out', from_name: this.me!.full_name, from_email: null, to_text: e.to_text ?? '', rcpts: e.rcpts ?? [], subject: e.subject || '(no subject)', body: e.body ?? '', status: 'Sent', sent_by: this.me!.id, read_at: new Date().toISOString(), task_ids: [], reply_to: e.reply_to ?? null, created_at: new Date().toISOString() };
+    this.s.emails.unshift(r); this.log('emails', r as any, 'insert', null, r, r.building_id); this.save('emails'); return this.clone(r);
+  }
+  async markEmail(id: string, patch: Partial<Pick<Email, 'read_at' | 'task_ids'>>) {
+    const e = this.s.emails.find(x => x.id === id); if (!e) return; if (e.building_id) this.mustEdit(e.building_id); else if (e.owner_id !== this.me?.id) throw new Error('Not yours.');
+    Object.assign(e, patch); this.save('emails');
+  }
+  async report(building_id: string, subject: string, body: string) {
+    const me = this.me!; if (isStaff(me) || me.building_id !== building_id) throw new Error('You can only write to your own building.');
+    if (!subject.trim() || !body.trim()) throw new Error('Say what the problem is.');
+    const b = this.s.buildings.find(x => x.id === building_id)!, u = this.s.units.find(x => x.id === me.unit_id);
+    const r: Email = { id: this.id('em'), building_id, owner_id: null, dir: 'in', from_name: me.full_name + (u ? `, Flat ${u.unit}` : ''), from_email: null, to_text: b.inbox_email, rcpts: [], subject: subject.trim(), body: body.trim(), status: 'Received', sent_by: me.id, read_at: null, task_ids: [], reply_to: null, created_at: new Date().toISOString() };
+    this.s.emails.unshift(r); this.log('emails', r as any, 'insert', null, r, building_id); this.save('emails');
+  }
+  async noticeReads(b: string) { const ids = new Set(this.s.notices.filter(n => n.building_id === b).map(n => n.id)); return isStaff(this.me) ? this.clone(this.s.notice_reads.filter(r => ids.has(r.notice_id))) : this.clone(this.s.notice_reads.filter(r => r.profile_id === this.me?.id && ids.has(r.notice_id))); }
+  async readNotice(notice_id: string) { if (!this.s.notice_reads.some(r => r.notice_id === notice_id && r.profile_id === this.me!.id)) { this.s.notice_reads.push({ notice_id, profile_id: this.me!.id, read_at: new Date().toISOString() }); this.save('notice_reads'); } }
+  async clients() { return isStaff(this.me) ? this.clone(this.s.clients) : []; }
+  async saveClient(c: Partial<Client>) {
+    this.mustTop(); if (!c.name?.trim()) throw new Error('Give the client a name.');
+    let r = c.id ? this.s.clients.find(x => x.id === c.id) : undefined; const before = r ? this.clone(r) : null;
+    if (r) Object.assign(r, c); else { r = { id: this.id('c'), name: c.name.trim(), kind: c.kind ?? null, contact: null, email: null, phone: null, address: null, company_no: null, client_since: null, renewal: null, fee: null, manager_id: null, ...c } as Client; this.s.clients.push(r); }
+    this.log('clients', r as any, before ? 'update' : 'insert', before, this.clone(r), null); this.save('clients'); return this.clone(r);
+  }
+  private taskOf(taskId: string) { const t = this.s.tasks.find(x => x.id === taskId); if (!t || !this.canSeeTask(t)) throw new Error('Task not found.'); return t; }
+  async steps(taskId: string) { this.taskOf(taskId); return this.clone(this.s.steps.filter(x => x.task_id === taskId).sort((a, z) => a.position - z.position)); }
+  async addStep(task_id: string, body: string, position: number, extra: { owner_id?: string | null; due?: string | null } = {}) {
+    const t = this.taskOf(task_id); this.mustEdit(t.building_id);
+    const st: TaskStep = { id: this.id('s'), task_id, body: body.slice(0, 120), position, done: false, done_by: null, done_at: null, owner_id: extra.owner_id ?? null, due: extra.due ?? null };
+    this.s.steps.push(st); this.log('task_steps', { id: task_id }, 'insert', null, st, t.building_id); this.save('task_steps'); return this.clone(st);
+  }
+  async setStep(id: string, done: boolean) {
+    const st = this.s.steps.find(x => x.id === id); if (!st) return; const t = this.taskOf(st.task_id); this.mustEdit(t.building_id);
+    const before = this.clone(st); Object.assign(st, { done, done_by: done ? this.me!.id : null, done_at: done ? new Date().toISOString() : null });
+    this.log('task_steps', { id: st.task_id }, 'update', before, this.clone(st), t.building_id); this.save('task_steps');
+  }
+  async deleteStep(id: string) {
+    const i = this.s.steps.findIndex(x => x.id === id); if (i < 0) return; const t = this.taskOf(this.s.steps[i].task_id); this.mustEdit(t.building_id);
+    const [st] = this.s.steps.splice(i, 1); this.log('task_steps', { id: st.task_id }, 'delete', st, null, t.building_id); this.save('task_steps');
+  }
+  async notes(taskId: string) { this.taskOf(taskId); return this.clone(this.s.notes.filter(x => x.task_id === taskId)); }
+  async addNote(task_id: string, body: string, file_id: string | null = null) {
+    const t = this.taskOf(task_id); this.mustEdit(t.building_id);
+    if (!body.trim() || body.length > 140) throw new Error('Notes are 1 to 140 characters.');
+    const n: TaskNote = { id: this.id('n'), task_id, author_id: this.me!.id, body, created_at: new Date().toISOString(), file_id };
+    this.s.notes.push(n); this.log('task_notes', { id: task_id }, 'insert', null, n, t.building_id); this.save('task_notes'); return this.clone(n);
+  }
+  async activity(o: { buildingId?: string; rowId?: string; limit?: number }) {
+    if (!isStaff(this.me)) return [];
+    return this.clone(this.s.activity.filter(a => (!o.buildingId || a.building_id === o.buildingId) && (!o.rowId || a.row_id === o.rowId)
+      && (a.building_id ? this.seesBuilding(this.s.buildings.find(b => b.id === a.building_id)!) : isTop(this.me))).slice(0, o.limit ?? 50));
+  }
+  async files(taskId: string) { this.taskOf(taskId); return this.clone(this.s.files.filter(f => f.task_id === taskId)); }
+  async addFile(task_id: string, file: File) {
+    const t = this.taskOf(task_id); this.mustEdit(t.building_id);
+    if (file.size > 10 * 1024 * 1024) throw new Error('Files can be up to 10 MB.');
+    const f: TaskFile = { id: this.id('f'), task_id, name: file.name, size_bytes: file.size, storage_path: 'demo/' + task_id + '/' + file.name, uploaded_by: this.me!.id, created_at: new Date().toISOString() };
+    await idbPut(f.id, file).catch(() => undefined);
+    this.s.files.push(f); this.log('task_files', { id: task_id }, 'insert', null, f, t.building_id); this.save('task_files'); return this.clone(f);
+  }
+  async fileUrl(f: TaskFile) { const b = await idbGet(f.id).catch(() => null); return b ? URL.createObjectURL(b) : null; }
+  async notify(to_id: string, body: string, task_id: string | null = null, urgent = false) {
+    if (!isStaff(this.me)) throw new Error('Only JFM staff can send notifications.');
+    this.s.notifications.unshift({ id: this.id('nt'), to_id, body, urgent, task_id, created_at: new Date().toISOString(), read_at: null }); this.save('notifications');
+  }
+  private rows(table: Table) { return (this.s as any)[table] as any[]; }
+  private canRead(table: Table, row: any) {
+    const b = this.s.buildings.find(x => x.id === row.building_id); if (!b || !this.seesBuilding(b)) return false;
+    if (isStaff(this.me)) return true;
+    if (table === 'invoices') return row.approver_id === this.me!.id;
+    if (table === 'notices') return (!row.ends || row.ends >= day(0)) && (row.audience === 'All residents' || this.me!.role === 'leaseholder');
+    if (table === 'bank_tx') return this.me!.role === 'leaseholder' && row.unit_id === this.me!.unit_id && row.status === 'Matched';
+    if (table === 'manual_payments') return this.me!.role === 'leaseholder' && row.unit_id === this.me!.unit_id && !row.reversed_at;
+    if (table === 'letters') return row.unit_id === this.me!.unit_id && row.kind === this.me!.role;
+    return table === 'documents' && (RESIDENT_DOCS[this.me!.role] ?? []).includes(row.visibility);
+  }
+  async bankAccount(b: string) {
+    const bl = this.s.buildings.find(x => x.id === b); if (!bl || !this.seesBuilding(bl) || this.me!.role === 'tenant') return null;
+    return this.clone(this.s.bank_accounts.find(a => a.building_id === b) ?? null);
+  }
+  async saveBankAccount(a: BankAccount) {
+    this.mustEdit(a.building_id); const i = this.s.bank_accounts.findIndex(x => x.building_id === a.building_id), before = i >= 0 ? this.clone(this.s.bank_accounts[i]) : null;
+    const row = { ...a }; if (i >= 0) this.s.bank_accounts[i] = row; else this.s.bank_accounts.push(row);
+    this.log('bank_accounts', { id: a.building_id, building_id: a.building_id }, before ? 'update' : 'insert', before, row); this.save('bank_accounts'); return this.clone(row);
+  }
+  platformBalance(b: string, d: string) { return (this.s.bank_accounts.find(a => a.building_id === b)?.opening_balance ?? 0) + this.s.bank_tx.filter(t => t.building_id === b && t.date <= d).reduce((s, t) => s + t.amount, 0); }
+  /** The same rules as the database triggers for bank lines, hand entries and reconciliations. */
+  private ledger(table: Table, r: any, old: any | null) {
+    const me = this.me!, now = new Date().toISOString(), unit = (id: string) => this.s.units.find(u => u.id === id)!;
+    if (table === 'bank_tx') {
+      if (old && (r.date !== old.date || r.amount !== old.amount || r.description !== old.description)) throw new Error('Imported bank lines cannot be edited.');
+      if (r.date > day(0)) throw new Error('Bank lines cannot be dated in the future.');
+      if (!old && this.s.bank_tx.some(t => t.building_id === r.building_id && t.fingerprint === r.fingerprint)) throw new Error('This line was already imported.');
+      const was = !!old && old.status === 'Matched' && old.unit_id && !old.manual_id && old.amount > 0, now_ = r.status === 'Matched' && r.unit_id && !r.manual_id && r.amount > 0;
+      if (r.status === 'Matched' && (!old || old.status !== 'Matched')) { r.matched_by = me.id; r.matched_at = now; }
+      if (r.status !== 'Matched') { r.matched_by = null; r.matched_at = null; }
+      if (was && (!now_ || r.unit_id !== old.unit_id)) unit(old.unit_id).balance += old.amount;
+      if (now_ && (!was || r.unit_id !== old.unit_id)) unit(r.unit_id).balance -= r.amount;
+      if (r.invoice_id && r.status === 'Matched') { const v = this.s.invoices.find(x => x.id === r.invoice_id); if (v && v.status === 'Approved') { v.status = 'Paid'; v.paid_on = r.date; } }
+      if (r.manual_id) { const m = this.s.manual_payments.find(x => x.id === r.manual_id); if (m) m.bank_tx_id = r.id; }
+      if (old?.manual_id && r.manual_id !== old.manual_id) { const m = this.s.manual_payments.find(x => x.id === old.manual_id); if (m) m.bank_tx_id = null; }
+      r.balanceChanged = true;
+    }
+    if (table === 'manual_payments') {
+      if (!old) {
+        if (r.received > day(0)) throw new Error('The date received cannot be in the future.');
+        if (!(r.amount > 0)) throw new Error('Enter the amount.');
+        if (r.method === 'Cheque' && !String(r.cheque_no ?? '').trim()) throw new Error('A cheque needs its number.');
+        Object.assign(r, { entered_by: me.id, entered_at: now, checked_by: null, checked_at: null, reversed_by: null, reversed_at: null, reversed_reason: r.reversed_reason ?? null, bank_tx_id: null });
+        unit(r.unit_id).balance -= r.amount; return;
+      }
+      if (r.amount !== old.amount || r.unit_id !== old.unit_id || r.received !== old.received) throw new Error('A hand entry cannot be changed. Reverse it with a reason and enter it again.');
+      if (r.checked_by && !old.checked_by) { if (old.reversed_at) throw new Error('This entry was reversed.'); if (me.id === old.entered_by) throw new Error('A different colleague must check this entry.'); r.checked_by = me.id; r.checked_at = now; }
+      if (r.reversed_at && !old.reversed_at) {
+        if (!String(r.reversed_reason ?? '').trim()) throw new Error('Give a reason for reversing.');
+        if (old.bank_tx_id) throw new Error('This payment has cleared on the bank statement. Unmatch the bank line first.');
+        r.reversed_by = me.id; r.reversed_at = now; unit(old.unit_id).balance += old.amount;
+      }
+    }
+    if (table === 'reconciliations') {
+      if (r.statement_date > day(0)) throw new Error('The statement date cannot be in the future.');
+      r.platform_balance = this.platformBalance(r.building_id, r.statement_date); r.difference = Math.round((r.bank_balance - r.platform_balance) * 100) / 100; r.done_by = me.id; r.done_at = now;
+    }
+  }
+  async contractors() { if (!isStaff(this.me)) return []; return this.clone(this.s.contractors).sort((a, z) => a.name.localeCompare(z.name)); }
+  async saveContractor(c: Partial<Contractor>) {
+    if (!isStaff(this.me)) throw new Error('Only JFM staff can change this.');
+    if (!c.name?.trim()) throw new Error('Give the contractor a name.');
+    let r = c.id ? this.s.contractors.find(x => x.id === c.id) : undefined; const before = r ? this.clone(r) : null;
+    if (!r && this.s.contractors.some(x => x.name.toLowerCase() === c.name!.trim().toLowerCase())) throw new Error('That contractor is already on the list.');
+    if (r) Object.assign(r, c); else { r = { id: this.id('con'), name: c.name.trim(), trade: c.trade ?? null, email: c.email ?? null, phone: c.phone ?? null, insurance_expiry: c.insurance_expiry ?? null }; this.s.contractors.push(r); }
+    this.log('contractors', r, before ? 'update' : 'insert', before, this.clone(r), null); this.save('contractors'); return this.clone(r);
+  }
+  /** The same rules as the database triggers for orders and invoices. */
+  private money(table: Table, r: any, old: any | null) {
+    const me = this.me!, top = isTop(me), now = new Date().toISOString();
+    if (table === 'purchase_orders') {
+      if (!old) {
+        const c = this.s.contractors.find(x => x.id === r.contractor_id);
+        if (c?.insurance_expiry && c.insurance_expiry < day(0)) throw new Error(`This contractor's insurance expired on ${c.insurance_expiry}. Update it before raising an order.`);
+        if (!(r.amount > 0)) throw new Error('Enter the amount.');
+        r.status = r.amount <= LIMIT ? 'Issued' : 'Awaiting approval'; r.raised_by = me.id; r.ref = 'PO' + day(0).slice(2).replace(/-/g, '') + '-' + r.id.slice(-4).toUpperCase();
+        if (r.status === 'Issued') { r.decided_by = me.id; r.decided_at = now; }
+        return;
+      }
+      if (r.amount !== old.amount && old.status !== 'Awaiting approval') throw new Error('An issued order cannot change its amount. Cancel it and raise a new one.');
+      if (old.status === 'Awaiting approval' && ['Issued', 'Rejected'].includes(r.status)) {
+        if (!top) throw new Error('Only the CEO or a senior manager can decide orders over £5,000.');
+        if (r.status === 'Rejected' && !String(r.reason ?? '').trim()) throw new Error('Give a reason for rejecting.');
+        r.decided_by = me.id; r.decided_at = now;
+      }
+    }
+    if (table === 'invoices') {
+      if (!old) {
+        if (r.date > day(0)) throw new Error('The invoice date cannot be in the future.');
+        if (!(r.amount > 0)) throw new Error('Enter the amount.');
+        r.status = 'Awaiting approval'; r.requested_by = me.id;
+        const ap = this.s.people.find(p => p.id === r.approver_id);
+        if (r.amount > LIMIT && !(ap && ['ceo', 'senior', 'admin'].includes(ap.role))) throw new Error('Invoices over £5,000 need a named approver: the CEO or a senior manager.');
+        const po = this.s.purchase_orders.find(p => p.id === r.po_id); if (po && po.status === 'Issued') po.status = 'Invoiced';
+        return;
+      }
+      if (r.amount !== old.amount && old.status !== 'Awaiting approval') throw new Error('A decided invoice cannot change its amount.');
+      if (old.status === 'Awaiting approval' && ['Approved', 'Rejected'].includes(r.status)) {
+        if (old.amount > LIMIT && !top) throw new Error('Only the CEO or a senior manager can decide invoices over £5,000.');
+        if (r.status === 'Rejected' && !String(r.reason ?? '').trim()) throw new Error('Give a reason for rejecting.');
+        r.decided_by = me.id; r.decided_at = now;
+        if (r.status === 'Approved') { const h = this.s.budget.find(x => x.building_id === r.building_id && x.heading === r.heading && x.year_end === yearEndOf(r.date)); if (h) h.actual += r.amount; }
+      }
+      if (r.status === 'Paid' && old.status !== 'Paid') {
+        if (old.status !== 'Approved') throw new Error('Only approved invoices can be paid.');
+        r.paid_on ??= day(0); if (r.paid_on > day(0)) throw new Error('The paid date cannot be in the future.');
+      }
+    }
+  }
+  async list<T>(table: Table, buildingId: string) { return this.clone(this.rows(table).filter(r => r.building_id === buildingId && this.canRead(table, r))) as T[]; }
+  private checkRow(table: Table, r: any) {
+    if (table === 'assets' && r.last_service && r.last_service > day(0)) throw new Error('The last service date cannot be in the future.');
+    if (table === 'compliance' && r.last_done && r.last_done > day(0)) throw new Error('The date done cannot be in the future.');
+    if (table === 'letters' && r.kind === 'tenant' && MONEY.test(r.subject + ' ' + r.body)) throw new Error('Tenants cannot be sent letters about money.');
+    if (table === 'notices' && r.audience === 'All residents' && MONEY.test(r.title + ' ' + r.body)) throw new Error('Notices for all residents cannot mention money, because tenants see them. Choose Leaseholders only.');
+    if (table === 'inspections' && r.status === 'In progress' && this.s.inspections.some(i => i.building_id === r.building_id && i.status === 'In progress' && i.id !== r.id)) throw new Error('An inspection is already open for this building.');
+  }
+  async insert<T>(table: Table, row: Partial<T>) {
+    const r: any = { ...row }; this.mustEdit(r.building_id);
+    const now = new Date().toISOString();
+    Object.assign(r, { id: this.id(table.slice(0, 2)), org_id: ORG }, table === 'inspections' ? { status: 'In progress', items: {}, result: null, started_by: this.me!.id, started_at: now, completed_by: null, completed_at: null, sop: 'Standard site inspection SOP, version 1', ...row } : {},
+      table === 'documents' ? { created_by: this.me!.id, date: r.date ?? day(0), visibility: r.visibility ?? 'Staff', category: r.category ?? 'General', storage_path: r.storage_path ?? null } : {}, table === 'key_dates' ? { every: r.every ?? null, kind: r.kind ?? 'Key date' } : {}, table === 'bank_tx' ? { imported_by: this.me!.id, imported_at: now, batch: r.batch ?? null, file_name: r.file_name ?? null, how: r.how ?? null, unit_id: r.unit_id ?? null, invoice_id: r.invoice_id ?? null, manual_id: r.manual_id ?? null, status: r.status ?? 'Needs review' } : {}, table === 'notices' ? { created_by: this.me!.id, pinned: !!r.pinned, ends: r.ends ?? null, emailed: !!r.emailed, audience: r.audience ?? 'All residents' } : {}, table === 'letters' ? { created_by: this.me!.id, date: r.date ?? day(0), emailed: !!r.emailed, template: r.template ?? null, batch: r.batch ?? null, address: r.address ?? null } : {}, { created_at: now });
+    this.checkRow(table, r); this.money(table, r, null); this.ledger(table, r, null); delete r.balanceChanged; this.rows(table).push(r);
+    if (['bank_tx', 'manual_payments'].includes(table)) this.save('units'); this.log(table, r, 'insert', null, r); this.save(table); return this.clone(r) as T;
+  }
+  async update<T>(table: Table, id: string, patch: Partial<T>) {
+    const r = this.rows(table).find(x => x.id === id); if (!r || !this.canRead(table, r)) throw new Error('Not found.');
+    this.mustEdit(r.building_id); const before = this.clone(r); const next = { ...r, ...patch, id: r.id, building_id: r.building_id };
+    this.checkRow(table, next); this.money(table, next, r); this.ledger(table, next, r); delete next.balanceChanged; Object.assign(r, next);
+    if (['bank_tx', 'manual_payments'].includes(table)) this.save('units'); this.log(table, r, 'update', before, this.clone(r)); this.save(table); return this.clone(r) as T;
+  }
+  async remove(table: Table, id: string) {
+    const list = this.rows(table), i = list.findIndex(x => x.id === id); if (i < 0) return; this.mustEdit(list[i].building_id);
+    if (table === 'bank_tx') throw new Error('Imported bank lines are never deleted. Mark them instead.');
+    if (table === 'manual_payments') throw new Error('Hand entries are never deleted. Reverse them with a reason.');
+    const [r] = list.splice(i, 1); this.log(table, r, 'delete', r, null); this.save(table);
+  }
+  async accountsVersions(b: string) { const bl = this.s.buildings.find(x => x.id === b); return isStaff(this.me) && bl && this.seesBuilding(bl) ? this.clone((this.s.accounts_versions ?? []).filter(v => v.building_id === b).sort((a, z) => z.n - a.n)) : []; }
+  async applyAccounts(b: string, figs: AccFigs, changes: string[], file: File | null = null, restoredFrom: number | null = null) {
+    this.mustEdit(b); const bl = this.s.buildings.find(x => x.id === b)!, ye = yearEndOf(day(0)), V = (this.s.accounts_versions ??= []);
+    const L = this.s.budget.filter(h => h.building_id === b && h.year_end === ye);
+    for (const h of figs.budget) { if (h.budget < 0 || h.actual < 0) throw new Error('Budget and actual must be 0 or more.'); if (!L.some(x => x.heading === h.heading)) throw new Error(`"${h.heading}" is not a budget heading for this building.`); }
+    if (figs.reserve != null && figs.reserve < 0) throw new Error('The reserve fund must be 0 or more.');
+    const at = new Date().toISOString();
+    if (!V.some(v => v.building_id === b)) V.push({ id: this.id('av'), building_id: b, n: 1, year_end: ye, figs: { reserve: bl.reserve, budget: L.map(h => ({ heading: h.heading, budget: h.budget, actual: h.actual })).sort((a, z) => a.heading.localeCompare(z.heading)) }, changes: [], file_name: null, file_path: null, restored_from: null, by_id: null, at });
+    const before = this.clone(L);
+    for (const h of figs.budget) { const x = L.find(y => y.heading === h.heading)!; x.budget = h.budget; x.actual = h.actual; }
+    if (figs.reserve != null) bl.reserve = figs.reserve;
+    const n = Math.max(...V.filter(v => v.building_id === b).map(v => v.n)) + 1;
+    const v: AccountsVersion = { id: this.id('av'), building_id: b, n, year_end: ye, figs: this.clone(figs), changes, file_name: file?.name ?? null, file_path: null, restored_from: restoredFrom, by_id: this.me!.id, at };
+    V.push(v); this.log('budget_lines', { id: v.id, building_id: b }, 'update', before, this.clone(L), b); this.save('budget_lines'); return n;
+  }
+  async buildingSpend(b: string) {
+    const me = this.me; if (!me || me.role !== 'leaseholder' || me.building_id !== b) return [];
+    const from = yearEndOf(day(0)); return this.s.invoices.filter(v => v.building_id === b && (v.status === 'Approved' || v.status === 'Paid') && yearEndOf(v.date) === from)
+      .sort((a, z) => z.date.localeCompare(a.date)).map(v => ({ heading: v.heading, supplier: v.supplier, description: v.description, amount: +v.amount, date: v.date }));
+  }
+  async wantDirectDebit(yes: boolean) {
+    const me = this.me; if (me?.role !== 'leaseholder') throw new Error('Only leaseholders can ask for Direct Debit.');
+    const u = this.s.units.find(x => x.id === me.unit_id); if (u) { u.wants_dd = yes ? new Date().toISOString() : null; this.save('units'); }
+  }
+  async setBuildingInfo(id: string, site: Record<string, string> | null = null, facts: BuildingFacts | null = null) {
+    const b = this.s.buildings.find(x => x.id === id); if (!b) throw new Error('Building not found.'); this.mustEdit(id);
+    if (facts && Object.values(facts).some(d => d && d > day(0))) throw new Error('Dates cannot be in the future.');
+    const before = this.clone(b); if (site) b.site = site; if (facts) b.facts = facts;
+    this.log('buildings', b, 'update', before, this.clone(b), b.id); this.save('buildings'); return this.clone(b);
+  }
+  onChange(cb: (t: string) => void) { this.subs.add(cb); return () => { this.subs.delete(cb); }; }
+  onMyActivity(cb: (a: Activity) => void) { this.mine.add(cb); return () => { this.mine.delete(cb); }; }
+  async verifyLedger(): Promise<LedgerCheck> {
+    if (!this.me || !isTop(this.me)) throw new Error('Only the CEO and senior managers can check the change record.');
+    const list = [...this.s.activity].filter(a => a.seq != null).sort((a, b) => a.seq! - b.seq!);
+    let prev = 'start', bad: number | null = null, n = 1;
+    for (const a of list) { if (bad == null && (a.seq !== n || a.hash !== this.seal(prev, a))) bad = a.seq!; prev = a.hash ?? ''; n = a.seq! + 1; }
+    return { entries: list.length, intact: bad == null, broken_at: bad, last_at: list.at(-1)?.at ?? null };
+  }
+  /** Demo only: start again from the original fictional data. */
+  reset() { this.s = seed(); seed4(this.s); this.save('all'); }
+}
+
+/* Demo files live in this browser's IndexedDB until the live database is connected. */
+function idb(): Promise<IDBDatabase> {
+  return new Promise((res, rej) => { const r = indexedDB.open('jfm-demo-files', 1); r.onupgradeneeded = () => r.result.createObjectStore('f'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+}
+async function idbPut(id: string, blob: Blob) { const d = await idb(); return new Promise<void>((res, rej) => { const t = d.transaction('f', 'readwrite'); t.objectStore('f').put(blob, id); t.oncomplete = () => res(); t.onerror = () => rej(t.error); }); }
+async function idbGet(id: string) { const d = await idb(); return new Promise<Blob | null>(res => { const r = d.transaction('f').objectStore('f').get(id); r.onsuccess = () => res(r.result ?? null); r.onerror = () => res(null); }); }

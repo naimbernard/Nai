@@ -1,0 +1,53 @@
+@use '@ionic/angular/css/core.css';
+@use '@ionic/angular/css/normalize.css';
+@use '@ionic/angular/css/structure.css';
+@use '@ionic/angular/css/typography.css';
+@use '@ionic/angular/css/padding.css';
+@use '@ionic/angular/css/flex-utils.css';
+@use '@ionic/angular/css/display.css';
+@use '@ionic/angular/css/palettes/dark.class.css';
+@use './theme/variables.scss';
+
+.page { max-width: 1080px; margin: 0 auto; padding-bottom: 80px; }
+.page h2 { font: 700 18px var(--jfm-display); margin: 24px 4px 10px; }
+.hello, .muted { color: var(--ion-color-medium); margin: 0 4px 12px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.tile { background: var(--ion-card-background, #fff); border: 1px solid var(--ion-color-light-shade); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; }
+.tile span { color: var(--ion-color-medium); font-size: 14px; } .tile b { font: 700 26px var(--jfm-display); }
+.tile.alert { border-color: var(--ion-color-danger); } .tile.alert b { color: var(--ion-color-danger); }
+ion-list.card { border-radius: 14px; border: 1px solid var(--ion-color-light-shade); padding: 0; overflow: hidden; }
+ion-list.card ion-list-header { font-weight: 700; }
+ion-searchbar { padding: 0 0 8px; }
+ion-modal { --width: min(760px, 100%); --height: min(92vh, 920px); --border-radius: 16px; }
+@media (max-width: 767px) { ion-modal { --height: 100%; --border-radius: 0; } }
+.sure .alert-message { white-space: pre-line; }
+.pill { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--ion-color-light); color: var(--ion-color-dark); }
+.pill.danger { background: #fde3e3; color: #9b1c1c; } .pill.warning { background: #fff1d6; color: #8a5300; } .pill.success { background: #e3f5ec; color: #17603a; }
+.card-pad { border-radius: 14px; border: 1px solid var(--ion-color-light-shade); padding: 14px 16px; background: var(--ion-card-background, #fff); margin-bottom: 12px; }
+.row-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; } .row-head h2 { margin: 0; }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 4px 12px; }
+.small { font-size: 13px; } .wrap { white-space: pre-wrap; }
+ion-header ion-toolbar:first-of-type { --padding-end: 64px; } ion-modal ion-header ion-toolbar:first-of-type { --padding-end: 8px; }
+.ion-palette-dark { --ion-card-background: #23272b; }
+.ion-palette-dark .card-pad, .ion-palette-dark .tile { background: #23272b; border-color: #3a3f44; }
+.ion-palette-dark .pill { background: #3a3f44; color: #e6e9e2; }
+.reduce-motion *, .reduce-motion *::before, .reduce-motion *::after { animation: none !important; transition: none !important; }
+
+/* Interface polish (V12 merge): glow on hover, or on the card nearest the middle of the screen while scrolling on a phone;
+   sliding highlights on option bars, tabs and the menu; lists slide into place. Reduce motion turns all of it off. */
+.tile, .card-pad, ion-list.card { transition: box-shadow .25s, border-color .25s, transform .25s; }
+@media (hover: hover) {
+  .tile:hover, .card-pad:hover, ion-list.card:hover { border-color: rgba(157,195,60,.7); box-shadow: 0 0 0 3px rgba(157,195,60,.14), 0 6px 18px rgba(0,0,0,.06); }
+  ion-button:not([fill=clear]):hover { filter: drop-shadow(0 0 6px rgba(157,195,60,.45)); }
+}
+.glow { border-color: rgba(157,195,60,.7) !important; box-shadow: 0 0 0 3px rgba(157,195,60,.14), 0 6px 18px rgba(0,0,0,.06); }
+@keyframes jfm-slide-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+ion-list.card > ion-item, ion-list.card > app-task-card, .tiles > .tile, .page > .card-pad { animation: jfm-slide-in .32s ease-out both; }
+ion-list.card > :nth-child(2), .tiles > :nth-child(2) { animation-delay: .03s; } ion-list.card > :nth-child(3), .tiles > :nth-child(3) { animation-delay: .06s; }
+ion-list.card > :nth-child(4), .tiles > :nth-child(4) { animation-delay: .09s; } ion-list.card > :nth-child(n+5) { animation-delay: .12s; }
+ion-segment-button::part(indicator-background) { transition: transform .28s cubic-bezier(.3,.7,.3,1); }
+ion-segment-button.segment-button-checked { --indicator-color: var(--ion-color-primary); }
+.jfm-menu ion-item { transition: background .25s, transform .2s; } .jfm-menu ion-item:hover { transform: translateX(3px); }
+@keyframes jfm-flash { 0%, 100% { background: transparent; } 30% { background: rgba(157,195,60,.35); } }
+.flash { animation: jfm-flash 1.4s ease-in-out 2; }

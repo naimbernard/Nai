@@ -1,0 +1,161 @@
+import { Component, computed, inject, Input, OnInit, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { IonButton, IonButtons, IonContent, IonHeader, IonInput, IonItem, IonLabel, IonList, IonSegment, IonSegmentButton, IonSelect, IonSelectOption, IonTitle, IonToolbar, ModalController } from '@ionic/angular';
+import { DataApi } from '../../core/api';
+import { Building, BudgetLine, Doc, Letter, Unit, UnitDetails } from '../../core/models';
+import { Session } from '../../core/session';
+import { fmtDate, money, today } from '../../shared/format';
+import { leaseOf, leaseTone } from '../../shared/lease';
+import { buildStatement, statementData, statementExcel, statementPdf } from '../../shared/statement';
+import { fileSafe, lettersPdf } from '../../shared/pdf';
+import { Ui } from '../../shared/ui';
+
+type View = 'details' | 'account' | 'documents';
+
+/** One flat: details, account and everything issued to the people there. Staff only. */
+@Component({
+  selector: 'app-resident',
+  imports: [FormsModule, IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonContent, IonSegment, IonSegmentButton, IonLabel, IonList, IonItem, IonInput, IonSelect, IonSelectOption],
+  template: `
+  <ion-header>
+    <ion-toolbar><ion-title>Flat {{ u().unit }}, {{ u().leaseholder }}</ion-title><ion-buttons slot="end"><ion-button (click)="m.dismiss(changed)">Close</ion-button></ion-buttons></ion-toolbar>
+    <ion-toolbar><ion-segment [value]="view()" (ionChange)="view.set($any($event.detail.value))">
+      <ion-segment-button value="details"><ion-label>Details</ion-label></ion-segment-button>
+      <ion-segment-button value="account"><ion-label>Account</ion-label></ion-segment-button>
+      <ion-segment-button value="documents"><ion-label>Documents</ion-label></ion-segment-button>
+    </ion-segment></ion-toolbar>
+  </ion-header>
+  <ion-content class="ion-padding">
+    <div class="wrap">
+      <p class="muted">{{ building.name }} · {{ u().balance < 0 ? money(-u().balance) + ' in credit' : 'Balance ' + money(u().balance) }}</p>
+      @switch (view()) {
+        @case ('details') {
+          @if (!editing()) {
+            <h3>Leaseholder</h3>
+            <ion-list lines="full">
+              <ion-item><ion-label><p>Name</p><h3>{{ u().leaseholder || 'Not recorded' }}</h3></ion-label></ion-item>
+              <ion-item><ion-label><p>Phone</p><h3>@if (d().lh_phone) { <a [href]="'tel:' + d().lh_phone">{{ d().lh_phone }}</a> } @else { Not recorded }</h3></ion-label></ion-item>
+              <ion-item><ion-label><p>Email</p><h3>@if (d().lh_email) { <a [href]="'mailto:' + d().lh_email">{{ d().lh_email }}</a> } @else { Not recorded }</h3></ion-label></ion-item>
+              <ion-item><ion-label class="ion-text-wrap"><p>Correspondence address</p><h3>{{ d().lh_addr || 'This flat' }}</h3></ion-label></ion-item>
+            </ion-list>
+            <h3>Tenant</h3>
+            @if (u().tenant) {
+              <ion-list lines="full">
+                <ion-item><ion-label><p>Name</p><h3>{{ u().tenant }}</h3></ion-label></ion-item>
+                <ion-item><ion-label><p>Phone</p><h3>@if (d().t_phone) { <a [href]="'tel:' + d().t_phone">{{ d().t_phone }}</a> } @else { Not recorded }</h3></ion-label></ion-item>
+                <ion-item><ion-label><p>Email</p><h3>{{ d().t_email || 'Not recorded' }}</h3></ion-label></ion-item>
+              </ion-list>
+            } @else { <p class="muted">Owner occupied</p> }
+            <div class="fire" [class.help]="d().help === 'yes'">
+              <p class="lbl">IN CASE OF FIRE</p>
+              <b>{{ d().occ ?? 0 }} {{ d().occ === 1 ? 'person lives' : 'people live' }} here</b>@if (d().help === 'yes') { · <span class="pill danger">Needs help to leave</span> }
+              @if (d().help === 'yes' && d().help_note) { <p>{{ d().help_note }}</p> }
+            </div>
+            <h3>Emergency contact</h3>
+            <p>{{ d().ec_name || 'Not recorded' }}@if (d().ec_rel) { ({{ d().ec_rel }}) }@if (d().ec_phone) { · <a [href]="'tel:' + d().ec_phone">{{ d().ec_phone }}</a> }</p>
+            <h3>Lease</h3>
+            <p>Started {{ fmtDate(lease().start) }} · {{ lease().term ? lease().term + ' years' : 'term not recorded' }} · ends {{ lease().end ? fmtDate(lease().end) : 'not recorded' }}</p>
+            <p><span [class]="'pill ' + leaseTone(lease())">{{ lease().left == null ? 'Not recorded' : lease().left + ' years left' }}</span>@if (lease().left != null && lease().left! < 80) { <span class="small"> Under 80 years: lease extension gets more expensive.</span> } · ground rent {{ lease().groundRent ? money(lease().groundRent) + ' a year' : 'none' }}</p>
+            <p class="muted small">Details last checked {{ fmtDate(d().checked) }}. Only JFM staff can see this.</p>
+            @if (staff()) { <ion-button (click)="edit()">Edit details</ion-button> }
+          } @else {
+            <div class="grid2">
+              <ion-input label="Leaseholder name" labelPlacement="stacked" [(ngModel)]="f.leaseholder" />
+              <ion-input label="Leaseholder phone" labelPlacement="stacked" type="tel" [(ngModel)]="fd.lh_phone" />
+              <ion-input label="Leaseholder email" labelPlacement="stacked" type="email" [(ngModel)]="fd.lh_email" />
+              <ion-input label="Correspondence address" labelPlacement="stacked" [(ngModel)]="fd.lh_addr" />
+              <ion-input label="Tenant name (blank if owner occupied)" labelPlacement="stacked" [(ngModel)]="f.tenant" />
+              <ion-input label="Tenant phone" labelPlacement="stacked" type="tel" [(ngModel)]="fd.t_phone" />
+              <ion-input label="Tenant email" labelPlacement="stacked" type="email" [(ngModel)]="fd.t_email" />
+              <ion-input label="People living in the flat" labelPlacement="stacked" type="number" min="0" max="20" [(ngModel)]="fd.occ" />
+              <ion-select label="Needs help to leave in a fire" labelPlacement="stacked" interface="popover" [(ngModel)]="fd.help"><ion-select-option value="no">No</ion-select-option><ion-select-option value="yes">Yes</ion-select-option></ion-select>
+              <ion-input label="What help is needed" labelPlacement="stacked" [(ngModel)]="fd.help_note" />
+              <ion-input label="Emergency contact name" labelPlacement="stacked" [(ngModel)]="fd.ec_name" />
+              <ion-input label="Relationship" labelPlacement="stacked" [(ngModel)]="fd.ec_rel" />
+              <ion-input label="Emergency contact phone" labelPlacement="stacked" type="tel" [(ngModel)]="fd.ec_phone" />
+              <ion-input label="Lease start" labelPlacement="stacked" type="date" [(ngModel)]="f.lease_start" />
+              <ion-input label="Lease term in years" labelPlacement="stacked" type="number" [(ngModel)]="f.lease_term" />
+              <ion-input label="Ground rent a year (£)" labelPlacement="stacked" type="number" [(ngModel)]="f.ground_rent" />
+            </div>
+            <div class="actions"><ion-button (click)="save()">Save details</ion-button><ion-button fill="clear" (click)="editing.set(false)">Cancel</ion-button></div>
+          }
+        }
+        @case ('account') {
+          @if (st(); as s) {
+            <div class="tiles"><div class="tile"><span>Charged this year</span><b>{{ money2(s.charged) }}</b></div><div class="tile"><span>Paid this year</span><b>{{ money2(s.paid) }}</b></div><div class="tile" [class.alert]="s.closing > 0"><span>{{ s.closing < 0 ? 'In credit' : 'Balance due' }}</span><b>{{ money2(abs(s.closing)) }}</b></div></div>
+            <div class="actions"><ion-button size="small" (click)="stPdf()">Download statement, PDF</ion-button><ion-button size="small" fill="outline" (click)="stXlsx()">Excel</ion-button></div>
+            <ion-list lines="full">
+              <ion-item><ion-label><h3>Balance brought forward</h3><p>{{ fmtDate(s.from) }}</p></ion-label><div slot="end" class="num">{{ money2(s.opening) }}</div></ion-item>
+              @for (l of s.lines; track $index) { <ion-item><ion-label class="ion-text-wrap"><h3>{{ l.detail }}</h3><p>{{ fmtDate(l.date) }}</p></ion-label><div slot="end" class="num">@if (l.charge) { {{ money2(l.charge) }} } @if (l.paid) { <span class="paid">−{{ money2(l.paid) }}</span> }<br><small>Balance {{ money2(l.balance) }}</small></div></ion-item> }
+            </ion-list>
+            <p class="muted small">Reference {{ s.ref }}. Payments come from the bank statements and cheques or cash entered on the Client account tab.</p>
+          } @else { <p class="muted">Loading the statement…</p> }
+        }
+        @case ('documents') {
+          <p class="muted small">Everything issued to this flat: letters, and documents the leaseholder and tenant can see.</p>
+          <ion-list lines="full">
+            @for (l of letters(); track l.id) {
+              <ion-item><ion-label class="ion-text-wrap"><h3>{{ l.subject }}</h3><p>{{ fmtDate(l.date) }} · Letter to {{ l.to_name }} ({{ l.kind }})@if (l.emailed) { · also emailed }</p></ion-label><ion-button slot="end" size="small" fill="outline" (click)="pdf(l)">PDF</ion-button></ion-item>
+            }
+            @for (d of docs(); track d.id) { <ion-item><ion-label class="ion-text-wrap"><h3>{{ d.name }}</h3><p>{{ fmtDate(d.date) }} · {{ d.category }} · {{ d.visibility }}</p></ion-label></ion-item> }
+            @if (!letters().length && !docs().length) { <ion-item><ion-label class="muted">Nothing issued yet.</ion-label></ion-item> }
+          </ion-list>
+        }
+      }
+    </div>
+  </ion-content>`,
+  styles: [`.wrap { max-width: 760px; margin: 0 auto; } h3 { margin: 18px 0 6px; } .fire { border-radius: 12px; padding: 10px 12px; background: var(--ion-color-light); margin: 14px 0; } .fire.help { background: var(--crit-bg); }
+    .lbl { font-size: 11px; letter-spacing: .06em; color: var(--ion-color-medium); margin: 0 0 4px; } .num { text-align: right; font-weight: 600; } .paid { color: var(--good); } .num small { font-weight: 400; color: var(--ion-color-medium); }`],
+})
+export class ResidentComponent implements OnInit {
+  readonly m = inject(ModalController);
+  private api = inject(DataApi);
+  private ui = inject(Ui);
+  private session = inject(Session);
+  @Input() building!: Building;
+  @Input() unit!: Unit;
+  @Input() budget: BudgetLine[] = [];
+  @Input() start: View = 'details';
+  readonly staff = this.session.staff;
+  readonly money = money; readonly fmtDate = fmtDate; readonly abs = Math.abs; readonly leaseTone = leaseTone;
+  readonly u = signal<Unit>(null as unknown as Unit);
+  readonly view = signal<View>('details');
+  readonly editing = signal(false);
+  readonly letters = signal<Letter[]>([]);
+  readonly docs = signal<Doc[]>([]);
+  readonly d = computed<UnitDetails>(() => this.u().details ?? {});
+  readonly lease = computed(() => leaseOf(this.u()));
+  readonly sd = signal<Awaited<ReturnType<typeof statementData>> | null>(null);
+  readonly st = computed(() => { const d = this.sd(); return d ? buildStatement(this.building, this.u(), d.budget, d.tx, d.manual, d.bank) : null; });
+  readonly money2 = (n: number) => new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' }).format(n);
+  stPdf() { statementPdf([this.st()!], this.session.label()); }
+  stXlsx() { statementExcel(this.st()!, this.session.label()); }
+  changed = false;
+  f: Partial<Unit> = {}; fd: UnitDetails = {};
+  async ngOnInit() {
+    this.u.set(this.unit); this.view.set(this.start);
+    statementData(this.api, this.building).then(d => this.sd.set(d));
+    const [l, d] = await Promise.all([this.api.list<Letter>('letters', this.building.id), this.api.list<Doc>('documents', this.building.id)]);
+    this.letters.set(l.filter(x => x.unit_id === this.unit.id).sort((a, z) => z.date.localeCompare(a.date)));
+    this.docs.set(d.filter(x => x.visibility !== 'Staff').sort((a, z) => z.date.localeCompare(a.date)));
+  }
+  edit() { const u = this.u(); this.f = { leaseholder: u.leaseholder, tenant: u.tenant, lease_start: u.lease_start, lease_term: u.lease_term, ground_rent: u.ground_rent }; this.fd = { ...u.details }; this.editing.set(true); }
+  async save() {
+    const u = this.u(), fd: UnitDetails = { ...this.fd, occ: Math.max(0, Math.min(20, Number(this.fd.occ) || 0)), checked: today() };
+    const patch: Partial<Unit> = { leaseholder: (this.f.leaseholder ?? '').trim() || null, tenant: (this.f.tenant ?? '').trim() || null, lease_start: this.f.lease_start || null,
+      lease_term: this.f.lease_term ? Math.max(0, Number(this.f.lease_term)) : null, ground_rent: this.f.ground_rent != null && this.f.ground_rent !== ('' as any) ? Math.max(0, Number(this.f.ground_rent)) : null, details: fd };
+    const changes: [string, string][] = [];
+    if (patch.leaseholder !== u.leaseholder) changes.push(['Leaseholder', `${u.leaseholder ?? 'none'} to ${patch.leaseholder ?? 'none'}`]);
+    if (patch.tenant !== u.tenant) changes.push(['Tenant', `${u.tenant ?? 'none'} to ${patch.tenant ?? 'none'}`]);
+    const labels: Record<string, string> = { lh_phone: 'Leaseholder phone', lh_email: 'Leaseholder email', lh_addr: 'Address', t_phone: 'Tenant phone', t_email: 'Tenant email', occ: 'People living there', help: 'Fire help', help_note: 'What help', ec_name: 'Emergency contact', ec_rel: 'Relationship', ec_phone: 'Emergency phone' };
+    Object.keys(labels).forEach(k => { const a = String((u.details as any)?.[k] ?? ''), b = String((fd as any)[k] ?? ''); if (a !== b) changes.push([labels[k], `${a || 'blank'} to ${b || 'blank'}`]); });
+    if (patch.lease_start !== u.lease_start || patch.lease_term !== u.lease_term || patch.ground_rent !== u.ground_rent) changes.push(['Lease', 'updated']);
+    if (!changes.length) { this.editing.set(false); return this.ui.say('No changes'); }
+    if (!await this.ui.sure(`Save Flat ${u.unit}?`, changes.slice(0, 8), 'Yes, save')) return;
+    const r = await this.ui.run(() => this.api.updateUnit(u.id, patch), 'Details saved');
+    if (r) { this.u.set(r); this.editing.set(false); this.changed = true; }
+  }
+  pdf(l: Letter) {
+    lettersPdf(`Letter_${fileSafe(this.building.name)}_Flat_${this.u().unit}_${l.date}`, [{ to: l.to_name, address: (l.address ?? '').split(/,\s*|\n/), date: fmtDate(l.date), subject: l.subject, body: l.body, footer: `${this.building.name} · Flat ${this.u().unit}` }]);
+  }
+}

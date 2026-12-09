@@ -1,0 +1,120 @@
+import { Component, computed, effect, inject, input, OnDestroy, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { IonButton, IonInput, IonItem, IonLabel, IonList, IonSelect, IonSelectOption, IonTextarea, ModalController } from '@ionic/angular';
+import { DataApi } from '../../core/api';
+import { Building, Doc, DOC_CATS, Letter } from '../../core/models';
+import { Session } from '../../core/session';
+import { addDays } from '../../shared/dates';
+import { DraftTasksComponent } from '../../shared/draft-tasks.component';
+import { fmtDate, today } from '../../shared/format';
+import { draftFromReport, DraftTask, pdfText } from '../../shared/survey';
+import { Ui } from '../../shared/ui';
+import { Period } from '../../shared/period';
+import { PeriodComponent } from '../../shared/period.component';
+import { fileSafe, lettersPdf, tablePdf } from '../../shared/pdf';
+
+const REPORTS = ['Fire risk assessment', 'Building survey', 'Asbestos survey', 'Health and safety assessment', 'Contractor report', 'Other report'];
+
+/** Documents, plus upload a survey or report and turn each issue found into a work. */
+@Component({
+  selector: 'app-documents',
+  imports: [FormsModule, IonList, IonItem, IonLabel, IonButton, IonInput, IonSelect, IonSelectOption, IonTextarea, PeriodComponent],
+  template: `
+  @if (staff()) {
+    <div class="card-pad">
+      <div class="row-head"><h2>Upload a survey or report</h2></div>
+      <p class="muted small">Fire risk assessments, building surveys, asbestos reports, contractor reports. Each issue found becomes a draft work for you to check before anything is created.</p>
+      <div class="actions">
+        <label class="pick">Choose PDF or text file<input type="file" accept=".pdf,.txt,application/pdf,text/plain" (change)="pick($event)"></label>
+        @if (fileName()) { <span class="small"><b>{{ fileName() }}</b>{{ busy() ? ' · reading…' : '' }}</span> }
+      </div>
+      <ion-textarea label="Or paste the findings" labelPlacement="stacked" fill="outline" rows="4" [(ngModel)]="paste" placeholder="Paste the recommendations or action plan" />
+      <div class="grid2"><ion-select label="Report type" labelPlacement="stacked" interface="popover" [(ngModel)]="kind">@for (r of reports; track r) { <ion-select-option [value]="r">{{ r }}</ion-select-option> }</ion-select></div>
+      <div class="actions"><ion-button (click)="find()" [disabled]="busy()">Find issues</ion-button></div>
+    </div>
+  }
+  @if (!staff()) {
+    <div class="card-pad">
+      <div class="row-head"><h2>Letters to you</h2></div>
+      <ion-list lines="full">
+        @for (l of letters(); track l.id) { <ion-item><ion-label class="ion-text-wrap"><h3>{{ l.subject }}</h3><p>{{ fmtDate(l.date) }}</p></ion-label><ion-button slot="end" size="small" fill="outline" (click)="letterPdf(l)">PDF</ion-button></ion-item> }
+        @empty { <ion-item><ion-label class="muted">No letters yet.</ion-label></ion-item> }
+      </ion-list>
+    </div>
+  }
+  <div class="card-pad">
+    <div class="row-head"><h2>Documents</h2><app-period /><ion-button size="small" fill="outline" (click)="listPdf()">Documents list, PDF</ion-button>@if (staff()) { <ion-button size="small" fill="outline" (click)="adding.set(!adding())">{{ adding() ? 'Cancel' : 'Add record' }}</ion-button> }</div>
+    @if (adding()) {
+      <div class="grid2">
+        <ion-input label="Name" labelPlacement="stacked" [(ngModel)]="dName" maxlength="120" />
+        <ion-select label="Category" labelPlacement="stacked" interface="popover" [(ngModel)]="dCat">@for (c of cats; track c) { <ion-select-option [value]="c">{{ c }}</ion-select-option> }</ion-select>
+        <ion-select label="Who can see it" labelPlacement="stacked" interface="popover" [(ngModel)]="dVis">@for (v of vis; track v) { <ion-select-option [value]="v">{{ v }}</ion-select-option> }</ion-select>
+      </div>
+      <div class="actions"><ion-button (click)="addDoc()">Save record</ion-button></div>
+    }
+    <ion-list lines="full">
+      @for (d of sorted(); track d.id) {
+        <ion-item><ion-label class="ion-text-wrap"><h3>{{ d.name }}</h3><p>{{ d.category }} · {{ fmtDate(d.date) }}</p></ion-label>
+          @if (staff()) { <span slot="end" [class]="'pill ' + (d.visibility === 'Staff' ? 'warning' : '')">{{ d.visibility }}</span> }</ion-item>
+      } @empty { <ion-item><ion-label class="muted">No documents yet.</ion-label></ion-item> }
+    </ion-list>
+  </div>`,
+  styles: [`.pick { border: 1px solid var(--ion-color-light-shade); border-radius: 8px; padding: 8px 12px; cursor: pointer; font-weight: 600; } .pick input { display: none; }`],
+})
+export class DocumentsComponent implements OnDestroy {
+  private api = inject(DataApi);
+  private ui = inject(Ui);
+  private modal = inject(ModalController);
+  private session = inject(Session);
+  readonly b = input.required<Building>();
+  readonly staff = this.session.staff; readonly fmtDate = fmtDate;
+  readonly reports = REPORTS; readonly cats = DOC_CATS; readonly vis = ['Staff', 'Leaseholders', 'All residents'];
+  readonly docs = signal<Doc[]>([]);
+  readonly letters = signal<Letter[]>([]);
+  private period = inject(Period);
+  /** The list as shown: residents only ever get what they are allowed to see. */
+  listPdf() {
+    const L = this.sorted(), st = this.staff();
+    tablePdf('Documents_' + fileSafe(this.b().name) + '_' + today(), 'Documents, ' + this.b().name, `${L.length} documents · ${this.period.name()}`, this.session.label(),
+      [{ head: st ? ['Document', 'Category', 'Date', 'Who can see it'] : ['Document', 'Category', 'Date'], body: L.map(d => st ? [d.name, d.category, fmtDate(d.date), d.visibility] : [d.name, d.category, fmtDate(d.date)]) },
+       ...(!st && this.letters().length ? [{ title: 'Letters to you', head: ['Letter', 'Date'], body: this.letters().map(l => [l.subject, fmtDate(l.date)]) }] : [])]);
+  }
+  readonly sorted = computed(() => this.docs().filter(d => this.period.in(d.date)).sort((a, z) => z.date.localeCompare(a.date)));
+  readonly adding = signal(false); readonly busy = signal(false); readonly fileName = signal('');
+  text = ''; paste = ''; kind = REPORTS[0]; dName = ''; dCat = 'General'; dVis: Doc['visibility'] = 'Staff';
+  private off = this.api.onChange(t => { if (t === 'documents' || t === 'letters' || t === 'all') this.load(); });
+  constructor() { effect(() => { this.b(); this.load(); }); }
+  ngOnDestroy() { this.off(); }
+  async load() {
+    this.docs.set(await this.api.list<Doc>('documents', this.b().id));
+    if (!this.staff()) this.letters.set((await this.api.list<Letter>('letters', this.b().id)).sort((a, z) => z.date.localeCompare(a.date)));
+  }
+  letterPdf(l: Letter) { lettersPdf(`Letter_${fileSafe(this.b().name)}_${l.date}`, [{ to: l.to_name, address: (l.address ?? '').split(/,\s*/), date: fmtDate(l.date), subject: l.subject, body: l.body, footer: this.b().name }]); }
+
+  async pick(e: Event) {
+    const el = e.target as HTMLInputElement, f = el.files?.[0]; el.value = ''; if (!f) return;
+    if (f.size > 25 * 1024 * 1024) return this.ui.say('That file is over 25 MB.', true);
+    this.fileName.set(f.name); this.busy.set(true);
+    try { this.text = /\.pdf$/i.test(f.name) || f.type === 'application/pdf' ? await pdfText(f) : await f.text(); this.ui.say(this.text.trim() ? 'File read. Press Find issues.' : 'No text found. It may be a scanned image, so paste the findings instead.', !this.text.trim()); }
+    catch { this.ui.say('That file could not be read here. Paste the findings instead.', true); }
+    finally { this.busy.set(false); }
+  }
+  async find() {
+    const text = (this.text + '\n' + this.paste).trim(); if (!text) return this.ui.say('Choose a file or paste the findings first.', true);
+    const name = this.fileName() || this.kind + ' (pasted)', drafts = draftFromReport(text, this.kind, name), real = !(drafts.length === 1 && drafts[0].title === this.kind + ' actions');
+    const m = await this.modal.create({ component: DraftTasksComponent, componentProps: { heading: 'Create works from ' + this.kind.toLowerCase(), subtitle: name + ' · ' + this.b().name,
+      message: real ? `${drafts.length} issue${drafts.length === 1 ? ' was' : 's were'} found. Check each one, untick anything not needed, then confirm.` : 'No clear issues were found. Here is one work to review the report.', drafts } });
+    await m.present(); const r = await m.onDidDismiss<DraftTask[]>(); if (r.role !== 'confirm' || !r.data?.length) return;
+    const ok = await this.ui.run(async () => {
+      for (const t of r.data!) await this.api.createTask({ building_id: this.b().id, title: t.title.trim(), category: t.category, priority: t.priority, due: addDays(today(), t.priority === 'High' || t.priority === 'Critical' ? 7 : 28),
+        visibility: 'Internal', description: null, internal_note: t.note.trim() || null, owner_id: null, source: `Raised from ${this.kind}: ${name}` });
+      await this.api.insert<Doc>('documents', { building_id: this.b().id, name, category: 'Surveys and reports', visibility: 'Staff', date: today() });
+      return true;
+    });
+    if (ok) { this.ui.say(`${r.data.length} work${r.data.length === 1 ? '' : 's'} created in Works. Report filed under Surveys and reports.`); this.text = ''; this.paste = ''; this.fileName.set(''); this.load(); }
+  }
+  async addDoc() {
+    const name = this.dName.trim(); if (!name) return this.ui.say('Give the document a name.', true);
+    if (await this.ui.run(() => this.api.insert<Doc>('documents', { building_id: this.b().id, name, category: this.dCat, visibility: this.dVis, date: today() }), 'Record saved')) { this.dName = ''; this.adding.set(false); this.load(); }
+  }
+}

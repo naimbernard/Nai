@@ -1,0 +1,172 @@
+import { emailDraft } from '../shared/email-draft';
+import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { DataApi } from './api';
+import { Activity, BankAccount, Building, Client, Contractor, Email, Notice, NoticeRead, StaffLink, BudgetLine, BuildingFacts, NewTask, Profile, Table, Task, TaskFile, TaskNote, TaskStep, Unit , AccFigs, AccountsVersion, LedgerCheck, Spend } from './models';
+
+/** The real thing: Supabase sign in, tables protected by row level security, live updates. */
+export class SupabaseApi extends DataApi {
+  readonly demo = false;
+  private sb: SupabaseClient;
+  private me: Profile | null = null;
+
+  constructor(url: string, anonKey: string) {
+    super();
+    // "Keep me signed in": the session lives in localStorage; otherwise only until the browser is closed.
+    const keep = () => localStorage.getItem('jfm_keep') === '1', box = () => keep() ? localStorage : sessionStorage;
+    const storage = { getItem: (k: string) => sessionStorage.getItem(k) ?? localStorage.getItem(k), setItem: (k: string, v: string) => box().setItem(k, v), removeItem: (k: string) => { sessionStorage.removeItem(k); localStorage.removeItem(k); } };
+    this.sb = createClient(url, anonKey, { auth: { persistSession: true, autoRefreshToken: true, storage } });
+  }
+
+  private async must<T>(q: PromiseLike<{ data: T | null; error: { message: string } | null }>): Promise<T> {
+    const { data, error } = await q;
+    if (error) throw new Error(error.message);
+    return data as T;
+  }
+
+  private async loadProfile(id: string): Promise<Profile> {
+    this.me = await this.must<Profile>(this.sb.from('profiles').select('*').eq('id', id).single());
+    return this.me;
+  }
+
+  async resetPassword(email: string) { const r = await this.sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + '/login' }); if (r.error) throw r.error; }
+  async signIn(email: string, password: string, keep = false) {
+    if (keep) localStorage.setItem('jfm_keep', '1'); else localStorage.removeItem('jfm_keep');
+    if (!email.includes('@')) email = email.toLowerCase() + '@jfm.example'; // demo sign ins: kadri, dana, alex
+    const { data, error } = await this.sb.auth.signInWithPassword({ email, password });
+    if (error || !data.user) throw new Error('Wrong email or password.');
+    return this.loadProfile(data.user.id);
+  }
+  async restore() {
+    const { data } = await this.sb.auth.getSession();
+    return data.session ? this.loadProfile(data.session.user.id).catch(() => null) : null;
+  }
+  async signOut() { sessionStorage.removeItem('jfm_view_from'); await this.sb.auth.signOut(); this.me = null; }
+  async viewAs(profileId: string) {
+    const { data } = await this.sb.auth.getSession(); if (!data.session) throw new Error('Sign in first.');
+    const from = this.viewingFrom() ? JSON.parse(sessionStorage.getItem('jfm_view_from')!) : { id: this.me!.id, access_token: data.session.access_token, refresh_token: data.session.refresh_token };
+    const r = await this.sb.functions.invoke('view-as', { body: { target: profileId } });
+    if (r.error || !r.data?.token_hash) throw new Error((await r.error?.context?.json?.().catch(() => null))?.message ?? r.data?.message ?? 'Could not switch account.');
+    const v = await this.sb.auth.verifyOtp({ token_hash: r.data.token_hash, type: 'magiclink' }); if (v.error || !v.data.user) throw new Error('Could not switch account.');
+    sessionStorage.setItem('jfm_view_from', JSON.stringify(from)); return this.loadProfile(v.data.user.id);
+  }
+  async backToMe() {
+    const f = sessionStorage.getItem('jfm_view_from'); if (!f) return this.me!;
+    const from = JSON.parse(f); const r = await this.sb.auth.setSession({ access_token: from.access_token, refresh_token: from.refresh_token });
+    sessionStorage.removeItem('jfm_view_from'); if (r.error || !r.data.user) { await this.signOut(); throw new Error('Please sign in again.'); }
+    return this.loadProfile(r.data.user.id);
+  }
+  async draftTasks(subject: string, body: string, ctx: { from?: string; buildings?: { id: string; name: string }[] } = {}) {
+    try {
+      const r = await this.sb.functions.invoke('draft-tasks', { body: { subject, body } });
+      const hay = (subject + ' ' + body).toLowerCase(), b = ctx.buildings?.find(x => hay.includes(x.name.toLowerCase()));
+      if (!r.error && Array.isArray(r.data?.tasks) && r.data.tasks.length) return { tasks: r.data.tasks.map((t: any) => ({ on: true, ...t, ...(b ? { dest: b.id } : {}) })), notTasks: r.data.notTasks ?? [], ai: true };
+    } catch { /* fall back to the rules */ }
+    return { ...emailDraft(subject, body, ctx), ai: false };
+  }
+  viewingFrom() { try { return JSON.parse(sessionStorage.getItem('jfm_view_from') || 'null')?.id ?? null; } catch { return null; } }
+
+  people() { return this.must<Profile[]>(this.sb.from('profiles').select('*').order('short_name')); }
+  buildings() { return this.must<Building[]>(this.sb.from('buildings').select('*').order('name')); }
+  units(b: string) { return this.must<Unit[]>(this.sb.from('units').select('*').eq('building_id', b)).then(u => u.sort((a, z) => +a.unit - +z.unit || a.unit.localeCompare(z.unit))); }
+  updateUnit(id: string, patch: Partial<Unit>) { return this.must<Unit>(this.sb.from('units').update(patch).eq('id', id).select().single()); }
+  budget(b: string) { return this.must<BudgetLine[]>(this.sb.from('budget_lines').select('*').eq('building_id', b).order('year_end', { ascending: false }).order('heading')); }
+  tasks(o: { buildingId?: string; personal?: boolean; assigned?: boolean }) {
+    let q = this.sb.from('tasks').select('*').order('due', { ascending: true, nullsFirst: false });
+    if (o.buildingId) q = q.eq('building_id', o.buildingId);
+    if (o.personal) q = q.is('building_id', null).eq('owner_id', this.me?.id ?? '');
+    if (o.assigned) q = q.eq('assign->>to', this.me?.id ?? '');
+    return this.must<Task[]>(q);
+  }
+  createTask(t: NewTask) { return this.must<Task>(this.sb.from('tasks').insert(t).select().single()); }
+  updateTask(id: string, patch: Partial<Task>) { return this.must<Task>(this.sb.from('tasks').update(patch).eq('id', id).select().single()); }
+  steps(taskId: string) { return this.must<TaskStep[]>(this.sb.from('task_steps').select('*').eq('task_id', taskId).order('position')); }
+  addStep(task_id: string, body: string, position: number, extra: { owner_id?: string | null; due?: string | null } = {}) { return this.must<TaskStep>(this.sb.from('task_steps').insert({ task_id, body, position, ...extra }).select().single()); }
+  async setStep(id: string, done: boolean) {
+    await this.must(this.sb.from('task_steps').update({ done, done_by: done ? this.me?.id : null, done_at: done ? new Date().toISOString() : null }).eq('id', id));
+  }
+  async deleteStep(id: string) { await this.must(this.sb.from('task_steps').delete().eq('id', id)); }
+  notes(taskId: string) { return this.must<TaskNote[]>(this.sb.from('task_notes').select('*').eq('task_id', taskId).order('created_at')); }
+  addNote(task_id: string, body: string, file_id: string | null = null) { return this.must<TaskNote>(this.sb.from('task_notes').insert({ task_id, body, file_id }).select().single()); }
+  files(taskId: string) { return this.must<TaskFile[]>(this.sb.from('task_files').select('*').eq('task_id', taskId).order('created_at')); }
+  async addFile(task_id: string, file: File) {
+    if (file.size > 10 * 1024 * 1024) throw new Error('Files can be up to 10 MB.');
+    const path = `${this.me?.org_id}/${task_id}/${Date.now()}-${file.name.replace(/[^A-Za-z0-9.]+/g, '_')}`;
+    const up = await this.sb.storage.from('task-files').upload(path, file, { contentType: file.type || 'application/octet-stream' });
+    if (up.error) throw new Error(up.error.message);
+    return this.must<TaskFile>(this.sb.from('task_files').insert({ task_id, name: file.name, size_bytes: file.size, storage_path: path }).select().single());
+  }
+  async fileUrl(f: TaskFile) { const { data } = await this.sb.storage.from('task-files').createSignedUrl(f.storage_path, 600); return data?.signedUrl ?? null; }
+  async notify(to_id: string, body: string, task_id: string | null = null, urgent = false) { await this.must(this.sb.from('notifications').insert({ to_id, body, task_id, urgent })); }
+  notices() { return this.must<Notice[]>(this.sb.from('notifications').select('*').eq('to_id', this.me?.id ?? '').order('created_at', { ascending: false }).limit(60)); }
+  async markRead(ids: string[]) { if (ids.length) await this.must(this.sb.from('notifications').update({ read_at: new Date().toISOString() }).in('id', ids)); }
+  staffLinks() { return this.must<StaffLink[]>(this.sb.from('building_staff').select('building_id, profile_id')); }
+  async setStaff(building_id: string, profile_id: string, on: boolean) {
+    await this.must(on ? this.sb.from('building_staff').upsert({ building_id, profile_id }) : this.sb.from('building_staff').delete().eq('building_id', building_id).eq('profile_id', profile_id));
+  }
+  updateBuilding(id: string, patch: Partial<Building>) { return this.must<Building>(this.sb.from('buildings').update(patch).eq('id', id).select().single()); }
+  updateProfile(id: string, patch: Partial<Profile>) { return this.must<Profile>(this.sb.from('profiles').update(patch).eq('id', id).select().single()); }
+  async addEmployee(p: { full_name: string; short_name: string; email: string; title: string; role: Profile['role']; sees_all: boolean }) {
+    const { data, error } = await this.sb.functions.invoke('invite-employee', { body: p });
+    if (error) throw new Error(error.message); return data as Profile;
+  }
+  emails(b: string | null) {
+    let q = this.sb.from('emails').select('*').order('created_at', { ascending: false }).limit(200);
+    q = b ? q.eq('building_id', b) : q.eq('owner_id', this.me?.id ?? '');
+    return this.must<Email[]>(q);
+  }
+  async sendEmail(e: Partial<Email>) {
+    const row = { ...e, dir: 'out', status: 'Queued', owner_id: e.building_id ? null : this.me?.id };
+    const r = await this.must<Email>(this.sb.from('emails').insert(row).select().single());
+    this.sb.functions.invoke('send-email', { body: { id: r.id } }).catch(() => undefined);   // sends now if email is connected, otherwise stays Queued
+    return r;
+  }
+  async markEmail(id: string, patch: Partial<Pick<Email, 'read_at' | 'task_ids'>>) { await this.must(this.sb.from('emails').update(patch).eq('id', id)); }
+  async report(building_id: string, subject: string, body: string) { await this.must(this.sb.from('emails').insert({ building_id, dir: 'in', subject, body, status: 'Received' })); }
+  noticeReads(b: string) { return this.must<NoticeRead[]>(this.sb.from('notice_reads').select('notice_id, profile_id, read_at, notices!inner(building_id)').eq('notices.building_id', b)); }
+  async readNotice(notice_id: string) { await this.must(this.sb.from('notice_reads').upsert({ notice_id, profile_id: this.me?.id })); }
+  clients() { return this.must<Client[]>(this.sb.from('clients').select('*').order('name')); }
+  saveClient(c: Partial<Client>) { const { id, ...row } = c; return this.must<Client>(id ? this.sb.from('clients').update(row).eq('id', id).select().single() : this.sb.from('clients').insert(row).select().single()); }
+  bankAccount(b: string) { return this.must<BankAccount | null>(this.sb.from('bank_accounts').select('*').eq('building_id', b).maybeSingle()); }
+  saveBankAccount(a: BankAccount) { const { org_id, ...row } = a as any; return this.must<BankAccount>(this.sb.from('bank_accounts').upsert(row).select().single()); }
+  contractors() { return this.must<Contractor[]>(this.sb.from('contractors').select('*').order('name')); }
+  saveContractor(c: Partial<Contractor>) {
+    const { id, ...row } = c;
+    return this.must<Contractor>(id ? this.sb.from('contractors').update(row).eq('id', id).select().single() : this.sb.from('contractors').insert(row).select().single());
+  }
+  list<T>(table: Table, buildingId: string) { return this.must<T[]>(this.sb.from(table).select('*').eq('building_id', buildingId)); }
+  insert<T>(table: Table, row: Partial<T>) { return this.must<T>(this.sb.from(table).insert(row as any).select().single()); }
+  update<T>(table: Table, id: string, patch: Partial<T>) { return this.must<T>(this.sb.from(table).update(patch as any).eq('id', id).select().single()); }
+  async remove(table: Table, id: string) { await this.must(this.sb.from(table).delete().eq('id', id)); }
+  setBuildingInfo(b: string, new_site: Record<string, string> | null = null, new_facts: BuildingFacts | null = null) {
+    return this.must<Building>(this.sb.rpc('set_building_info', { b, new_site, new_facts }).single());
+  }
+  accountsVersions(b: string) { return this.must<AccountsVersion[]>(this.sb.from('accounts_versions').select('*').eq('building_id', b).order('n', { ascending: false })); }
+  async applyAccounts(b: string, figs: AccFigs, changes: string[], file: File | null = null, restoredFrom: number | null = null) {
+    let path: string | null = null;
+    if (file) { path = `${this.me?.org_id}/${b}/${Date.now()}_${file.name.replace(/[^\w.]+/g, '_')}`; const up = await this.sb.storage.from('v14-accounts-files').upload(path, file); if (up.error) path = null; }
+    return this.must<number>(this.sb.rpc('apply_accounts', { b, new_figs: figs, change_list: changes, file_name: file?.name ?? null, file_path: path, restored_from: restoredFrom }));
+  }
+  buildingSpend(b: string) { return this.must<Spend[]>(this.sb.rpc('building_spend', { b })); }
+  async wantDirectDebit(yes: boolean) { await this.must(this.sb.rpc('want_direct_debit', { yes })); }
+  activity(o: { buildingId?: string; rowId?: string; limit?: number }) {
+    let q = this.sb.from('activity').select('*').order('at', { ascending: false }).limit(o.limit ?? 50);
+    if (o.buildingId) q = q.eq('building_id', o.buildingId);
+    if (o.rowId) q = q.eq('row_id', o.rowId);
+    return this.must<Activity[]>(q);
+  }
+  onMyActivity(cb: (a: Activity) => void) {
+    const id = this.me?.id; if (!id) return () => undefined;
+    const ch = this.sb.channel('jfm-mine-' + id).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'activity', filter: `actor_id=eq.${id}` }, p => cb(p.new as Activity));
+    ch.subscribe();
+    return () => { this.sb.removeChannel(ch); };
+  }
+  async verifyLedger() { const r = await this.must<LedgerCheck[]>(this.sb.rpc('verify_ledger')); return r[0] ?? { entries: 0, intact: true, broken_at: null, last_at: null }; }
+  onChange(cb: (table: string) => void) {
+    const ch = this.sb.channel('jfm-live');
+    for (const table of ['tasks', 'task_steps', 'task_notes', 'buildings', 'building_staff', 'units', 'assets', 'key_dates', 'compliance', 'inspections', 'documents', 'letters', 'invoices', 'purchase_orders', 'contractors', 'budget_lines', 'accounts_versions', 'bank_accounts', 'bank_tx', 'manual_payments', 'reconciliations', 'notifications', 'profiles', 'clients', 'emails', 'notices', 'notice_reads']) {
+      ch.on('postgres_changes', { event: '*', schema: 'public', table }, () => cb(table));
+    }
+    ch.subscribe();
+    return () => { this.sb.removeChannel(ch); };
+  }
+}
