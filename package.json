@@ -1,6 +1,6 @@
 {
   "name": "jfm-platform",
-  "version": "14.0.0",
+  "version": "14.3.0",
   "scripts": {
     "ng": "ng",
     "start": "ng serve",

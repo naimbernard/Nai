@@ -1,6 +1,6 @@
 /** JFM styled Excel downloads: charcoal title bar, lime headings, striped rows, money in pounds, statuses in colour. Loaded only when needed. */
 export interface XSheet { name: string; title: string; head: string[]; rows: (string | number | null)[][]; money?: number[]; total?: boolean; }
-const GOOD = /^(OK|Paid|Approved|Issued|Valid|In date|Under budget|Surplus)$/, BAD = /^(Issue|Overdue|Missing|Rejected|Over budget|Deficit|Expired)$/, WARN = /^(Due soon|Awaiting approval|Approved, not paid|Expiring soon)$/;
+const GOOD = /^(OK|Paid|Approved|Issued|Valid|In date|Under budget|Surplus|Live|Live, rolling|In force|Resolved)$/, BAD = /^(Issue|Overdue|Missing|Rejected|Over budget|Deficit|Expired|Lapsed|No policy)$/, WARN = /^(Due soon|Awaiting approval|Approved, not paid|Expiring soon|Give notice|Renewal due|Ends within 30 days|Received)$/;
 let last: any = null;
 export const lastExcel = () => last;
 /** meta goes in a hidden sheet called _jfm, so an upload can tell which building, year and version a file came from. */

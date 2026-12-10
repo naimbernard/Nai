@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, OnDestroy, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, OnDestroy, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { IonButton, IonCheckbox, IonInput, IonItem, IonLabel, IonList } from '@ionic/angular';
 import { DataApi } from '../../core/api';
@@ -10,7 +10,9 @@ import { nextService } from './site.component';
 
 const KINDS = ['Asset', 'Compliance', 'Key date', 'Works', 'Inspection'] as const;
 type Kind = (typeof KINDS)[number];
-interface Ev { d: string; t: string; k: Kind; tone: '' | 'danger' | 'success'; }
+interface Ev { d: string; t: string; k: Kind; tone: '' | 'danger' | 'success'; tab: string; id: string; }
+/** Where an event leads: the tab, and the item to highlight there (or a work to open). */
+export interface CalGo { tab: string; id: string; }
 
 /** Maintenance calendar: asset services, compliance renewals, key dates, works due and inspections in one place. */
 @Component({
@@ -32,13 +34,13 @@ interface Ev { d: string; t: string; k: Kind; tone: '' | 'danger' | 'success'; }
       @for (c of cells(); track $index) {
         <div class="day" [class.empty]="!c" [class.now]="c?.date === today()">
           @if (c) { <span class="n">{{ c.n }}</span>
-            @for (e of c.ev.slice(0, 3); track $index) { <span [class]="'ev k' + kinds.indexOf(e.k) + ' ' + e.tone" [title]="e.k + ': ' + e.t">{{ e.t }}</span> }
+            @for (e of c.ev.slice(0, 3); track $index) { <button [class]="'ev k' + kinds.indexOf(e.k) + ' ' + e.tone" [title]="e.k + ': ' + e.t + ', open'" (click)="go.emit({ tab: e.tab, id: e.id })">{{ e.t }}</button> }
             @if (c.ev.length > 3) { <span class="more">+{{ c.ev.length - 3 }} more</span> } }
         </div>
       }
     </div>
     <ion-list lines="full">
-      @for (e of shown(); track $index) { <ion-item><ion-label class="ion-text-wrap"><b>{{ fmtDate(e.d) }}</b> · {{ e.t }}</ion-label><span slot="end" [class]="'pill ' + e.tone">{{ e.k }}</span></ion-item> }
+      @for (e of shown(); track $index) { <ion-item button detail="true" (click)="go.emit({ tab: e.tab, id: e.id })"><ion-label class="ion-text-wrap"><b>{{ fmtDate(e.d) }}</b> · {{ e.t }}</ion-label><span slot="end" [class]="'pill ' + e.tone">{{ e.k }}</span></ion-item> }
       @empty { <ion-item><ion-label class="muted">Nothing this month.</ion-label></ion-item> }
     </ion-list>
     @if (staff()) {
@@ -55,7 +57,7 @@ interface Ev { d: string; t: string; k: Kind; tone: '' | 'danger' | 'success'; }
     .cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin-bottom: 10px; } .dh { font-size: 12px; color: var(--ion-color-medium); text-align: center; }
     .day { min-height: 76px; border: 1px solid var(--ion-color-light-shade); border-radius: 8px; padding: 4px; display: flex; flex-direction: column; gap: 2px; overflow: hidden; }
     .day.empty { border: 0; } .day.now { border-color: var(--ion-color-primary); box-shadow: inset 0 0 0 1px var(--ion-color-primary); } .n { font-size: 12px; font-weight: 700; }
-    .ev { font-size: 11px; border-radius: 4px; padding: 1px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: color-mix(in srgb, var(--accent) 16%, var(--surface)); color: var(--ink); }
+    .ev { display: block; width: 100%; text-align: left; border: 0; cursor: pointer; font-family: inherit; font-size: 11px; border-radius: 4px; padding: 1px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: color-mix(in srgb, var(--accent) 16%, var(--surface)); color: var(--ink); }
     .ev.k0 { background: color-mix(in srgb, #3b82c4 18%, var(--surface)); } .ev.k1 { background: color-mix(in srgb, #e2a23b 22%, var(--surface)); } .ev.k2 { background: color-mix(in srgb, #8b5cc4 18%, var(--surface)); } .ev.k4 { background: color-mix(in srgb, #2f9e63 18%, var(--surface)); } .ev.danger { background: var(--crit-bg); color: var(--crit); } .more { font-size: 11px; color: var(--ion-color-medium); }
     .add { margin-top: 12px; } .add summary { cursor: pointer; font-weight: 600; color: var(--ion-color-primary-shade); }
     @media (max-width: 640px) { .day { min-height: 46px; } .ev { font-size: 0; height: 6px; padding: 0; } }`],
@@ -66,6 +68,8 @@ export class CalendarComponent implements OnDestroy {
   private session = inject(Session);
   readonly b = input.required<Building>();
   readonly tasks = input<Task[]>([]);
+  /** An event was tapped: open its tab and highlight it. */
+  readonly go = output<CalGo>();
   readonly staff = this.session.staff; readonly fmtDate = fmtDate; readonly today = today; readonly kinds = KINDS;
   readonly filters: ('All' | Kind)[] = ['All', ...KINDS];
   readonly month = signal(today().slice(0, 7));
@@ -73,11 +77,11 @@ export class CalendarComponent implements OnDestroy {
   readonly assets = signal<Asset[]>([]); readonly comp = signal<ComplianceItem[]>([]); readonly dates = signal<KeyDate[]>([]); readonly insp = signal<Inspection[]>([]);
   what = ''; date = ''; yearly = false;
   readonly events = computed<Ev[]>(() => [
-    ...this.assets().flatMap(a => { const n = nextService(a); return n ? [{ d: n, t: a.name + ' service', k: 'Asset' as Kind, tone: n < today() ? 'danger' as const : '' as const }] : []; }),
-    ...this.comp().filter(c => c.due).map(c => ({ d: c.due!, t: c.item, k: 'Compliance' as Kind, tone: c.due! < today() ? 'danger' as const : '' as const })),
-    ...this.dates().map(k => ({ d: k.date, t: k.what, k: 'Key date' as Kind, tone: '' as const })),
-    ...this.tasks().filter(t => t.stage < 4 && t.due).map(t => ({ d: t.due!, t: t.title, k: 'Works' as Kind, tone: t.due! < today() ? 'danger' as const : '' as const })),
-    ...this.insp().filter(i => i.completed_at).map(i => ({ d: i.completed_at!.slice(0, 10), t: 'Site inspection', k: 'Inspection' as Kind, tone: 'success' as const })),
+    ...this.assets().flatMap(a => { const n = nextService(a); return n ? [{ d: n, t: a.name + ' service', k: 'Asset' as Kind, tone: n < today() ? 'danger' as const : '' as const, tab: 'site', id: a.id }] : []; }),
+    ...this.comp().filter(c => c.due).map(c => ({ d: c.due!, t: c.item, k: 'Compliance' as Kind, tone: c.due! < today() ? 'danger' as const : '' as const, tab: 'compliance', id: c.id })),
+    ...this.dates().map(k => ({ d: k.date, t: k.what, k: 'Key date' as Kind, tone: '' as const, tab: 'overview', id: k.id })),
+    ...this.tasks().filter(t => t.stage < 4 && t.due).map(t => ({ d: t.due!, t: t.title, k: 'Works' as Kind, tone: t.due! < today() ? 'danger' as const : '' as const, tab: 'works', id: t.id })),
+    ...this.insp().filter(i => i.completed_at).map(i => ({ d: i.completed_at!.slice(0, 10), t: 'Site inspection', k: 'Inspection' as Kind, tone: 'success' as const, tab: 'inspection', id: i.id })),
   ]);
   readonly inMonth = computed(() => this.events().filter(e => e.d.slice(0, 7) === this.month()).sort((a, z) => a.d.localeCompare(z.d)));
   readonly shown = computed(() => this.inMonth().filter(e => this.kind() === 'All' || e.k === this.kind()));

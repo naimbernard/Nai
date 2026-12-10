@@ -1,4 +1,4 @@
-export type Role = 'admin' | 'ceo' | 'senior' | 'kcm' | 'staff' | 'leaseholder' | 'tenant';
+export type Role = 'admin' | 'ceo' | 'senior' | 'kcm' | 'staff' | 'leaseholder' | 'tenant' | 'contractor';
 export const STAGES = ['Logged', 'Reviewed', 'Arranging', 'Underway', 'Completed'] as const;
 export const PRIORITIES = ['Low', 'Medium', 'High', 'Critical'] as const;
 export const CATEGORIES = ['Maintenance', 'Compliance', 'Finance', 'Cleaning', 'Safety', 'Legal', 'Other'] as const;
@@ -8,6 +8,8 @@ export interface Profile {
   id: string; org_id: string; full_name: string; short_name: string; role: Role; title: string | null;
   sees_all: boolean; away: boolean; building_id: string | null; unit_id: string | null;
   cover_id?: string | null; active?: boolean; email?: string | null; phone?: string | null; prefs?: Prefs;
+  /** V14.3: set for contractor accounts, the company they sign in for. */
+  contractor_id?: string | null;
 }
 export interface Building {
   id: string; org_id: string; client_id: string | null; name: string; address: string | null;
@@ -39,7 +41,7 @@ export interface LedgerCheck { entries: number; intact: boolean; broken_at: numb
 export type NewTask = Pick<Task, 'building_id' | 'title' | 'category' | 'priority' | 'due' | 'visibility' | 'description' | 'internal_note' | 'owner_id'> & Partial<Pick<Task, 'source' | 'insp_key' | 'insp_id'>>;
 
 /* ---------- V14 alpha 2: site, assets, dates, compliance, inspections, documents ---------- */
-export type Table = 'assets' | 'key_dates' | 'compliance' | 'inspections' | 'documents' | 'letters' | 'purchase_orders' | 'invoices' | 'bank_tx' | 'manual_payments' | 'reconciliations' | 'notices' | 'legal_matters';
+export type Table = 'complaints' | 'contracts' | 'assets' | 'key_dates' | 'compliance' | 'inspections' | 'documents' | 'letters' | 'purchase_orders' | 'invoices' | 'bank_tx' | 'manual_payments' | 'reconciliations' | 'notices' | 'legal_matters';
 export const LEGAL_TYPES = ['Section 20', 'Arrears recovery', 'Insurance claim', 'Lease query', 'Dispute'] as const;
 export interface LegalMatter { id: string; org_id?: string; building_id: string; unit_id: string | null; type: typeof LEGAL_TYPES[number]; title: string; stage: number; next_action: string | null; note: string | null; created_by: string | null; created_at: string; }
 /** Section 20 follows the statutory consultation; everything else a simple path. */
@@ -52,21 +54,46 @@ export interface Asset {
   condition: (typeof CONDITIONS)[number]; notes: string | null; created_at?: string;
 }
 export interface KeyDate { id: string; org_id?: string; building_id: string; what: string; date: string; every: 'year' | null; kind: 'Key date' | 'Planned maintenance'; }
-export interface ComplianceItem { id: string; org_id?: string; building_id: string; item: string; due: string | null; last_done: string | null; interval_months: number; }
+export interface ComplianceItem { id: string; org_id?: string; building_id: string; item: string; due: string | null; last_done: string | null; interval_months: number; contract_id?: string | null; }
+/** A resident's complaint and every step of its progress. */
+export const COMPLAINT_TYPES = ['Repairs', 'Cleaning', 'Noise', 'Security', 'Parking', 'Bins and rubbish', 'Lifts', 'Staff or service', 'Other'] as const;
+export type ComplaintStatus = 'Received' | 'Acknowledged' | 'In progress' | 'Resolved' | 'Closed';
+export interface Complaint {
+  id: string; org_id?: string; building_id: string; unit_id: string | null; raised_by: string; category: string; subject: string; details: string;
+  status: ComplaintStatus; response: string | null; task_id: string | null; history: { at: string; status: ComplaintStatus; note: string; by: string }[]; created_at: string; updated_at: string;
+}
+/** A service contract held by a contractor for one building. */
+export interface Contract {
+  id: string; org_id?: string; building_id: string; contractor_id: string; service: string; ref: string | null; heading: string | null;
+  start_date: string; end_date: string | null; renewal: 'Fixed term' | 'Rolls yearly' | 'Rolls monthly'; notice_days: number; annual_value: number | null;
+  contact_name: string | null; contact_phone: string | null; contact_email: string | null; notes: string | null; ended_on: string | null; ended_reason: string | null;
+  created_by?: string | null; created_at?: string;
+}
+export type ContractState = 'Live' | 'Give notice' | 'Expired' | 'Ended' | 'Starts soon';
+/** Where a contract stands today, and the last day to give notice. */
+export function contractState(c: Contract, today: string): { state: ContractState; noticeBy: string | null; daysLeft: number | null } {
+  const d = (a: string, b: string) => Math.round((Date.parse(a + 'T00:00:00Z') - Date.parse(b + 'T00:00:00Z')) / 864e5);
+  if (c.ended_on) return { state: 'Ended', noticeBy: null, daysLeft: null };
+  if (c.start_date > today) return { state: 'Starts soon', noticeBy: null, daysLeft: null };
+  if (!c.end_date) return { state: 'Live', noticeBy: null, daysLeft: null };
+  const left = d(c.end_date, today), nb = new Date(Date.parse(c.end_date + 'T00:00:00Z') - c.notice_days * 864e5).toISOString().slice(0, 10);
+  if (left < 0) return { state: c.renewal === 'Fixed term' ? 'Expired' : 'Live', noticeBy: null, daysLeft: left };
+  return { state: today >= nb ? 'Give notice' : 'Live', noticeBy: nb, daysLeft: left };
+}
 export type CheckResult = 'ok' | 'issue' | 'na';
 export interface InspCheck { st: CheckResult; note: string; by: string; at: string; }
 export interface Inspection {
   id: string; org_id?: string; building_id: string; sop: string; status: 'In progress' | 'Completed'; items: Record<string, InspCheck>;
-  result: { raised: string[]; updated: string[]; closed: string[] } | null;
+  result: { raised: string[]; updated: string[]; closed: string[]; evidence?: string | null } | null;
   started_by: string | null; started_at: string; completed_by: string | null; completed_at: string | null;
 }
 export const DOC_CATS = ['Leases', 'Insurance', 'Certificates', 'Surveys and reports', 'Budgets', 'Minutes', 'Legal', 'Letters', 'General'] as const;
 export interface Doc { id: string; org_id?: string; building_id: string; name: string; category: string; visibility: 'Staff' | 'Leaseholders' | 'All residents'; date: string; storage_path: string | null; created_by: string | null; created_at?: string; }
 export const SITE_FIELDS: [string, string, string?][] = [['address', 'Address'], ['access', 'Access and entry', 'Staff only. Door codes, key safe, where keys are kept'], ['bins', 'Bin collection days'], ['meters', 'Meter locations'], ['stopcock', 'Water stopcock'], ['alarm', 'Fire alarm panel'], ['assembly', 'Fire assembly point'], ['parking', 'Parking'], ['contacts', 'Out of hours and emergency contacts'], ['notes', 'Other notes']];
 
-export const isStaff = (p: Profile | null) => !!p && p.role !== 'leaseholder' && p.role !== 'tenant';
+export const isStaff = (p: Profile | null) => !!p && p.role !== 'leaseholder' && p.role !== 'tenant' && p.role !== 'contractor';
 export const isTop = (p: Profile | null) => !!p && (['admin', 'ceo', 'senior'].includes(p.role) || p.sees_all);
-export const ROLE_NAME: Record<Role, string> = { admin: 'Master Admin', ceo: 'CEO', senior: 'Senior Manager', kcm: 'Key Client Manager', staff: 'Staff', leaseholder: 'Leaseholder', tenant: 'Tenant' };
+export const ROLE_NAME: Record<Role, string> = { admin: 'Master Admin', ceo: 'CEO', senior: 'Senior Manager', kcm: 'Key Client Manager', staff: 'Staff', leaseholder: 'Leaseholder', tenant: 'Tenant' , contractor: 'Contractor' };
 
 /* ---------- V14 alpha 3: people and letters ---------- */
 export interface Letter {
@@ -78,14 +105,38 @@ export const MONEY = /£|\bservice charge\b|\bbalance\b|\barrears\b|\binvoice\b|
 
 /* ---------- V14 alpha 4: accounts ---------- */
 export const LIMIT = 5000;
-export interface Contractor { id: string; org_id?: string; name: string; trade: string | null; email: string | null; phone: string | null; insurance_expiry: string | null; created_at?: string; }
+export interface Contractor { id: string; org_id?: string; name: string; trade: string | null; email: string | null; phone: string | null; insurance_expiry: string | null; created_at?: string; details?: Record<string, any>; workers?: Record<string, any>[]; }
 export interface PurchaseOrder {
   id: string; org_id?: string; building_id: string; ref: string | null; task_id: string | null; contractor_id: string; scope: string; heading: string; amount: number; needed_by: string | null;
   status: 'Awaiting approval' | 'Issued' | 'Rejected' | 'Invoiced' | 'Cancelled'; raised_by: string | null; decided_by: string | null; decided_at: string | null; reason: string | null; created_at: string;
+  lines?: WoLine[]; quote_ref?: string | null; terms?: string | null; invoice_to?: string | null; email_id?: string | null; insp_id?: string | null; insp_key?: string | null; retro?: boolean; retro_inv?: string | null;
+  /** V14.3: service charge schedule, and the contractor's own progress on the order. */
+  schedule?: string | null; cx_sent?: string | null; cx_status?: string | null; cx_pct?: number | null; cx_updates?: { at: string; by: string; status: string; note?: string; pct?: number | null }[]; cx_closed?: string | null;
 }
+/** One line of a works order: what, how many, price each (excluding VAT). */
+export interface WoLine { d: string; qty: number; price: number; }
 export interface Invoice {
-  id: string; org_id?: string; building_id: string; supplier: string; contractor_id: string | null; po_id: string | null; heading: string; description: string | null; amount: number; date: string;
+  id: string; org_id?: string; building_id: string; supplier: string; contractor_id: string | null; po_id: string | null; heading: string; description: string | null; amount: number; date: string; inv_no?: string | null;
   status: 'Awaiting approval' | 'Approved' | 'Rejected' | 'Paid'; approver_id: string | null; requested_by: string | null; decided_by: string | null; decided_at: string | null; reason: string | null; paid_on: string | null; created_at: string;
+  /** V14.3: parts of the invoice on different headings and schedules, adding up to the amount. Null means all on its heading. */
+  splits?: InvSplit[] | null; file_name?: string | null; file_path?: string | null; from_contractor?: boolean; amend_note?: string | null; amended_by?: string | null; amended_at?: string | null; amend_log?: InvAmend[];
+}
+export interface InvSplit { heading: string; schedule: string | null; amount: number; }
+export interface InvAmend { at: string; by: string; note: string; changed: string[]; before: Partial<Pick<Invoice, 'supplier' | 'inv_no' | 'date' | 'amount' | 'heading' | 'splits' | 'po_id' | 'description'>>; }
+/** Service charge schedules offered for a split. Anything else can be typed. */
+export const SCHEDULES = ['Schedule A, Estate', 'Schedule B, Block', 'Schedule C, Car park', 'Schedule D, Commercial units'];
+/** The parts of an invoice: its split, or the whole amount on its one heading. */
+export const invParts = (v: Pick<Invoice, 'heading' | 'amount' | 'splits'>): InvSplit[] =>
+  v.splits?.length ? v.splits.map(p => ({ heading: p.heading, schedule: p.schedule || null, amount: +p.amount })) : [{ heading: v.heading, schedule: null, amount: +v.amount }];
+/** Checks a split adds up and returns the heading of its largest part, the same as the database. */
+export function checkSplits(s: InvSplit[] | null | undefined, total: number): string | null {
+  if (!s?.length) return null;
+  if (s.length > 12) throw new Error('An invoice can be split into 12 parts at most.');
+  if (s.some(p => !String(p.heading ?? '').trim() || !(+p.amount > 0) || String(p.schedule ?? '').length > 60)) throw new Error('Every part of the split needs a budget heading and an amount above £0.');
+  const sm = Math.round(s.reduce((n, p) => n + +p.amount, 0) * 100) / 100, t = Math.round(total * 100) / 100;
+  const gbp = (n: number) => n.toLocaleString('en-GB', { style: 'currency', currency: 'GBP' });
+  if (sm !== t) throw new Error(`The split adds up to ${gbp(sm)} but the invoice is ${gbp(t)}. Make them match.`);
+  return [...s].sort((a, z) => +z.amount - +a.amount)[0].heading;
 }
 /** Service charge years end on 31 March. */
 export const yearEndOf = (d: string) => { const y = +d.slice(0, 4), m = +d.slice(5, 7); return `${m >= 4 ? y + 1 : y}-03-31`; };
@@ -126,4 +177,4 @@ export interface Prefs { theme?: 'light' | 'dark' | 'system'; reduceMotion?: boo
 export interface AccFigs { reserve?: number; budget: { heading: string; budget: number; actual: number }[]; }
 export interface AccountsVersion { id: string; building_id: string; n: number; year_end: string; figs: AccFigs; changes: string[]; file_name: string | null; file_path: string | null; restored_from: number | null; by_id: string | null; at: string; }
 /** An approved invoice as a leaseholder sees it: no approver, no reasons. */
-export interface Spend { heading: string; supplier: string; description: string | null; amount: number; date: string; }
+export interface Spend { heading: string; supplier: string; description: string | null; amount: number; date: string; schedule?: string | null; }

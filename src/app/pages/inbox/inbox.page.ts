@@ -13,6 +13,7 @@ import { DraftTask } from '../../shared/survey';
 import { Ui } from '../../shared/ui';
 
 /** My inbox: my real Outlook (read only) on top, then my own messages, laid out like a building inbox. */
+import { raiseOrder } from '../../shared/raise-order.component';
 @Component({
   selector: 'app-inbox-page',
   imports: [TopComponent, IonHeader, IonToolbar, IonTitle, IonButtons, IonMenuButton, IonContent, IonButton, InboxComponent],
@@ -41,6 +42,7 @@ import { Ui } from '../../shared/ui';
                   @if (m.body == null) { <ion-button size="small" fill="outline" (click)="read(m)">Read full email</ion-button> }
                   @if (m.webLink) { <a class="lightbtn" [href]="m.webLink" target="_blank" rel="noopener">Open in Outlook</a> }
                   @if (!tasked().includes(m.id)) { <ion-button size="small" (click)="toTasks(m)">Create tasks from email</ion-button> }
+                  <ion-button size="small" fill="outline" (click)="order(m)">Raise works order</ion-button>
                 </div>
               </div>
             } @empty { <p class="muted">Your inbox is empty</p> }
@@ -59,6 +61,8 @@ export class InboxPage implements OnInit {
   private api = inject(DataApi);
   private ui = inject(Ui);
   private modal = inject(ModalController);
+  /** Raise a works order from an Outlook email: choose the building in the window. */
+  async order(m: { subject: string; from?: string; email?: string }) { await raiseOrder(this.modal, { scope: m.subject, contractorEmail: m.email ?? null, contractorName: m.from ?? null, source: `From your Outlook: "${m.subject}" from ${m.from || m.email || 'unknown'}` }); }
   private session = inject(Session);
   readonly when = when; readonly ready = outlookReady();
   readonly connected = signal(outlookConnected()); readonly msgs = signal<(OlMessage)[]>([]); readonly me = signal(''); readonly err = signal(''); readonly open = signal<string | null>(null);

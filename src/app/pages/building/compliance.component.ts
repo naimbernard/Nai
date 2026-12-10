@@ -1,7 +1,7 @@
-import { Component, computed, effect, inject, input, OnDestroy, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, OnDestroy, output, signal } from '@angular/core';
 import { IonButton, IonItem, IonLabel, IonList } from '@ionic/angular';
 import { DataApi } from '../../core/api';
-import { Building, ComplianceItem } from '../../core/models';
+import { Building, ComplianceItem, Contract, contractState, Contractor } from '../../core/models';
 import { Session } from '../../core/session';
 import { addDays, addMonths } from '../../shared/dates';
 import { fmtDate, today } from '../../shared/format';
@@ -25,9 +25,14 @@ export function compStatus(c: ComplianceItem): [string, '' | 'danger' | 'warning
     </div>
     <ion-list lines="full">
       @for (c of sorted(); track c.id) {
-        <ion-item><ion-label class="ion-text-wrap">
+        <ion-item [attr.data-spot]="c.id"><ion-label class="ion-text-wrap">
           <h3>{{ c.item }}</h3>
           <p>Due {{ c.due ? fmtDate(c.due) : 'not recorded' }}@if (c.last_done) { · last done {{ fmtDate(c.last_done) }} }</p>
+          @if (staff()) {
+            @if (con(c); as k) {
+              <p class="ct"><b>Contract:</b> {{ k.c.service }} · <b>{{ k.who?.name ?? 'Contractor' }}</b>{{ k.c.contact_phone ? ' · ' + k.c.contact_phone : '' }} · <span [class]="'pill ' + k.tone">{{ k.label }}</span> <a (click)="openContracts.emit(k.c.id)">Open contract</a></p>
+            } @else { <p class="ct muted">No contract linked. <a (click)="openContracts.emit(null)">Link one on Contracts</a></p> }
+          }
           <div class="actions"><span [class]="'pill ' + st(c)[1]">{{ st(c)[0] }}</span>
             @if (staff()) {
               <ion-button size="small" fill="outline" (click)="renew(c)">Record renewal</ion-button>
@@ -38,6 +43,7 @@ export function compStatus(c: ComplianceItem): [string, '' | 'danger' | 'warning
       }
     </ion-list>
   </div>`,
+  styles: [`.ct { margin-top: 4px !important; font-size: 13px !important; } .ct a { color: var(--accent); font-weight: 600; cursor: pointer; margin-left: 6px; text-decoration: underline; }`],
 })
 export class ComplianceComponent implements OnDestroy {
   private api = inject(DataApi);
@@ -46,14 +52,26 @@ export class ComplianceComponent implements OnDestroy {
   readonly b = input.required<Building>();
   readonly staff = this.session.staff; readonly fmtDate = fmtDate; readonly st = compStatus;
   readonly items = signal<ComplianceItem[]>([]);
+  readonly contracts = signal<Contract[]>([]); readonly cons = signal<Contractor[]>([]);
+  /** Asks the building page to open the Contracts tab, at one contract or to link one. */
+  readonly openContracts = output<string | null>();
+  con(c: ComplianceItem) {
+    const k = c.contract_id ? this.contracts().find(x => x.id === c.contract_id) : null; if (!k) return null;
+    const s = contractState(k, today()), who = this.cons().find(x => x.id === k.contractor_id) ?? null;
+    const label = s.state === 'Live' ? (k.end_date ? 'Live to ' + fmtDate(k.end_date) : 'Live, rolling') : s.state === 'Give notice' ? 'Ends ' + fmtDate(k.end_date) : s.state === 'Expired' ? 'Expired ' + fmtDate(k.end_date) : s.state;
+    return { c: k, who, label, tone: s.state === 'Live' ? 'success' : s.state === 'Give notice' || s.state === 'Starts soon' ? 'warning' : 'danger' };
+  }
   private period = inject(Period);
   /** Anything overdue or missing always shows, plus items due within the period ahead. */
   readonly sorted = computed(() => this.items().filter(c => this.period.value() === 'all' || compStatus(c)[1] === 'danger' || (c.due ?? '') <= addDays(today(), Number(this.period.value()))).slice().sort((a, z) => (a.due ?? '0').localeCompare(z.due ?? '0')));
   readonly bad = computed(() => this.items().filter(c => compStatus(c)[1] === 'danger').length);
-  private off = this.api.onChange(t => { if (t === 'compliance' || t === 'all') this.load(); });
+  private off = this.api.onChange(t => { if (['compliance', 'contracts', 'all'].includes(t)) this.load(); });
   constructor() { effect(() => { this.b(); this.load(); }); }
   ngOnDestroy() { this.off(); }
-  async load() { this.items.set(await this.api.list<ComplianceItem>('compliance', this.b().id)); }
+  async load() {
+    this.items.set(await this.api.list<ComplianceItem>('compliance', this.b().id));
+    if (this.staff()) { const [c, k] = await Promise.all([this.api.list<Contract>('contracts', this.b().id).catch(() => []), this.api.contractors().catch(() => [])]); this.contracts.set(c); this.cons.set(k); }
+  }
   async renew(c: ComplianceItem) {
     const due = addMonths(today(), c.interval_months || 12);
     if (!await this.ui.sure('Record this renewal?', [['Item', c.item], ['Done on', 'Today, ' + fmtDate(today())], ['Next due', `${c.due ? fmtDate(c.due) : 'Not recorded'} to ${fmtDate(due)}`], ['Check', 'Only confirm if you have the new certificate or report in hand.']], 'Yes, record renewal')) return;

@@ -1,6 +1,6 @@
 # JFM Property Platform: version history
 
-**Current version: V14** (9 Dec 2026), live at nai-jet.vercel.app. V13.13 is the last V13 version: it stays available at nai-jet.vercel.app/v13/.
+**Current version: V14.1** (9 Dec 2026). V14 is live at nai-jet.vercel.app. V13.13 is the last V13 version: it stays available at nai-jet.vercel.app/v13/.
 
 ## How versions are numbered
 
@@ -546,6 +546,19 @@ JFM's Asana and Blockman subscriptions are being removed. The platform is now th
 * V13.13 stays available at nai-jet.vercel.app/v13/ (Plan B), using the same database as before.
 * Phones and computers that had V13 installed move to V14 automatically on their next visit.
 * If the V14 database setup (install_v14.sql) has not been run yet, V14 opens as the demo and says so, instead of failing (Plan C).
+
+### V14.1: spending breakdown, contracts, approvals, insurance renewals (9 Dec 2026)
+
+* Accounts: tap any budget heading and its breakdown opens right under it: date, invoice number, contractor, works order (number and description), amount and status for every invoice, plus what was brought over from Blockman, adding up exactly to Spent.
+* Every invoice now has the supplier's invoice number. The same number from the same supplier cannot be entered twice on a building.
+* New Contracts tab on every building: who holds each contract, contact, term, notice period and the date to give notice by, value a year, what has been paid this year, and the compliance items it covers. Add, edit, end with a reason (never deleted), and create a renewal task.
+* Compliance shows the contract behind each item, with the contractor and phone, and an Open contract link that goes straight to it.
+* New Approvals page in the menu: every invoice and order waiting for a decision across all your buildings, with a count of those waiting for you. Approve or reject from there, with Check your work. Shows what was decided in the last 14 days.
+* New Insurance renewals page in the menu: buildings insurance for every building (insurer, policy number, renewal date, premium, broker), Record renewal (also updates compliance) and Renewal task; plus every contractor's own insurance and whether it is in date.
+* Calendar: every event can be tapped and opens the right tab with the item highlighted. A work opens straight away.
+* Site inspection: Take photo or video and From gallery on every check, including OK and N/A. Photos on checks that pass are kept as evidence on the inspection record.
+* The database setup now comes in 4 parts small enough to paste from a phone.
+* 161 automatic database checks pass.
 
 ## Where we are (9 Dec 2026)
 

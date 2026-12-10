@@ -1,5 +1,5 @@
--- JFM V14 setup, part 7 of 12. Run the parts in order. This part runs as one step: if it fails, nothing in it is changed.
--- When it works, the result shows: Part 7 of 12 done
+-- JFM V14 setup, part 7 of 15. Run the parts in order. This part runs as one step: if it fails, nothing in it is changed.
+-- When it works, the result shows: Part 7 of 15 done
 begin;
 
 drop policy if exists reads_own on public.notice_reads;
@@ -182,5 +182,5 @@ do $do$ begin
 end $do$;
 
 commit;
-select 'Part 7 of 12 done' as result;
--- END OF PART 7 OF 12
+select 'Part 7 of 15 done' as result;
+-- END OF PART 7 OF 15

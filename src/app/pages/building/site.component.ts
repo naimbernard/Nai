@@ -65,7 +65,7 @@ export function assetStatus(a: Asset): [string, '' | 'danger' | 'warning' | 'suc
     }
     <ion-list lines="full">
       @for (a of sorted(); track a.id) {
-        <ion-item>
+        <ion-item [attr.data-spot]="a.id">
           <ion-label class="ion-text-wrap">
             <h3>{{ a.name }}</h3>
             <p>{{ a.category }}@if (a.location) { · {{ a.location }} }@if (a.contractor) { · {{ a.contractor }} }</p>

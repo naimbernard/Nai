@@ -1,5 +1,5 @@
 -- ===== Demo sign ins (no service role key needed) =====
--- kadri, dana, alex, naim, marc sign in with just their name; residents with their email. Password: jfm2026
+-- kadri, dana, alex, naim, marc sign in with just their name; residents with their email; contractors as northway, sentinel or brightside. Password: jfm2026
 do $$
 declare p record; uid uuid; u_id uuid; b_id uuid;
   ORG constant uuid := '00000000-0000-0000-0000-00000000a001';
@@ -12,7 +12,10 @@ begin
     ('naim@jfm.example', 'Naim', 'Naim', 'admin', 'Master Admin', null, false),
     ('marc@jfm.example', 'Marc', 'Marc', 'admin', 'Master Admin', null, false),
     ('flat42.patel@jfm.example', 'Priya Patel', 'Priya', 'leaseholder', 'Leaseholder', '42', false),
-    ('flat18.reed@jfm.example', 'Sam Reed', 'Sam', 'tenant', 'Tenant', '18', false)
+    ('flat18.reed@jfm.example', 'Sam Reed', 'Sam', 'tenant', 'Tenant', '18', false),
+    ('northway@jfm.example', 'Ravi Shah', 'Ravi', 'contractor', 'Contractor, Northway Lifts', 'Northway Lifts', false),
+    ('sentinel@jfm.example', 'Mia Clarke', 'Mia', 'contractor', 'Contractor, Sentinel Fire', 'Sentinel Fire', false),
+    ('brightside@jfm.example', 'Grace Owusu', 'Grace', 'contractor', 'Contractor, Brightside Cleaning', 'Brightside Cleaning', false)
   ) v(email, full_name, short_name, role, title, flat, lead) loop
     select id into uid from auth.users where email = p.email;
     if uid is null then
@@ -25,6 +28,12 @@ begin
       values (gen_random_uuid(), uid, uid::text, jsonb_build_object('sub', uid::text, 'email', p.email, 'email_verified', true), 'email', now(), now(), now());
     end if;
     u_id := null; b_id := null;
+    if p.role = 'contractor' then
+      insert into public.profiles (id, org_id, full_name, short_name, role, title, email, contractor_id)
+      values (uid, ORG, p.full_name, p.short_name, 'contractor', p.title, p.email, (select id from public.contractors where org_id = ORG and name = p.flat))
+      on conflict (id) do update set role = excluded.role, title = excluded.title, contractor_id = excluded.contractor_id, email = excluded.email;
+      continue;
+    end if;
     if p.flat is not null then select id into u_id from public.units where building_id = SAFFRON and unit = p.flat; b_id := SAFFRON; end if;
     insert into public.profiles (id, org_id, full_name, short_name, role, title, unit_id, building_id)
     values (uid, ORG, p.full_name, p.short_name, p.role::public.app_role, p.title, u_id, b_id)

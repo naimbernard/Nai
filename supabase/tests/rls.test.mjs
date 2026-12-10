@@ -8,7 +8,7 @@ create schema auth; create table auth.users(id uuid primary key, email text);
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true),'')::uuid $$;
 create role authenticated; create role anon;`;
 await db.exec(stub);
-for (const m of ['20261208000001_core.sql','20261209000001_operations.sql','20261209000002_people.sql','20261209000003_accounts.sql','20261209000004_client_account.sql','20261209000005_team.sql','20261209000006_comms.sql','20261209000007_tasks_more.sql','20261209000008_accounts_more.sql','20261209000009_reminders.sql','20261209000010_live_ledger.sql']) await db.exec(fs.readFileSync(new URL('../migrations/'+m, import.meta.url), 'utf8'));
+for (const m of ['20261208000001_core.sql','20261209000001_operations.sql','20261209000002_people.sql','20261209000003_accounts.sql','20261209000004_client_account.sql','20261209000005_team.sql','20261209000006_comms.sql','20261209000007_tasks_more.sql','20261209000008_accounts_more.sql','20261209000009_reminders.sql','20261209000010_live_ledger.sql','20261209000011_contracts.sql','20261209000012_works_orders.sql','20261209000013_complaints.sql','20261210000014_invoice_amend.sql','20261210000015_contractor_portal.sql']) await db.exec(fs.readFileSync(new URL('../migrations/'+m, import.meta.url), 'utf8'));
 await db.exec(fs.readFileSync(new URL('../seed.sql', import.meta.url), 'utf8'));
 const ORG='00000000-0000-0000-0000-00000000a001', S='00000000-0000-0000-0000-0000000b0000';
 const ids={dana:'10000000-0000-0000-0000-000000000001',kadri:'10000000-0000-0000-0000-000000000003',stella:'10000000-0000-0000-0000-000000000004',priya:'10000000-0000-0000-0000-000000000006',sam:'10000000-0000-0000-0000-000000000007',other:'10000000-0000-0000-0000-000000000009'};
@@ -27,7 +27,7 @@ insert into public.building_staff values ('00000000-0000-0000-0000-0000000b0005'
 let fails=0;const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m);if(!c)fails++};
 async function as(who, sql, params=[]) {
   await db.exec(`set role authenticated; select set_config('request.jwt.claim.sub','${ids[who]}',false);`);
-  try { return (await db.query(sql, params)).rows; } catch (e) { return { error: e.message }; }
+  try { return (await db.query(sql, params)).rows; } catch (e) { if(process.env.DBG)console.log("ERR",e.message); return { error: e.message }; }
   finally { await db.exec(`reset role; select set_config('request.jwt.claim.sub','',false);`); }
 }
 const n=r=>Array.isArray(r)?r.length:-1;
@@ -105,8 +105,8 @@ const after=(await db.query(`select actual from budget_lines where building_id=$
 r=await as('kadri',`update invoices set amount=1 where id=$1`,[inv1]);ok(r.error,'A decided invoice cannot change its amount');
 r=await as('kadri',`update invoices set status='Paid', paid_on=current_date+2 where id=$1`,[inv1]);ok(r.error,'Paid date cannot be in the future');
 r=await as('kadri',`update invoices set status='Paid' where id=$1 returning paid_on`,[inv1]);ok(!r.error&&r[0].paid_on,'Invoice marked paid with a date');
-r=await as('kadri',`insert into invoices(building_id,supplier,heading,amount) values ($1,'Northway Lifts','Lifts',8400)`,[S]);ok(r.error,'Invoice over £5,000 needs a named approver');
-r=await as('kadri',`insert into invoices(building_id,supplier,heading,amount,approver_id) values ($1,'Northway Lifts','Lifts',8400,$2) returning id`,[S,ids.dana]);const inv2=r[0]?.id;
+r=await as('kadri',`insert into invoices(building_id,supplier,heading,amount,po_id) values ($1,'Northway Lifts','Lifts',8400,$2)`,[S,po1]);ok(r.error,'Invoice over £5,000 needs a named approver');
+r=await as('kadri',`insert into invoices(building_id,supplier,heading,amount,approver_id,po_id) values ($1,'Northway Lifts','Lifts',8400,$2,$3) returning id`,[S,ids.dana,po1]);const inv2=r[0]?.id;
 r=await as('kadri',`update invoices set status='Approved' where id=$1 returning id`,[inv2]);ok(r.error,'Key client manager cannot approve over £5,000');
 r=await as('dana',`update invoices set status='Approved' where id=$1 returning id`,[inv2]);ok(!r.error&&n(r)===1,'CEO approves it');
 ok(n(await as('priya','select id from invoices'))===0&&n(await as('priya','select id from purchase_orders'))===0&&n(await as('priya','select id from contractors'))===0,'Residents see no invoices, orders or contractors');
@@ -208,7 +208,7 @@ ok(Number((await db.query(`select reserve from buildings where id=$1`,[S])).rows
 r=await as('kadri',`select public.apply_accounts($1,'{"budget":[{"heading":"Made up","budget":1,"actual":0}]}'::jsonb,'{}')`,[S]);ok(r.error,'An upload with a heading that is not in the budget is refused');
 r=await as('kadri',`select public.apply_accounts($1,'{"budget":[]}'::jsonb,'{}')`,['00000000-0000-0000-0000-0000000b0005']);ok(r.error,'Cannot upload accounts for a building you are not on');
 ok(n(await as('kadri',`select id from accounts_versions where building_id=$1`,[S]))===2&&n(await as('priya',`select id from accounts_versions`))===0,'Staff see the versions, leaseholders do not');
-await db.query(`insert into invoices(org_id,building_id,supplier,heading,amount,status) values ($1,$2,'Hidden Ltd','Cleaning',50,'Awaiting approval'),($1,$2,'Shown Ltd','Cleaning',60,'Awaiting approval')`,[ORG,S]);
+await db.query(`insert into invoices(org_id,building_id,supplier,heading,amount,status,po_id) values ($1,$2,'Hidden Ltd','Cleaning',50,'Awaiting approval',$3),($1,$2,'Shown Ltd','Cleaning',60,'Awaiting approval',$3)`,[ORG,S,po1]);
 await as('kadri',`update invoices set status='Approved' where supplier='Shown Ltd'`);
 r=await as('priya',`select supplier from public.building_spend($1)`,[S]);ok(!r.error&&r.some(x=>x.supplier==='Shown Ltd')&&!r.some(x=>x.supplier==='Hidden Ltd'),'Leaseholder sees approved invoices behind her service charge, not those awaiting a decision');
 ok(n(await as('priya',`select id from invoices`))===0,'Leaseholder still cannot read the invoices table itself');
@@ -231,8 +231,8 @@ r=await as('kadri',`insert into legal_matters(building_id,type,title) values ($1
 r=await as('kadri',`update legal_matters set stage=9`);ok(r.error,'Stages are limited');
 
 // V14 alpha 15: the sealed change record (replaces Asana and Blockman history)
-r=await as('kadri',`insert into invoices(building_id,supplier,heading,amount,status) values ($1,'Ledger Ltd','Cleaning',60,'Awaiting approval') returning id`,[S]);const invId=r[0]?.id;
-r=await as('kadri',`update invoices set amount=65 where id=$1 returning id`,[invId]);
+r=await as('kadri',`insert into invoices(building_id,supplier,heading,amount,status,po_id) values ($1,'Ledger Ltd','Cleaning',60,'Awaiting approval',$2) returning id`,[S,po1]);const invId=r[0]?.id;
+r=await as('kadri',`update invoices set amount=65, amend_note='Corrected from the paper copy' where id=$1 returning id`,[invId]);
 r=await as('kadri',`select action, at, before->>'amount' b, after->>'amount' a, hash from activity where row_id=$1 order by seq desc limit 1`,[invId]);
 ok(n(r)===1&&+r[0].b===60&&+r[0].a===65&&r[0].hash?.length===64,'A finance change is recorded with the old and new amount, the exact time and a seal');
 r=await as('kadri',`select id from activity where actor_id=$1 and building_id is null`,[ids.kadri]);ok(n(r)>=1,'You can read back your own personal task changes, so they confirm live');
@@ -244,4 +244,77 @@ r=await db.query(`update activity set after='{"amount":1}'::jsonb where row_id=$
 await db.exec(`alter table activity disable trigger ledger_locked; update activity set after='{"amount":1}'::jsonb where id=(select id from activity where row_id='${invId}' order by seq desc limit 1); alter table activity enable trigger ledger_locked;`);
 r=await as('dana',`select * from public.verify_ledger()`);ok(!r.error&&!r[0].intact&&r[0].broken_at>0,'If anyone forces a change to a past entry, the check finds exactly where ('+r[0]?.broken_at+')');
 ok(n(await as('kadri',`select id from activity where table_name='accounts_versions'`))>=1,'Publishing accounts is in the record too');
+
+// V14.1: contracts and invoice numbers
+r=await as('kadri',`select service, end_date from contracts where building_id=$1 order by service`,[S]);ok(n(r)===6,'Kadri sees the 6 contracts on Saffron Square, including the buildings insurance policy');
+ok(n(await as('priya',`select id from contracts`))===0,'Leaseholders never see contracts (they carry values)');
+ok(n(await as('sam',`select id from contracts`))===0,'Tenants never see contracts');
+r=await as('kadri',`select count(*) c from compliance where building_id=$1 and contract_id is not null`,[S]);ok(+r[0].c>=3,'Compliance items are linked to the contract that covers them');
+r=await as('kadri',`delete from contracts where building_id=$1 returning id`,[S]);ok(r.error,'Contracts cannot be deleted, only ended');
+r=await as('kadri',`update contracts set ended_on=current_date where building_id=$1 and service like 'Door%' returning id`,[S]);ok(r.error,'Ending a contract needs a reason');
+r=await as('kadri',`update contracts set ended_on=current_date, ended_reason='Retendered' where building_id=$1 and service like 'Door%' returning id`,[S]);ok(!r.error&&n(r)===1,'A contract is ended with a reason');
+r=await as('kadri',`insert into invoices(building_id,supplier,heading,amount,status,inv_no,po_id) values ($1,'Twice Ltd','Cleaning and grounds',50,'Awaiting approval','TW-1',$2) returning id`,[S,po1]);
+r=await as('kadri',`insert into invoices(building_id,supplier,heading,amount,status,inv_no,po_id) values ($1,'twice ltd','Cleaning and grounds',50,'Awaiting approval','tw-1',$2) returning id`,[S,po1]);ok(r.error,'The same invoice number from the same supplier cannot be entered twice');
+r=await db.query(`select b.name, l.heading, l.actual, coalesce(sum(i.amount),0) inv from budget_lines l join buildings b on b.id=l.building_id left join invoices i on i.building_id=l.building_id and i.heading=l.heading and i.status in ('Approved','Paid') and i.date > l.year_end - 365 and i.date <= l.year_end where l.year_end='2027-03-31' group by 1,2,3 having coalesce(sum(i.amount),0) > l.actual`);ok(r.rows.length===0,'Every heading\'s invoices fit inside its spent to date');
+
+// V14.2: works orders with line items
+r=await as('kadri',`insert into purchase_orders(building_id,contractor_id,scope,heading,amount,lines) select $1, id, 'Carpet cleaning, all floors','Cleaning and grounds',1, '[{"d":"Carpet cleaning floors 1 to 5","qty":1,"price":1300},{"d":"Carpet cleaning floors 6 to 9","qty":2,"price":125}]'::jsonb from contractors where name='Brightside Cleaning' returning ref, amount, status`,[S]);
+ok(!r.error&&+r[0].amount===1550&&/^\d{5}$/.test(r[0].ref)&&r[0].status==='Issued','A works order takes its amount from its lines (£1,550) and a JFM style number ('+(r[0]?.ref)+')');
+r=await as('kadri',`insert into purchase_orders(building_id,contractor_id,scope,heading,amount,lines) select $1, id, 'x','Cleaning and grounds',1, '[{"d":"","qty":1,"price":10}]'::jsonb from contractors where name='Brightside Cleaning' returning id`,[S]);ok(r.error,'Every line needs a description');
+
+// V14.2: complaints from residents
+r=await as('priya',`insert into complaints(building_id,category,subject,details) values ($1,'Noise','Loud music late at night','Flat above, most weekends after midnight.') returning id,status,unit_id`,[S]);const cmp=r[0]?.id;
+ok(!r.error&&r[0].status==='Received'&&r[0].unit_id,'A leaseholder raises a complaint for her own building, linked to her flat');
+r=await as('sam',`insert into complaints(building_id,subject,details) values ((select id from buildings where id<>$1 limit 1),'Elsewhere','Not my building') returning id`,[S]);ok(r.error||n(r)===0,'Residents cannot raise complaints for another building');
+ok(n(await as('sam',`select id from complaints where id=$1`,[cmp]))===0,'Other residents cannot see her complaint');
+r=await as('priya',`update complaints set status='Resolved', response='done' where id=$1 returning id`,[cmp]);ok(r.error||n(r)===0,'Residents cannot move a complaint on');
+r=await as('kadri',`update complaints set status='Resolved' where id=$1 returning id`,[cmp]);ok(r.error,'Resolving needs a note of what was done');
+r=await as('kadri',`update complaints set status='Acknowledged', response='Thank you, we have written to the flat above.' where id=$1 returning history`,[cmp]);ok(!r.error&&r[0].history.length===2,'Staff move it on, and each step is kept for the resident');
+r=await as('priya',`select status, history from complaints where id=$1`,[cmp]);ok(r[0]?.status==='Acknowledged'&&/written to the flat/.test(JSON.stringify(r[0].history)),'She sees the progress and the note');
+ok(n(await as('priya',`select id from notifications where body like 'Your complaint%'`))>=1,'She is notified when it moves on');
+// V14.3: amend before approval, split across headings and schedules, always against a works order
+r=await as('kadri',`insert into invoices(building_id,supplier,heading,amount,inv_no) values ($1,'Brightside Cleaning','Cleaning and grounds',900,'NO-PO-1') returning id`,[S]);ok(r.error&&/works order/i.test(r.error),'An invoice cannot be entered without a works order');
+r=await as('kadri',`insert into purchase_orders(building_id,contractor_id,scope,heading,amount,retro) select $1,id,'Gully clearance','Repairs and maintenance',400,true from contractors where name='ClearFlow Drainage' returning id`,[S]);ok(r.error&&/retrospective/i.test(r.error),'A retrospective order must name the invoice it covers');
+r=await as('kadri',`insert into purchase_orders(building_id,contractor_id,scope,heading,amount,retro,retro_inv) select $1,id,'Door entry repair','Repairs and maintenance',300,true,'SA-77' from contractors where name='Secure Access Ltd' returning id, status, retro`,[S]);ok(!r.error&&r[0].retro&&r[0].status==='Issued','A retrospective order is raised from an invoice, even for work already done by a contractor whose insurance has lapsed');
+const rpo=r[0]?.id;
+r=await as('kadri',`insert into invoices(building_id,supplier,heading,amount,inv_no,po_id,splits) values ($1,'Brightside Cleaning','Cleaning and grounds',1000,'SPL-1',$2,'[{"heading":"Cleaning and grounds","schedule":"Estate","amount":600},{"heading":"Lifts","schedule":"Block","amount":300}]'::jsonb) returning id`,[S,rpo]);ok(r.error&&/adds up/i.test(r.error),'A split that does not add up to the invoice is refused');
+r=await as('kadri',`insert into invoices(building_id,supplier,heading,amount,inv_no,po_id,splits) values ($1,'Brightside Cleaning','Cleaning and grounds',1000,'SPL-1',$2,'[{"heading":"Cleaning and grounds","schedule":"Estate","amount":400},{"heading":"Lifts","schedule":"Block","amount":600}]'::jsonb) returning id, heading`,[S,rpo]);ok(!r.error&&r[0].heading==='Lifts','A split invoice is saved, its main heading is its largest part');
+const spl=r[0]?.id;ok((await db.query(`select status from purchase_orders where id=$1`,[rpo])).rows[0].status==='Invoiced','The retrospective order is marked invoiced');
+r=await as('kadri',`update invoices set amount=1200 where id=$1 returning id`,[spl]);ok(r.error,'Amending needs a reason');
+r=await as('kadri',`update invoices set amount=1200, amend_note='Supplier sent a corrected invoice' where id=$1 returning id`,[spl]);ok(r.error&&/adds up/i.test(r.error),'Changing the amount without the split is refused');
+r=await as('kadri',`update invoices set amount=1200, amend_note='Supplier sent a corrected invoice', splits='[{"heading":"Cleaning and grounds","schedule":"Estate","amount":480},{"heading":"Lifts","schedule":"Block","amount":480},{"heading":"Repairs and maintenance","schedule":"Car park","amount":240}]'::jsonb where id=$1 returning amend_log, amended_by`,[spl]);
+ok(!r.error&&r[0].amend_log.length===1&&r[0].amended_by===ids.kadri&&+r[0].amend_log[0].before.amount===1000,'Amended before approval into three parts, with who, why and the figures before kept');
+r=await as('kadri',`update invoices set amend_log='[]'::jsonb where id=$1 returning id`,[spl]);ok(r.error,'The amendment record cannot be wiped');
+r=await as('kadri',`update invoices set po_id=null, amend_note='x' where id=$1 returning id`,[spl]);ok(r.error,'The works order cannot be removed');
+const act=async h=>+(await db.query(`select actual from budget_lines where building_id=$1 and heading=$2 and year_end=year_end_of(current_date)`,[S,h])).rows[0].actual;
+const c0=await act('Cleaning and grounds'), l0=await act('Lifts'), m0=await act('Repairs and maintenance');
+r=await as('kadri',`update invoices set status='Approved' where id=$1 returning id`,[spl]);ok(!r.error,'Approved');
+ok(await act('Cleaning and grounds')-c0===480&&await act('Lifts')-l0===480&&await act('Repairs and maintenance')-m0===240,'Approving adds each part to its own heading: £480, £480 and £240');
+r=await as('kadri',`update invoices set amount=1, amend_note='late change' where id=$1 returning id`,[spl]);ok(r.error,'An approved invoice cannot be amended');
+r=await as('priya',`select heading, schedule, amount from public.building_spend($1) where supplier='Brightside Cleaning'`,[S]);ok(!r.error&&r.some(x=>x.schedule==='Car park'&&+x.amount===240),'The leaseholder sees each part under its heading and schedule');
+
+// V14.3: contractor accounts see only their own works orders
+const NW=(await db.query(`select id from contractors where name='Northway Lifts'`)).rows[0].id;
+ids.ravi='10000000-0000-0000-0000-0000000000c1';await db.query('insert into auth.users values ($1,$2)',[ids.ravi,'northway@x']);
+await db.query(`insert into profiles(id,org_id,full_name,short_name,role,title,contractor_id,email) values ($1,$2,'Ravi Shah','Ravi','contractor','Contractor, Northway Lifts',$3,'northway@jfm.example')`,[ids.ravi,ORG,NW]);
+ok(n(await as('ravi','select id from buildings'))===0&&n(await as('ravi','select id from units'))===0&&n(await as('ravi','select id from invoices'))===0,'A contractor sees no buildings, flats or invoices');
+r=await as('kadri',`insert into purchase_orders(building_id,contractor_id,scope,heading,amount,schedule) values ($1,$2,'Lift 1 door rollers','Lifts',290,'Schedule B, Block') returning id, cx_sent, cx_status`,[S,NW]);const cpo=r[0]?.id;
+ok(!r.error&&r[0].cx_sent&&r[0].cx_status==='New','Issuing an order sends it to the contractor account');
+ok(n(await as('ravi',`select id from notifications where body like 'New works order%'`))>=1,'The contractor is notified of the new order');
+r=await as('ravi',`select public.cx_portal() p`);const P=r[0]?.p;
+ok(!r.error&&P.orders.some(o=>o.id===cpo)&&P.orders.every(o=>o.contractor_id===NW)&&P.c.name==='Northway Lifts','The contractor account shows only their own orders');
+r=await as('ravi',`select id from purchase_orders where contractor_id<>$1`,[NW]);ok(n(r)===0,'They cannot read another contractor\'s orders');
+r=await as('ravi',`select public.cx_all()`);ok(r.error,'They cannot open JFM\'s contractor records');
+r=await as('ravi',`update purchase_orders set amount=1 where id=$1 returning id`,[cpo]);ok(r.error||n(r)===0,'They cannot change an order');
+r=await as('ravi',`select public.cx_progress($1,'In progress','Rollers fitted to floors 1 to 3',60) p`,[cpo]);ok(!r.error&&r[0].p.cx_pct===60,'They post progress with a note');
+ok(n(await as('kadri',`select id from notifications where body like 'Northway Lifts updated works order%'`))>=1,'JFM is told about the progress');
+r=await as('ravi',`select public.cx_invoice($1,'NL-4471',current_date,290,'All done','NL-4471.pdf',null) v`,[cpo]);
+ok(!r.error&&r[0].v.from_contractor&&r[0].v.status==='Awaiting approval'&&r[0].v.splits?.[0]?.schedule==='Schedule B, Block','Their invoice goes to approvals against the order, with its schedule');
+ok((await db.query(`select status, cx_status from purchase_orders where id=$1`,[cpo])).rows[0].status==='Invoiced','Uploading the invoice closes the order');
+r=await as('ravi',`select public.cx_invoice($1,'NL-4472',current_date,10,'','x.pdf',null)`,[cpo]);ok(r.error,'A closed order cannot take another invoice');
+r=await as('ravi',`update invoices set status='Approved' where po_id=$1 returning id`,[cpo]);ok(r.error||n(r)===0,'A contractor cannot approve their own invoice');
+r=await as('kadri',`select public.cx_staff_msg($1,'Please sign in with the concierge') m`,[NW]);ok(!r.error,'JFM messages the contractor');
+r=await as('ravi',`select public.cx_msg('Will do') m`);ok(!r.error&&n(await as('ravi','select id from cx_msgs'))===2,'The contractor replies and sees the thread');
+ok(n(await as('priya','select id from cx_msgs'))===0,'Residents see no contractor messages');
+r=await as('ravi',`select public.cx_workers('[{"name":"Jon Pike","role":"Engineer","card":"CSCS 1"}]'::jsonb,'{"phone":"07700 900101"}'::jsonb) c`);ok(!r.error&&r[0].c.workers.length===1,'The contractor keeps their own workers list');
 console.log(fails?`\n${fails} FAILED`:'\nAll checks passed');process.exit(fails?1:0);

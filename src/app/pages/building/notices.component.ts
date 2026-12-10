@@ -29,7 +29,7 @@ import { Ui } from '../../shared/ui';
       }
       @for (n of list(); track n.id) {
         <div class="nt" [class.pin]="n.pinned"><b>{{ n.pinned ? '📌 ' : '' }}{{ n.title }}</b> <span class="pill">{{ n.audience }}</span>@if (n.ends && n.ends < today()) { <span class="pill">Ended</span> }
-          <p class="wrap">{{ n.body }}</p><p class="small muted">{{ when(n.created_at) }}@if (n.emailed) { · emailed }@if (n.ends) { · until {{ fmtDate(n.ends) }} } · read by {{ readCount(n.id) }} of {{ reach(n) }}</p>
+          <p class="wrap">{{ n.body }}</p><p class="small muted">{{ when(n.created_at) }}@if (n.emailed) { · emailed }@if (n.ends) { · until {{ fmtDate(n.ends) }} } · acknowledged by {{ readCount(n.id) }} of {{ reach(n) }}</p>
           <div class="actions"><ion-button size="small" fill="clear" (click)="pin(n)">{{ n.pinned ? 'Unpin' : 'Pin' }}</ion-button><ion-button size="small" fill="clear" color="danger" (click)="remove(n)">Take down</ion-button></div></div>
       } @empty { <p class="muted small">No notices yet.</p> }
     </div>
@@ -37,7 +37,7 @@ import { Ui } from '../../shared/ui';
     @for (n of list(); track n.id) {
       <div class="card-pad nt" [class.pin]="n.pinned" [class.unread]="!isRead(n.id)">
         <b>{{ n.pinned ? '📌 ' : '' }}{{ n.title }}</b><p class="wrap">{{ n.body }}</p><p class="small muted">{{ when(n.created_at) }}</p>
-        @if (!isRead(n.id)) { <ion-button size="small" fill="outline" (click)="read(n)">Mark as read</ion-button> }
+        @if (!isRead(n.id)) { <ion-button size="small" (click)="read(n)">Acknowledge</ion-button> } @else { <span class="pill success">✓ Acknowledged {{ readAt(n.id) }}</span> }
       </div>
     }
   }`,
@@ -70,6 +70,7 @@ export class NoticesComponent implements OnDestroy {
   async load() { const id = this.b().id; const [n, r] = await Promise.all([this.api.list<BoardNotice>('notices', id), this.api.noticeReads(id)]); this.notices.set(n); this.reads.set(r); }
   readCount(id: string) { return this.reads().filter(r => r.notice_id === id).length; }
   reach(n: BoardNotice) { return this.units().filter(u => u.leaseholder).length + (n.audience === 'All residents' ? this.units().filter(u => u.tenant).length : 0); }
+  readAt(id: string) { const r = this.reads().find(x => x.notice_id === id && x.profile_id === this.session.me()?.id); return r ? when(r.read_at) : ''; }
   isRead(id: string) { return this.reads().some(r => r.notice_id === id && r.profile_id === this.session.me()?.id); }
   async post() {
     const f = this.f; if (!f.title.trim() || !f.body.trim()) return this.ui.say('Add a title and the notice.', true);
@@ -83,5 +84,5 @@ export class NoticesComponent implements OnDestroy {
   }
   async pin(n: BoardNotice) { if (await this.ui.run(() => this.api.update<BoardNotice>('notices', n.id, { pinned: !n.pinned }))) this.load(); }
   async remove(n: BoardNotice) { if (await this.ui.sure('Take this notice down?', [['Notice', n.title]], 'Yes, take down') && await this.ui.run(() => this.api.update<BoardNotice>('notices', n.id, { ends: today() < n.created_at.slice(0, 10) ? today() : new Date(Date.now() - 864e5).toISOString().slice(0, 10) }), 'Taken down')) this.load(); }
-  async read(n: BoardNotice) { await this.ui.run(() => this.api.readNotice(n.id)); this.load(); }
+  async read(n: BoardNotice) { await this.ui.run(() => this.api.readNotice(n.id), 'Acknowledged'); this.load(); }
 }

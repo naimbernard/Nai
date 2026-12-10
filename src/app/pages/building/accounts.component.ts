@@ -1,8 +1,8 @@
 import { Component, computed, effect, inject, input, OnDestroy, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { IonButton, IonInput, IonItem, IonLabel, IonList, IonSelect, IonSelectOption, IonTextarea } from '@ionic/angular';
+import { IonButton, IonInput, IonItem, IonLabel, IonList, IonSelect, IonSelectOption, IonTextarea, ModalController } from '@ionic/angular';
 import { DataApi } from '../../core/api';
-import { AccFigs, AccountsVersion, Building, BudgetLine, Contractor, Invoice, isTop, LIMIT, Profile, PurchaseOrder, Task, Unit, yearEndOf } from '../../core/models';
+import { AccFigs, AccountsVersion, Building, BudgetLine, Contractor, Invoice, invParts, isTop, LIMIT, Profile, PurchaseOrder, Task, Unit, yearEndOf } from '../../core/models';
 import { Session } from '../../core/session';
 import { addDays } from '../../shared/dates';
 import { styledExcel } from '../../shared/excel';
@@ -14,6 +14,10 @@ import { AccCheck, ACC_LAYOUT, checkAccounts, diffFigs } from '../../shared/acco
 const m2 = (n: number) => new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' }).format(n);
 
 /** Accounts tab for staff: budget this year and previous years, supplier invoices with approvals, purchase orders, contractors, arrears. */
+import { raiseOrder } from '../../shared/raise-order.component';
+import { editInvoice } from '../../shared/invoice-edit.component';
+import { Decisions } from '../../shared/decisions';
+import { worksOrderPdf } from '../../shared/works-order-pdf';
 @Component({
   selector: 'app-accounts',
   imports: [FormsModule, IonList, IonItem, IonLabel, IonButton, IonInput, IonSelect, IonSelectOption, IonTextarea],
@@ -37,33 +41,33 @@ const m2 = (n: number) => new Intl.NumberFormat('en-GB', { style: 'currency', cu
     </div>
     <div class="tablewrap"><table>
       <thead><tr><th>Heading</th><th class="n">Budget</th><th class="n">{{ live() ? 'Spent' : 'Actual' }}</th><th class="n">Variance</th></tr></thead>
-      <tbody>@for (h of lines(); track h.id) { <tr class="tap" [class.sel]="head() === h.heading" (click)="head.set(head() === h.heading ? null : h.heading)"><td>{{ h.heading }}</td><td class="n">{{ money(h.budget) }}</td><td class="n">{{ money(h.actual) }}</td><td class="n" [class.bad]="h.actual > h.budget">{{ h.actual > h.budget ? 'Over ' + money(h.actual - h.budget) : money(h.budget - h.actual) + ' under' }}</td></tr> }</tbody>
+      <tbody>@for (h of lines(); track h.id) {
+        <tr class="tap" [class.sel]="head() === h.heading" (click)="head.set(head() === h.heading ? null : h.heading)" [attr.aria-expanded]="head() === h.heading"><td><span class="caret">{{ head() === h.heading ? '▾' : '▸' }}</span>{{ h.heading }}</td><td class="n">{{ money(h.budget) }}</td><td class="n">{{ money(h.actual) }}</td><td class="n" [class.bad]="h.actual > h.budget">{{ h.actual > h.budget ? 'Over ' + money(h.actual - h.budget) : money(h.budget - h.actual) + ' under' }}</td></tr>
+        @if (head() === h.heading && hd(); as d) {
+          <tr class="exp"><td colspan="4">
+            <div class="bdhead"><b>What makes up {{ money2(d.h.actual) }} spent on {{ d.h.heading }}</b><div class="actions" style="margin:0"><ion-button size="small" fill="outline" (click)="headExcel(d)">This heading, Excel</ion-button><ion-button size="small" fill="clear" (click)="head.set(null)">Close</ion-button></div></div>
+            <div class="bd scroll"><table class="stack">
+              <thead><tr><th>Date</th><th>Invoice no.</th><th>Contractor</th><th>Works order</th><th class="n">Amount</th><th>Status</th></tr></thead>
+              <tbody>
+                @for (v of d.spent; track v.id) { <tr><td>{{ fmtDate(v.date) }}</td><td><b>{{ v.inv_no || 'Not given' }}</b></td><td>{{ v.supplier }}@if (v.description) { <div class="small muted">{{ v.description }}</div> }</td><td>@if (poOf(v.po_id); as p) { <b>{{ p.ref }}</b><div class="small muted">{{ p.scope }}</div> } @else { <span class="muted">None</span> }</td><td class="n">{{ money2(v.amount) }}@if (v.split) { <div class="small muted">part of {{ money2(v.whole) }}{{ v.sched ? ' · ' + v.sched : '' }}</div> }</td><td>{{ invLabel(v) }}</td></tr> }
+                @if (d.before > 0) { <tr class="muted"><td>Before the platform</td><td>Not itemised</td><td>Brought over from Blockman</td><td></td><td class="n">{{ money2(d.before) }}</td><td>In the opening figures</td></tr> }
+                @if (!d.spent.length && d.before <= 0) { <tr><td colspan="6" class="muted">Nothing spent on this heading yet.</td></tr> }
+              </tbody>
+              <tfoot><tr><td colspan="4"><b>Spent {{ live() ? 'to date' : '' }}</b></td><td class="n"><b>{{ money2(d.h.actual) }}</b></td><td></td></tr></tfoot>
+            </table></div>
+            @if (d.wait.length) { <p class="small"><b>Waiting for approval, not counted yet:</b> @for (v of d.wait; track v.id; let last = $last) { {{ v.inv_no || 'no number' }} {{ v.supplier }} {{ money2(v.amount) }}{{ last ? '' : '; ' }} }</p> }
+            <ul class="facts">
+              @if (live()) { <li>Committed on open orders: <b>{{ money(d.committed) }}</b>@for (p of d.openPo; track p.id) { · {{ p.ref }} {{ conName(p.contractor_id) }} {{ money(p.amount) }} }</li>
+                <li>Remaining after orders: <b [class.bad]="d.after < 0">{{ money(d.after) }}</b></li>
+                <li [class.bad]="d.forecast > d.h.budget">Forecast for the year at the current rate: <b>{{ money(d.forecast) }}</b>{{ d.forecast > d.h.budget ? ', over by ' + money(d.forecast - d.h.budget) : '' }}</li> }
+              <li>Per flat: <b>{{ money2(d.perFlat) }}</b> budget, {{ money2(d.spentFlat) }} spent ({{ units().length || b().units_count }} flats)</li>
+              @if (d.prev.length) { <li>Earlier years: @for (p of d.prev; track p.year_end; let last = $last) { {{ fmtDate(p.year_end).slice(-4) }} {{ money(p.actual) }} of {{ money(p.budget) }}{{ last ? '' : '; ' }} }</li> }
+            </ul>
+          </td></tr>
+        }
+      }</tbody>
     </table></div>
     <p class="muted small">{{ live() ? 'This year updates as invoices are approved.' : 'Previous year: figures as closed in the accounts.' }} Tap a heading for its detail. Invoices and orders below are for the year chosen.</p>
-    @if (hd(); as d) {
-      <div class="card-pad hd">
-        <div class="row-head"><h3>{{ d.h.heading }}, year to {{ fmtDate(year()) }}</h3><div class="actions" style="margin:0"><ion-button size="small" fill="outline" (click)="headExcel(d)">This heading, Excel</ion-button><ion-button size="small" fill="clear" (click)="head.set(null)">Close</ion-button></div></div>
-        <div class="tiles three">
-          <div class="tile"><span>Budget</span><b>{{ money(d.h.budget) }}</b></div>
-          <div class="tile"><span>{{ live() ? 'Spent to date' : 'Actual' }}</span><b>{{ money(d.h.actual) }}</b></div>
-          <div class="tile" [class.alert]="d.after < 0"><span>{{ live() ? 'Remaining after orders' : d.h.budget >= d.h.actual ? 'Under budget' : 'Over budget' }}</span><b>{{ money(live() ? d.after : abs(d.h.budget - d.h.actual)) }}</b></div>
-        </div>
-        <ul class="facts">
-          @if (live()) {
-            <li>Committed on open orders: <b>{{ money(d.committed) }}</b></li>
-            <li>Waiting for approval: <b>{{ money(d.waiting) }}</b>{{ d.waitN ? ' (' + d.waitN + ' invoice' + (d.waitN === 1 ? '' : 's') + ')' : '' }}</li>
-            <li [class.bad]="d.forecast > d.h.budget">Forecast for the year at the current rate: <b>{{ money(d.forecast) }}</b>{{ d.forecast > d.h.budget ? ', over by ' + money(d.forecast - d.h.budget) : '' }}</li>
-          }
-          <li>Per flat: <b>{{ money2(d.perFlat) }}</b> budget, {{ money2(d.spentFlat) }} spent ({{ units().length || b().units_count }} flats)</li>
-          @if (d.before > 0) { <li>Spent before records were kept on the platform (brought over from Blockman): <b>{{ money(d.before) }}</b></li> }
-          @if (d.prev.length) { <li>Earlier years: @for (p of d.prev; track p.year_end; let last = $last) { {{ fmtDate(p.year_end).slice(-4) }} {{ money(p.actual) }} of {{ money(p.budget) }}{{ last ? '' : '; ' }} }</li> }
-        </ul>
-        <h4>Invoices ({{ d.inv.length }})</h4>
-        @for (v of d.inv; track v.id) { <p class="small">{{ fmtDate(v.date) }} · {{ v.supplier }} · <b>{{ money2(v.amount) }}</b> · {{ invLabel(v) }}@if (v.description) { · {{ v.description }} }</p> } @empty { <p class="small muted">None.</p> }
-        <h4>Purchase orders ({{ d.po.length }})</h4>
-        @for (p of d.po; track p.id) { <p class="small">{{ p.ref }} · {{ conName(p.contractor_id) }} · <b>{{ money(p.amount) }}</b> + VAT · {{ p.status }}</p> } @empty { <p class="small muted">None.</p> }
-      </div>
-    }
   </div>
 
   @if (live()) {
@@ -98,32 +102,21 @@ const m2 = (n: number) => new Intl.NumberFormat('en-GB', { style: 'currency', cu
   }
 
   <div class="card-pad">
-    <div class="row-head"><h2>Supplier invoices</h2><ion-button size="small" fill="outline" (click)="invForm.set(invForm() ? null : blankInv())">{{ invForm() ? 'Cancel' : 'Add invoice' }}</ion-button></div>
+    <div class="row-head"><h2>Supplier invoices</h2><ion-button size="small" fill="outline" (click)="addInv()">Add invoice</ion-button></div>
     <p class="muted small">{{ yInv().length }} invoice{{ yInv().length === 1 ? '' : 's' }}, {{ money(sum(yInv())) }}. Managers approve up to {{ money(limit) }}. Anything above goes to a named approver.</p>
-    @if (invForm(); as f) {
-      <div class="card-pad">
-        <div class="grid2">
-          <ion-select label="Supplier" labelPlacement="stacked" interface="popover" [(ngModel)]="f.contractor_id" (ionChange)="pickSupplier(f)">@for (c of contractors(); track c.id) { <ion-select-option [value]="c.id">{{ c.name }}</ion-select-option> }<ion-select-option value="">Other supplier</ion-select-option></ion-select>
-          @if (!f.contractor_id) { <ion-input label="Supplier name" labelPlacement="stacked" [(ngModel)]="f.supplier" /> }
-          <ion-select label="Budget heading" labelPlacement="stacked" interface="popover" [(ngModel)]="f.heading">@for (h of heads(); track h) { <ion-select-option [value]="h">{{ h }}</ion-select-option> }</ion-select>
-          <ion-input label="Amount (£)" labelPlacement="stacked" type="number" min="0.01" step="0.01" [(ngModel)]="f.amount" />
-          <ion-input label="Invoice date" labelPlacement="stacked" type="date" [max]="today()" [(ngModel)]="f.date" />
-          <ion-select label="Against purchase order" labelPlacement="stacked" interface="popover" [(ngModel)]="f.po_id" (ionChange)="pickPo(f)"><ion-select-option [value]="null">None</ion-select-option>@for (p of openPos(); track p.id) { <ion-select-option [value]="p.id">{{ p.ref }} · {{ conName(p.contractor_id) }} · {{ money(p.amount) }}</ion-select-option> }</ion-select>
-          @if ((+f.amount || 0) > limit) { <ion-select label="Approver (over £5,000)" labelPlacement="stacked" interface="popover" [(ngModel)]="f.approver_id">@for (p of approvers(); track p.id) { <ion-select-option [value]="p.id">{{ p.short_name }} ({{ p.title }})</ion-select-option> }</ion-select> }
-        </div>
-        <ion-textarea label="What it is for" labelPlacement="stacked" [(ngModel)]="f.description" [autoGrow]="true" />
-        @if (poWarn(f); as w) { <p class="warn">{{ w }}</p> }
-        <div class="actions"><ion-button (click)="saveInv()">Save invoice</ion-button></div>
-      </div>
-    }
+    <p class="muted small">Every invoice is against a works order. If there was none, raise one retrospectively from the invoice. Invoices can be amended and split across headings and schedules until they are approved.</p>
+    @if (bySchedule().length > 1 || (bySchedule()[0] && bySchedule()[0].k !== 'No schedule')) { <p class="small">Spent by schedule: @for (x of bySchedule(); track x.k; let last = $last) { <span class="part">{{ x.k }} <b>{{ money2(x.n) }}</b></span> }</p> }
     <ion-list lines="full">
       @for (v of yInv(); track v.id) {
         <ion-item><ion-label class="ion-text-wrap">
-          <h3>{{ money2(v.amount) }} · {{ v.supplier }}</h3>
-          <p>{{ fmtDate(v.date) }} · {{ v.heading }}@if (v.description) { · {{ v.description }} }@if (v.po_id) { · order {{ poRef(v.po_id) }} }</p>
+          <h3>{{ money2(v.amount) }} · {{ v.supplier }}@if (v.inv_no) { · <span class="muted">Invoice {{ v.inv_no }}</span> }</h3>
+          <p>{{ fmtDate(v.date) }} · {{ v.splits?.length ? 'Split' : v.heading }}@if (v.description) { · {{ v.description }} } · @if (v.po_id) { order {{ poRef(v.po_id) }}{{ poOf(v.po_id)?.retro ? ' (retrospective)' : '' }} } @else { <span class="nopo">No works order</span> }</p>
+          @if (v.splits?.length) { <p class="small">@for (p of v.splits; track $index) { <span class="part">{{ p.heading }}{{ p.schedule ? ' · ' + p.schedule : '' }} <b>{{ money2(+p.amount) }}</b></span> }</p> }
+          @if (v.amended_at) { <p class="small amended">Amended {{ v.amend_log?.length ?? 1 }} time{{ (v.amend_log?.length ?? 1) === 1 ? '' : 's' }}, last by {{ name(v.amended_by ?? null) }} on {{ stamp(v.amended_at) }}: "{{ v.amend_note }}"</p> }
           <p>Entered by {{ name(v.requested_by) }}@if (v.approver_id) { · approver {{ name(v.approver_id) }} }@if (v.decided_by) { · {{ v.status === 'Rejected' ? 'rejected' : 'approved' }} by {{ name(v.decided_by) }} }@if (v.reason) { · "{{ v.reason }}" }</p>
           <div class="actions"><span [class]="'pill ' + invTone(v)">{{ invLabel(v) }}</span>
-            @if (v.status === 'Awaiting approval' && canDecide(v)) { <ion-button size="small" (click)="decideInv(v, true)">Approve</ion-button><ion-button size="small" fill="outline" color="danger" (click)="decideInv(v, false)">Reject</ion-button> }
+            @if (v.status === 'Awaiting approval') { <ion-button size="small" fill="outline" (click)="amend(v)">{{ v.po_id ? 'Amend' : 'Amend and add works order' }}</ion-button> }
+            @if (v.status === 'Awaiting approval' && canDecide(v)) { <ion-button size="small" (click)="decideInv(v, true)" [disabled]="!v.po_id">Approve</ion-button><ion-button size="small" fill="outline" color="danger" (click)="decideInv(v, false)">Reject</ion-button> }
             @if (v.status === 'Awaiting approval' && !canDecide(v)) { <span class="small muted">Waiting for {{ v.approver_id ? name(v.approver_id) : 'a manager' }}</span> }
             @if (v.status === 'Approved') { <ion-button size="small" fill="outline" (click)="paid(v)">Mark paid</ion-button> }
           </div>
@@ -133,7 +126,7 @@ const m2 = (n: number) => new Intl.NumberFormat('en-GB', { style: 'currency', cu
   </div>
 
   <div class="card-pad">
-    <div class="row-head"><h2>Purchase orders</h2><div class="actions" style="margin:0"><span class="pill">{{ money(committed()) }} committed</span><ion-button size="small" fill="outline" (click)="poForm.set(poForm() ? null : blankPo(null))">{{ poForm() ? 'Cancel' : 'Raise order' }}</ion-button></div></div>
+    <div class="row-head"><h2>Purchase orders</h2><div class="actions" style="margin:0"><span class="pill">{{ money(committed()) }} committed</span><ion-button size="small" fill="outline" (click)="raise(null)">{{ poForm() ? 'Cancel' : 'Raise order' }}</ion-button></div></div>
     @if (poForm(); as f) {
       <div class="card-pad">
         <div class="grid2">
@@ -152,13 +145,15 @@ const m2 = (n: number) => new Intl.NumberFormat('en-GB', { style: 'currency', cu
     <ion-list lines="full">
       @for (p of yPo(); track p.id) {
         <ion-item><ion-label class="ion-text-wrap">
-          <h3>{{ p.ref }} · {{ conName(p.contractor_id) }} · {{ money(p.amount) }} + VAT</h3>
+          <h3>Works order {{ p.ref }} · {{ conName(p.contractor_id) }} · {{ money2(+p.amount) }} + VAT</h3>
           <p>{{ p.scope }}</p>
+          @if ((p.lines?.length ?? 0) > 1) { <p class="small">@for (l of p.lines; track $index; let last = $last) { {{ l.d }} {{ l.qty }} × {{ money2(l.price) }}{{ last ? '' : ' · ' }} }</p> }
+          @if (p.quote_ref || p.invoice_to) { <p class="small muted">{{ p.quote_ref ? 'Quote ' + p.quote_ref : '' }}{{ p.quote_ref && p.invoice_to ? ' · ' : '' }}{{ p.invoice_to ? 'Invoice to ' + p.invoice_to : '' }}</p> }
           <p>{{ p.heading }}@if (p.needed_by) { · needed by {{ fmtDate(p.needed_by) }} } · raised by {{ name(p.raised_by) }}@if (p.task_id) { · for {{ taskTitle(p.task_id) }} }@if (p.reason) { · "{{ p.reason }}" }</p>
           <div class="actions"><span [class]="'pill ' + poTone(p)">{{ p.status }}</span>
             @if (p.status === 'Awaiting approval' && top()) { <ion-button size="small" (click)="decidePo(p, true)">Approve</ion-button><ion-button size="small" fill="outline" color="danger" (click)="decidePo(p, false)">Reject</ion-button> }
-            @if (p.status === 'Issued' || p.status === 'Invoiced') { <ion-button size="small" fill="outline" (click)="poPdf(p)">Order PDF</ion-button> }
-            @if (p.status === 'Issued') { <ion-button size="small" fill="clear" (click)="cancelPo(p)">Cancel</ion-button> }
+            @if (p.status !== 'Rejected' && p.status !== 'Cancelled') { <ion-button size="small" fill="outline" (click)="poPdf(p)">Works order PDF</ion-button> }
+            @if (p.status === 'Issued') { <ion-button size="small" fill="outline" (click)="addInv(p.id)">Record invoice</ion-button><ion-button size="small" fill="clear" (click)="cancelPo(p)">Cancel</ion-button> }@if (p.retro) { <span class="pill warning">Retrospective</span> }
           </div>
         </ion-label></ion-item>
       } @empty { <ion-item><ion-label class="muted">No orders in this year.</ion-label></ion-item> }
@@ -199,16 +194,19 @@ const m2 = (n: number) => new Intl.NumberFormat('en-GB', { style: 'currency', cu
       @empty { <ion-item><ion-label class="muted">Nobody has asked yet.</ion-label></ion-item> }
     </ion-list>
   </div>`,
-  styles: [`.chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0; } .chip { border: 1px solid var(--ion-color-light-shade); background: none; border-radius: 999px; padding: 4px 10px; font: inherit; font-size: 13px; color: var(--ion-text-color); cursor: pointer; }
+  styles: [`.part { display: inline-block; background: var(--accent-soft); border-radius: 999px; padding: 2px 9px; margin: 2px 4px 2px 0; font-size: 12px; } .amended { color: var(--warn); } .nopo { color: var(--crit); font-weight: 600; }
+    .chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0; } .chip { border: 1px solid var(--ion-color-light-shade); background: none; border-radius: 999px; padding: 4px 10px; font: inherit; font-size: 13px; color: var(--ion-text-color); cursor: pointer; }
     .chip.on { background: var(--ion-color-primary); color: var(--ion-color-primary-contrast); border-color: var(--ion-color-primary); } .tiles.three { margin: 8px 0 12px; }
     .tablewrap { overflow-x: auto; } table { width: 100%; border-collapse: collapse; font-size: 14px; } th { text-align: left; color: var(--ion-color-medium); font-size: 12px; padding: 6px 8px; border-bottom: 1px solid var(--ion-color-light-shade); } td { padding: 8px; border-bottom: 1px solid var(--ion-color-light); }
     .n { text-align: right; } .bad { color: var(--crit); font-weight: 600; } .warn { background: var(--warn-bg); border-radius: 10px; padding: 8px 12px; } .tiles { margin-bottom: 12px; }
     tr.tap { cursor: pointer; transition: background .15s; } tr.tap:hover { background: var(--ion-color-light); } tr.sel { background: rgba(157,195,60,.18); }
+.caret { display: inline-block; width: 16px; color: var(--muted); } tr.exp > td { background: var(--surface-2, rgba(127,127,127,.06)); padding: 12px 14px 14px; } .bdhead { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; } .bd table { width: 100%; font-size: 13px; } .bd td, .bd th { padding: 6px 8px; vertical-align: top; } .bd tfoot td { border-top: 2px solid var(--line); }
     .hd { border: 1px solid var(--ion-color-light-shade); margin-top: 10px; } .facts { margin: 6px 0 10px; padding-left: 18px; } .facts li { margin: 3px 0; } h4 { margin: 12px 0 4px; font-size: 14px; }`],
 })
 export class AccountsComponent implements OnDestroy {
   private api = inject(DataApi);
   private ui = inject(Ui);
+  private modal = inject(ModalController); private dec = inject(Decisions);
   private session = inject(Session);
   readonly b = input.required<Building>();
   readonly budget = input<BudgetLine[]>([]);
@@ -221,7 +219,7 @@ export class AccountsComponent implements OnDestroy {
   readonly thisYear = yearEndOf(today());
   readonly year = signal(this.thisYear);
   readonly invoices = signal<Invoice[]>([]); readonly pos = signal<PurchaseOrder[]>([]); readonly contractors = signal<Contractor[]>([]);
-  readonly invForm = signal<any>(null); readonly poForm = signal<any>(null); readonly conForm = signal<Partial<Contractor> | null>(null);
+  readonly poForm = signal<any>(null); readonly conForm = signal<Partial<Contractor> | null>(null);
   readonly top = computed(() => isTop(this.session.me()));
   readonly years = computed(() => [...new Set(this.budget().map(h => h.year_end))].sort().reverse());
   readonly live = computed(() => this.year() === this.thisYear);
@@ -245,12 +243,15 @@ export class AccountsComponent implements OnDestroy {
   /** Everything about one budget heading for the year chosen. */
   readonly hd = computed(() => {
     const name = this.head(), h = this.lines().find(x => x.heading === name); if (!h) return null;
-    const inv = this.yInv().filter(v => v.heading === h.heading), po = this.yPo().filter(p => p.heading === h.heading);
+    const inv = this.yInv().flatMap(v => { const P = invParts(v).filter(p => p.heading === h.heading); if (!P.length) return [];
+      const part = Math.round(P.reduce((n, p) => n + p.amount, 0) * 100) / 100, sched = [...new Set(P.map(p => p.schedule).filter(Boolean))].join(', ');
+      return [{ ...v, amount: part, whole: +v.amount, sched, split: !!v.splits?.length }]; }), po = this.yPo().filter(p => p.heading === h.heading);
     const committed = po.filter(p => p.status === 'Issued').reduce((s, p) => s + +p.amount, 0), wait = inv.filter(v => v.status === 'Awaiting approval');
     const approved = inv.filter(v => v.status === 'Approved' || v.status === 'Paid').reduce((s, v) => s + +v.amount, 0);
     const start = new Date(addDays(this.year(), -365) + 'T00:00:00Z').getTime(), frac = Math.min(1, Math.max(1 / 365, (Date.now() - start) / (365 * 864e5)));
     const flats = this.units().length || this.b().units_count || 1;
-    return { h, inv, po, committed, waiting: wait.reduce((s, v) => s + +v.amount, 0), waitN: wait.length, after: h.budget - h.actual - committed,
+    const spent = inv.filter(v => v.status === 'Approved' || v.status === 'Paid').sort((a, z) => a.date.localeCompare(z.date));
+    return { h, inv, po, spent, wait, openPo: po.filter(p => p.status === 'Issued'), committed, waiting: wait.reduce((s, v) => s + +v.amount, 0), waitN: wait.length, after: h.budget - h.actual - committed,
       forecast: Math.round(h.actual / frac), perFlat: h.budget / flats, spentFlat: h.actual / flats, before: Math.round((h.actual - approved) * 100) / 100,
       prev: this.budget().filter(x => x.heading === h.heading && x.year_end < this.year()).sort((a, z) => z.year_end.localeCompare(a.year_end)).slice(0, 3) };
   });
@@ -258,7 +259,7 @@ export class AccountsComponent implements OnDestroy {
   constructor() {
     effect(() => { this.b(); this.load(); });
     effect(() => { this.year(); this.head.set(null); });
-    effect(() => { const id = this.poFor(); if (id) { this.poForm.set(this.blankPo(id)); this.year.set(this.thisYear); } });
+    effect(() => { const id = this.poFor(); if (id) { this.year.set(this.thisYear); setTimeout(() => this.raise(id)); } });
   }
   ngOnDestroy() { this.off(); }
   async load() {
@@ -271,7 +272,8 @@ export class AccountsComponent implements OnDestroy {
     const yr = 'year to ' + fmtDate(this.year());
     styledExcel(`Heading_${fileSafe(d.h.heading)}_${fileSafe(this.b().name)}_${this.year()}`, this.session.label(), [
       { name: 'Summary', title: `${this.b().name}, ${d.h.heading}, ${yr}`, head: ['Item', 'Amount'], money: [1], rows: [['Budget', +d.h.budget], ['Spent', +d.h.actual], ['Committed on open orders', d.committed], ['Waiting for approval', d.waiting], ['Remaining after orders', d.after], ['Forecast at current rate', d.forecast], ['Per flat, budget', d.perFlat], ['Per flat, spent', d.spentFlat], ['Spent before records were kept on the platform', Math.max(0, d.before)]] },
-      { name: 'Invoices', title: `Invoices, ${d.h.heading}`, head: ['Date', 'Supplier', 'Description', 'Amount', 'Status'], money: [3], total: true, rows: d.inv.map(v => [v.date, v.supplier, v.description ?? '', +v.amount, v.status === 'Approved' ? 'Approved, not paid' : v.status]) },
+      { name: 'Spent breakdown', title: `What makes up spent, ${d.h.heading}`, head: ['Date', 'Invoice no.', 'Contractor', 'Works order', 'Description', 'Amount', 'Status'], money: [5], total: true, rows: [...d.spent.map(v => { const p = this.poOf(v.po_id); return [v.date, v.inv_no ?? '', v.supplier, p ? `${p.ref} ${p.scope}` : '', v.description ?? '', +v.amount, v.status === 'Approved' ? 'Approved, not paid' : v.status]; }), ...(d.before > 0 ? [['', 'Not itemised', 'Brought over from Blockman', '', 'Spent before the platform', d.before, 'Opening figures']] : [])] },
+      { name: 'All invoices', title: `Invoices, ${d.h.heading}`, head: ['Date', 'Invoice no.', 'Supplier', 'Description', 'Amount', 'Status'], money: [4], total: true, rows: d.inv.map(v => [v.date, v.inv_no ?? '', v.supplier, v.description ?? '', +v.amount, v.status === 'Approved' ? 'Approved, not paid' : v.status]) },
       { name: 'Purchase orders', title: `Purchase orders, ${d.h.heading}`, head: ['Order', 'Contractor', 'Scope', 'Amount (net)', 'Status'], money: [3], total: true, rows: d.po.map(p => [p.ref, this.conName(p.contractor_id), p.scope, +p.amount, p.status]) },
       { name: 'Earlier years', title: `Earlier years, ${d.h.heading}`, head: ['Year to', 'Budget', 'Actual', 'Variance'], money: [1, 2, 3], rows: d.prev.map(p => [p.year_end, +p.budget, +p.actual, +p.budget - +p.actual]) },
     ]);
@@ -305,6 +307,7 @@ export class AccountsComponent implements OnDestroy {
   sum(L: Invoice[]) { return L.reduce((s, v) => s + +v.amount, 0); }
   name(id: string | null) { const p = this.people().find(x => x.id === id); return p ? `${p.short_name} (${p.title})` : 'someone'; }
   conOf(id: string | null) { return this.contractors().find(c => c.id === id) ?? null; }
+  poOf(id: string | null) { return id ? this.pos().find(p => p.id === id) ?? null : null; }
   conName(id: string | null) { return this.conOf(id)?.name ?? 'Contractor'; }
   poRef(id: string) { return this.pos().find(p => p.id === id)?.ref ?? ''; }
   taskTitle(id: string) { return this.tasks().find(t => t.id === id)?.title ?? 'a work'; }
@@ -315,29 +318,14 @@ export class AccountsComponent implements OnDestroy {
   poTone(p: PurchaseOrder) { return p.status === 'Issued' || p.status === 'Invoiced' ? 'success' : p.status === 'Rejected' || p.status === 'Cancelled' ? 'danger' : 'warning'; }
   canDecide(v: Invoice) { return +v.amount <= LIMIT ? this.session.staff() : this.top() && (!v.approver_id || v.approver_id === this.session.me()?.id || this.session.me()?.role === 'admin'); }
 
-  blankInv() { return { contractor_id: '', supplier: '', heading: this.heads()[0], amount: null, date: today(), po_id: null, approver_id: null, description: '' }; }
-  pickPo(f: any) { const p = this.pos().find(x => x.id === f.po_id); if (p) { f.heading = p.heading; f.contractor_id = p.contractor_id; f.supplier = this.conName(p.contractor_id); if (!f.amount) f.amount = +p.amount; } }
-  pickSupplier(f: any) { const c = this.conOf(f.contractor_id); if (c) f.supplier = c.name; }
-  poWarn(f: any) { const p = this.pos().find(x => x.id === f.po_id); return p && +f.amount > +p.amount * 1.1 ? `This is more than 10% over order ${p.ref} (${money(p.amount)}). Check before saving.` : ''; }
-  async saveInv() {
-    const f = this.invForm(), amount = Math.round(Number(f.amount) * 100) / 100, supplier = (f.contractor_id ? this.conName(f.contractor_id) : f.supplier ?? '').trim();
-    if (!supplier) return this.ui.say('Choose or type the supplier.', true); if (!(amount > 0)) return this.ui.say('Enter the amount.', true);
-    if (f.date > today()) return this.ui.say('The invoice date cannot be in the future.', true);
-    if (amount > LIMIT && !f.approver_id) return this.ui.say('Choose who approves it: over £5,000 needs the CEO or a senior manager.', true);
-    if (!await this.ui.sure('Enter this invoice?', [['Supplier', supplier], ['Amount', m2(amount)], ['Heading', f.heading], ['Invoice date', fmtDate(f.date)], ['What happens', amount > LIMIT ? 'It waits for approval by ' + this.name(f.approver_id) : 'It waits for approval before it counts as spent']], 'Yes, enter it')) return;
-    const v = await this.ui.run(() => this.api.insert<Invoice>('invoices', { building_id: this.b().id, supplier, contractor_id: f.contractor_id || null, po_id: f.po_id || null, heading: f.heading, description: (f.description ?? '').trim() || null, amount, date: f.date, approver_id: amount > LIMIT ? f.approver_id : null }), 'Invoice saved');
-    if (!v) return;
-    if (amount > LIMIT && f.approver_id !== this.session.me()?.id) await this.api.notify(f.approver_id, `${this.session.label()} sent you ${m2(amount)} from ${supplier} at ${this.b().name} to approve`).catch(() => undefined);
-    this.invForm.set(null); this.load();
-  }
-  async decideInv(v: Invoice, yes: boolean) {
-    let reason: string | null = null;
-    if (yes) { if (!await this.ui.sure('Approve this invoice?', [['Supplier', v.supplier], ['Amount', m2(+v.amount)], ['Heading', v.heading], ['What happens', `${m2(+v.amount)} is added to ${v.heading} spent this year`]], 'Yes, approve')) return; }
-    else { reason = await this.ui.ask('Reject this invoice?', `${m2(+v.amount)} from ${v.supplier}. Say why, so the person who entered it knows what to do.`, { placeholder: 'Reason' }, 'Reject'); if (reason === null) return; if (!reason) return this.ui.say('Give a reason for rejecting.', true); }
-    const r = await this.ui.run(() => this.api.update<Invoice>('invoices', v.id, { status: yes ? 'Approved' : 'Rejected', reason }), yes ? 'Approved and added to spent to date' : 'Rejected');
-    if (r && v.requested_by && v.requested_by !== this.session.me()?.id) await this.api.notify(v.requested_by, `${this.session.label()} ${yes ? 'approved' : 'rejected'} ${m2(+v.amount)} from ${v.supplier}${reason ? ': ' + reason : ''}`).catch(() => undefined);
-    this.load();
-  }
+  async addInv(poId: string | null = null) { if (await editInvoice(this.modal, { buildingId: this.b().id, poId })) this.load(); }
+  async amend(v: Invoice) { if (await editInvoice(this.modal, { buildingId: this.b().id, inv: v })) this.load(); }
+  stamp(iso: string | null | undefined) { return iso ? new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' }) : ''; }
+  /** Spend by service charge schedule this year: approved and paid parts. */
+  readonly bySchedule = computed(() => { const m = new Map<string, number>();
+    for (const v of this.yInv().filter(x => x.status === 'Approved' || x.status === 'Paid')) for (const p of invParts(v)) m.set(p.schedule ?? 'No schedule', (m.get(p.schedule ?? 'No schedule') ?? 0) + p.amount);
+    return [...m.entries()].map(([k, n]) => ({ k, n: Math.round(n * 100) / 100 })).sort((a, z) => z.n - a.n); });
+  async decideInv(v: Invoice, yes: boolean) { if (await this.dec.invoice(v, yes, this.b())) this.load(); }
   async paid(v: Invoice) {
     const d = await this.ui.ask('Mark as paid?', `${m2(+v.amount)} to ${v.supplier}. Date paid (today or earlier).`, { type: 'date', value: today(), max: today() }, 'Mark paid'); if (d === null) return;
     if (d > today()) return this.ui.say('The paid date cannot be in the future.', true);
@@ -376,19 +364,21 @@ export class AccountsComponent implements OnDestroy {
     if (await this.ui.run(() => this.api.saveContractor({ ...f, name: f.name!.trim(), insurance_expiry: f.insurance_expiry || null }), 'Contractor saved')) { this.conForm.set(null); this.load(); }
   }
   poPdf(p: PurchaseOrder) {
-    const c = this.conOf(p.contractor_id), vat = Math.round(+p.amount * 20) / 100;
-    tablePdf('Purchase_order_' + (p.ref ?? p.id), 'Purchase order ' + p.ref, `${this.b().name} · issued ${fmtDate((p.decided_at ?? p.created_at).slice(0, 10))} · authorised by ${this.name(p.decided_by)}`, this.session.label(), [
-      { title: 'Contractor', head: ['Name', 'Trade', 'Email', 'Phone', 'Insurance'], body: [[c?.name ?? '', c?.trade ?? '', c?.email ?? '', c?.phone ?? '', c?.insurance_expiry ? 'Expires ' + fmtDate(c.insurance_expiry) : 'Not recorded']] },
-      { title: 'Work', head: ['Scope', 'Budget heading', 'Needed by'], body: [[p.scope, p.heading, p.needed_by ? fmtDate(p.needed_by) : 'As agreed']] },
-      { title: 'Amount', head: ['Net', 'VAT at 20%', 'Total'], body: [[m2(+p.amount), m2(vat), m2(+p.amount + vat)]] },
-      { title: 'Terms', head: ['Please note'], body: [['Quote this order number on your invoice.'], ['Work beyond this order needs a new order before it starts.'], ['Send the invoice to the building inbox: ' + (this.b().inbox_email ?? '')]] }]);
+    const me = this.people().find(x => x.id === p.raised_by) ?? this.session.me();
+    return worksOrderPdf({ p, b: this.b(), c: this.conOf(p.contractor_id), issuedBy: { name: me?.full_name ?? 'JFM', phone: me?.phone ?? null, email: (me as any)?.email ?? null }, authorisedBy: p.decided_by && p.decided_by !== p.raised_by ? this.name(p.decided_by) : null });
+  }
+  /** Raise a works order in the JFM format, linked to a work if given. */
+  async raise(taskId: string | null) {
+    const t = this.tasks().find(x => x.id === taskId);
+    await raiseOrder(this.modal, { buildingId: this.b().id, taskId, scope: t?.title ?? '', heading: t?.category === 'Safety' ? 'Fire and safety' : 'Repairs and maintenance', source: t ? 'For work: ' + t.title : undefined });
+    this.load();
   }
   excel() {
     const y = this.year(), yr = 'Year to ' + fmtDate(y), inv = this.yInv(), po = this.yPo();
     styledExcel(`Accounts_${fileSafe(this.b().name)}_${y}`, this.session.label(), [
       { name: 'Summary', title: `${this.b().name}, ${yr}`, head: ['Item', 'Amount'], money: [1], rows: [['Budget', this.sel().bud], [this.live() ? 'Spent to date' : 'Actual spend', this.sel().act], [this.live() ? 'Left to spend' : this.sel().bud >= this.sel().act ? 'Surplus' : 'Deficit', this.sel().bud - this.sel().act], ['Committed on orders', this.committed()], ['Arrears today', this.arrears()], ['Reserve fund', +this.b().reserve], ['Flats asking for Direct Debit', this.ddUnits().length]] },
       { name: 'Budget', title: `Service charge budget, ${yr}`, head: ['Heading', 'Budget', 'Actual', 'Variance', 'Status'], money: [1, 2, 3], total: true, rows: this.lines().map(h => [h.heading, +h.budget, +h.actual, +h.budget - +h.actual, h.actual > h.budget ? 'Over budget' : 'Under budget']) },
-      { name: 'Invoices', title: `Supplier invoices, ${yr}`, head: ['Date', 'Supplier', 'Heading', 'Description', 'Amount', 'Status', 'Order', 'Entered by', 'Decided by', 'Paid on'], money: [4], total: true, rows: inv.map(v => [v.date, v.supplier, v.heading, v.description ?? '', +v.amount, v.status === 'Approved' ? 'Approved, not paid' : v.status, v.po_id ? this.poRef(v.po_id) : '', this.name(v.requested_by), v.decided_by ? this.name(v.decided_by) : '', v.paid_on ?? '']) },
+      { name: 'Invoices', title: `Supplier invoices, ${yr}`, head: ['Date', 'Supplier', 'Heading and schedule', 'Description', 'Amount', 'Status', 'Order', 'Entered by', 'Decided by', 'Paid on', 'Amended'], money: [4], total: true, rows: inv.map(v => [v.date, v.supplier, invParts(v).map(p => `${p.heading}${p.schedule ? ' (' + p.schedule + ')' : ''} ${m2(p.amount)}`).join('; '), v.description ?? '', +v.amount, v.status === 'Approved' ? 'Approved, not paid' : v.status, v.po_id ? this.poRef(v.po_id) : '', this.name(v.requested_by), v.decided_by ? this.name(v.decided_by) : '', v.paid_on ?? '', (v.amend_log ?? []).map(a => `${this.stamp(a.at)} ${this.name(a.by)}: ${a.note}`).join('; ')]) },
       { name: 'Purchase orders', title: `Purchase orders, ${yr}`, head: ['Order', 'Raised', 'Contractor', 'Scope', 'Heading', 'Amount (net)', 'Status', 'Raised by', 'Authorised by'], money: [5], total: true, rows: po.map(p => [p.ref, p.created_at.slice(0, 10), this.conName(p.contractor_id), p.scope, p.heading, +p.amount, p.status, this.name(p.raised_by), p.decided_by ? this.name(p.decided_by) : '']) },
       { name: 'Arrears', title: 'Arrears today', head: ['Flat', 'Leaseholder', 'Balance'], money: [2], total: true, rows: this.owing().map(u => [u.unit, u.leaseholder, +u.balance]) },
       { name: 'Direct Debit', title: 'Leaseholders asking for Direct Debit', head: ['Flat', 'Leaseholder', 'Asked on'], rows: this.ddUnits().map(u => [u.unit, u.leaseholder, u.wants_dd!.slice(0, 10)]) },

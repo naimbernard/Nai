@@ -1,5 +1,5 @@
--- JFM V14 setup, part 2 of 12. Run the parts in order. This part runs as one step: if it fails, nothing in it is changed.
--- When it works, the result shows: Part 2 of 12 done
+-- JFM V14 setup, part 2 of 15. Run the parts in order. This part runs as one step: if it fails, nothing in it is changed.
+-- When it works, the result shows: Part 2 of 15 done
 begin;
 
 -- child tables log against their task's building
@@ -245,5 +245,5 @@ create policy task_files_write on storage.objects for insert to authenticated wi
   and exists (select 1 from public.tasks t where t.id::text = (storage.foldername(name))[2]));
 
 commit;
-select 'Part 2 of 12 done' as result;
--- END OF PART 2 OF 12
+select 'Part 2 of 15 done' as result;
+-- END OF PART 2 OF 15

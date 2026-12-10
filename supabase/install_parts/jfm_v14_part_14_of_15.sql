@@ -1,30 +1,6 @@
--- JFM V14 setup, part 11 of 12. Run the parts in order. This part runs as one step: if it fails, nothing in it is changed.
--- When it works, the result shows: Part 11 of 12 done
+-- JFM V14 setup, part 14 of 15. Run the parts in order. This part runs as one step: if it fails, nothing in it is changed.
+-- When it works, the result shows: Part 14 of 15 done
 begin;
-
-with a(k, name, cat, loc, make, months, con) as (values
- (0,'Passenger lift','Lift','Core A, all floors','Otis Gen2',12,'Northway Lifts'),(1,'Fire alarm system','Fire safety','Panel in main lobby','Gent Vigilon',6,'Sentinel Fire'),
- (2,'Emergency lighting','Fire safety','All stairwells and corridors','Mixed',12,'Sentinel Fire'),(3,'Smoke ventilation (AOV)','Fire safety','Top of each stairwell','SE Controls',12,'Sentinel Fire'),
- (4,'Door entry system','Security and access','Main entrance','Comelit',12,'Secure Access Ltd'),(5,'Booster pump set','Heating and water','Basement plant room','Grundfos',12,'Aqua Services'),
- (6,'CCTV','Security and access','Entrance, car park, bin store','Hikvision',12,'Secure Access Ltd'),(7,'Car park gate','Security and access','Car park entrance','FAAC',6,'Gatekeepers UK')),
-     b as (select id, units_count, (right(id::text,1))::int as i from public.buildings where org_id = '00000000-0000-0000-0000-00000000a001')
-insert into public.assets (org_id, building_id, name, category, location, make, installed, last_service, interval_months, contractor, condition)
-select '00000000-0000-0000-0000-00000000a001', b.id, a.name, a.cat, a.loc, a.make, make_date(2008 + ((b.i + a.k) % 12), 1 + a.k % 9, 1),
-       current_date - (((b.i*41) % 200) + 40) - (a.k % 4) * (a.months/4) * 30, a.months, a.con,
-       (array['Good','Good','Fair','Good','Poor'])[1 + ((b.i + a.k) % 5)]
-from b, a where a.k <> 0 or b.units_count > 30;
-
-with d(k, what, plus) as (values (0,'Buildings insurance renewal',12),(1,'Budget to leaseholders',60),(2,'Service charge year end',113),(3,'AGM',40)),
-     b as (select id, (right(id::text,1))::int as i from public.buildings where org_id = '00000000-0000-0000-0000-00000000a001')
-insert into public.key_dates (org_id, building_id, what, date, every)
-select '00000000-0000-0000-0000-00000000a001', b.id, d.what, current_date + d.plus + b.i * 9, 'year' from b, d;
-
-update public.buildings b set site = jsonb_build_object(
-  'address', (10 + (right(b.id::text,1))::int * 7) || ' ' || split_part(b.name,' ',1) || ' Road, London',
-  'bins', (array['Monday','Tuesday','Wednesday','Thursday','Friday'])[1 + (right(b.id::text,1))::int % 5] || ' morning',
-  'meters', 'Ground floor plant room', 'stopcock', 'Basement plant room, left of the door', 'alarm', 'Main entrance lobby',
-  'assembly', 'Front car park', 'parking', 'Residents only, permits required')
-where org_id = '00000000-0000-0000-0000-00000000a001' and site = '{}'::jsonb;
 
 -- V14 alpha 3: demo contact details for every flat (fictional)
 update public.units u set details = jsonb_build_object(
@@ -122,6 +98,39 @@ select b.org_id, b.id, (23400 + b.i * 3 + w.k)::text, k.id, w.scope, w.heading, 
 from b cross join w join public.contractors k on k.name = w.con and k.org_id = b.org_id
 where not exists (select 1 from public.purchase_orders x where x.building_id = b.id and x.scope = w.scope);
 
+with b as (select id, org_id, name, (right(id::text,1))::int as i from public.buildings where org_id = '00000000-0000-0000-0000-00000000a001'),
+     v(k, supplier, heading, descr, amount, days, po_scope) as (values
+  (0, 'Brightside Cleaning', 'Cleaning and grounds', 'Communal cleaning, October', 1200, 62, null),
+  (1, 'Brightside Cleaning', 'Cleaning and grounds', 'Communal cleaning, November', 1200, 32, null),
+  (2, 'Brightside Cleaning', 'Cleaning and grounds', 'Window cleaning, common parts', 380, 18, null),
+  (3, 'Northway Lifts', 'Lifts', 'Quarterly lift service', 1050, 70, null),
+  (4, 'Northway Lifts', 'Lifts', 'Works order: landing door operator', 1450, 80, 'Replace lift landing door operator, 3rd floor'),
+  (5, 'ClearFlow Drainage', 'Repairs and maintenance', 'Works order: drain clear and CCTV survey', 980, 45, 'Clear and CCTV survey of the main drain run'),
+  (6, 'Secure Access Ltd', 'Repairs and maintenance', 'Door entry fault, fob reader replaced', 420, 25, null),
+  (7, 'Sentinel Fire', 'Fire and safety', 'Six monthly fire alarm service', 640, 50, null),
+  (8, 'Sentinel Fire', 'Fire and safety', 'Works order: emergency lighting units', 1260, 26, 'Replace 6 emergency lighting units in stairwell B'),
+  (9, 'British Gas Business', 'Utilities', 'Landlord supply electricity, quarter', 2310, 40, null),
+  (10, 'Thames Water', 'Utilities', 'Communal water supply', 690, 55, null),
+  (11, 'Aviva Insurance', 'Insurance', 'Buildings insurance, first instalment', 4800, 120, null),
+  (12, 'JFM Management', 'Management fee', 'Management fee, quarter 2', 2025, 70, null),
+  (13, 'JFM Management', 'Management fee', 'Management fee, quarter 3', 2025, 8, null))
+insert into public.invoices (org_id, building_id, supplier, contractor_id, po_id, heading, description, amount, date, status, decided_at, paid_on, inv_no, created_at)
+select b.org_id, b.id, v.supplier, k.id, po.id, v.heading, v.descr, coalesce(po.amount, v.amount + b.i * 15), current_date - v.days, 'Paid', now() - make_interval(days => v.days - 2), current_date - v.days + 10,
+       upper(left(regexp_replace(v.supplier, '[^A-Za-z]', '', 'g'), 3)) || '-' || (2600 + b.i * 97 + v.k * 13)::text, now() - make_interval(days => v.days)
+from b cross join v
+left join public.contractors k on k.name = v.supplier and k.org_id = b.org_id
+left join public.purchase_orders po on po.building_id = b.id and po.scope = v.po_scope
+where not exists (select 1 from public.invoices x where x.building_id = b.id and x.description = v.descr);
+
+alter table public.invoices enable trigger user;
+
+alter table public.purchase_orders enable trigger user;
+
+-- V14.1: buildings insurance policies, held as contracts with the insurer and linked to the renewal in compliance (fictional)
+insert into public.contractors (org_id, name, trade, email, phone, insurance_expiry) values
+ ('00000000-0000-0000-0000-00000000a001','Aviva Insurance','Insurance','commercial@aviva.example','0800 015 1498', null)
+on conflict do nothing;
+
 commit;
-select 'Part 11 of 12 done' as result;
--- END OF PART 11 OF 12
+select 'Part 14 of 15 done' as result;
+-- END OF PART 14 OF 15

@@ -12,6 +12,7 @@ import { stamp } from './changes';
 import { addDays } from './dates';
 import { confirmFx } from './feel';
 
+import { raiseOrder } from './raise-order.component';
 @Component({
   selector: 'app-task-detail',
   imports: [FormsModule, IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonContent, IonBadge, IonSegment, IonSegmentButton, IonLabel, IonList, IonItem, IonCheckbox, IonInput, IonNote, IonIcon, IonProgressBar, IonSelect, IonSelectOption, IonTextarea, IonDatetime],
@@ -72,6 +73,7 @@ import { confirmFx } from './feel';
       }
       @if (staff() && t().source) { <p class="muted">{{ t().source }}</p> }
       @if (staff()) {
+        @if (canEdit() && t().building_id && t().stage < 4) { <div class="actions"><ion-button size="small" fill="outline" (click)="order()">Raise works order</ion-button></div> }
         <h3>Responsible</h3>
         <ion-select interface="popover" placeholder="Nobody yet" [value]="t().owner_id" (ionChange)="setOwner($event.detail.value)" [disabled]="!canEdit()" aria-label="Responsible">
           @for (p of colleagues(); track p.id) { <ion-select-option [value]="p.id">{{ p.short_name }} ({{ p.title }})</ion-select-option> }
@@ -159,6 +161,7 @@ import { confirmFx } from './feel';
 })
 export class TaskDetailComponent implements OnInit, OnDestroy {
   readonly modalCtrl = inject(ModalController);
+  async order() { const t = this.t(); await raiseOrder(this.modalCtrl, { buildingId: t.building_id, taskId: t.id, scope: t.title, heading: t.category === 'Safety' ? 'Fire and safety' : t.category === 'Cleaning' ? 'Cleaning and grounds' : t.category === 'Finance' ? 'Management fee' : 'Repairs and maintenance', source: `For work: ${t.ref ? t.ref + ' · ' : ''}${t.title}` }); }
   private api = inject(DataApi);
   private alert = inject(AlertController);
   private toast = inject(ToastController);

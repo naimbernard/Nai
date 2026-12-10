@@ -28,8 +28,8 @@ const REPORTS = ['Fire risk assessment', 'Building survey', 'Asbestos survey', '
         <label class="pick">Choose PDF or text file<input type="file" accept=".pdf,.txt,application/pdf,text/plain" (change)="pick($event)"></label>
         @if (fileName()) { <span class="small"><b>{{ fileName() }}</b>{{ busy() ? ' · reading…' : '' }}</span> }
       </div>
-      <ion-textarea label="Or paste the findings" labelPlacement="stacked" fill="outline" rows="4" [(ngModel)]="paste" placeholder="Paste the recommendations or action plan" />
-      <div class="grid2"><ion-select label="Report type" labelPlacement="stacked" interface="popover" [(ngModel)]="kind">@for (r of reports; track r) { <ion-select-option [value]="r">{{ r }}</ion-select-option> }</ion-select></div>
+      <ion-textarea class="jfm-gap" label="Or paste the findings" labelPlacement="stacked" fill="outline" rows="4" [(ngModel)]="paste" placeholder="Paste the recommendations or action plan" />
+      <div class="grid2"><ion-select class="jfm-gap" label="Report type" labelPlacement="stacked" interface="popover" [(ngModel)]="kind">@for (r of reports; track r) { <ion-select-option [value]="r">{{ r }}</ion-select-option> }</ion-select></div>
       <div class="actions"><ion-button (click)="find()" [disabled]="busy()">Find issues</ion-button></div>
     </div>
   }
@@ -59,7 +59,8 @@ const REPORTS = ['Fire risk assessment', 'Building survey', 'Asbestos survey', '
       } @empty { <ion-item><ion-label class="muted">No documents yet.</ion-label></ion-item> }
     </ion-list>
   </div>`,
-  styles: [`.pick { border: 1px solid var(--ion-color-light-shade); border-radius: 8px; padding: 8px 12px; cursor: pointer; font-weight: 600; } .pick input { display: none; }`],
+  styles: [`.actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 12px 0 4px; } .jfm-gap { display: block; margin-top: 18px; } .grid2 { margin-top: 6px; }
+    .pick { border: 1px solid var(--ion-color-light-shade); border-radius: 8px; padding: 8px 12px; cursor: pointer; font-weight: 600; } .pick input { display: none; }`],
 })
 export class DocumentsComponent implements OnDestroy {
   private api = inject(DataApi);

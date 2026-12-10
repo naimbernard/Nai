@@ -30,7 +30,7 @@ From 8 Dec 2026 every new feature goes into this app only. V13 (nai-jet.vercel.a
 | --- | --- |
 | `supabase/migrations` | The database: proper tables, row level security, an activity log written by the database itself |
 | `supabase/seed.sql` | The same fictional demo data as V13 |
-| `supabase/tests/rls.test.mjs` | 159 checks that each person sees only what they should (`npm run test:db`) |
+| `supabase/tests/rls.test.mjs` | 203 checks that each person sees only what they should (`npm run test:db`) |
 | `scripts/demo-users.mjs` | Creates the demo sign ins in a real Supabase project |
 | `src/app/core` | Session, access rules, and the data layer: `SupabaseApi` (real) and `DemoApi` (demo) |
 | `src/app/pages` | Login, menu, Portfolio, Building, My tasks |
@@ -100,16 +100,41 @@ Every row in the database belongs to an organisation (company), so the same data
 
 For Outlook on the live site, add the site address with a trailing slash (for example https://your-site.vercel.app/) as a Single page application redirect in the Microsoft app registration.
 
-## Set up the database (V14 alpha 15.1: the same Supabase project as V13)
+## Set up the database (the same Supabase project as V13)
 
-V14 is connected to V13's Supabase project (jfm-platform, `tqghdbizpcllafwxtayv`). It adds its own tables beside V13's and never touches V13's `records` table or V13's storage (`inspection-media`, `accounts-files`); V14's own files use `task-files` and `v14-accounts-files`.
+V14 adds its own tables beside V13's and never touches V13's `records` table or V13's storage.
 
-1. In Supabase: SQL Editor, New query, paste all of `supabase/install_v14.sql`, Run. It runs as one step: if anything fails, nothing is changed. It creates every table, rule and function, the demo data, and the demo sign ins (kadri, dana, alex, naim, marc, password jfm2026). No service role key is needed.
+1. Easiest: add the repository secret `SUPABASE_DB_URL` (Session pooler connection string), then GitHub, Actions, Set up V14 database, Run workflow, type SETUP. Or in Supabase: SQL Editor, run the files in `supabase/install_parts` in order (01 to 15), each in a new query. Each is about 12,000 characters so it copies reliably on a phone, runs as one step, and ends by showing "Part N of 15 done". Together they create every table, rule and function, the demo data and the demo sign ins (kadri, dana, alex, naim, marc, password jfm2026). `supabase/install_v14.sql` is the same in one file, for a computer.
 2. Optional, for email sending, Add employee, View as and AI drafting: deploy `supabase/functions` with the Supabase CLI and add the secret `ANTHROPIC_API_KEY`.
-3. The URL and anon key are already in `src/environments/environment.ts`. `npm run build` builds the live version; `npx ng build --configuration demo` builds the demo version with no database (Plan C, and the preview inside Claude).
-4. To rebuild the install file after changing a migration: `node scripts/build-install-sql.mjs`.
+3. The URL and anon key are in `src/environments/environment.ts`. `npx ng build --configuration demo` builds the demo with no database (Plan C).
+4. After changing a migration: `node scripts/build-install-sql.mjs` and `node scripts/build-install-parts.mjs`.
 
-Before any real resident data: change the demo passwords, and tighten V13's open demo rules on `records` (V13 lets anyone with the site read and change it).
+Before any real resident data: change the demo passwords, and tighten V13's open demo rules on `records`.
+
+## Added in V14.1
+
+* Spending breakdown under each budget heading (invoice number, contractor, works order), invoice numbers with a duplicate block.
+* Contracts (`supabase/migrations/20261209000011_contracts.sql`, `src/app/pages/building/contracts.component.ts`), linked to compliance through `compliance.contract_id`. Residents never see contracts. Contracts are ended with a reason, never deleted.
+* Approvals page (`/approvals`) and Insurance renewals page (`/insurance`) across all buildings. Shared approval rules in `src/app/shared/decisions.ts`.
+* Calendar events open their tab and highlight the item (`src/app/shared/spot.ts`).
+* Photos and video on every site inspection check.
+
+## Added in V14.2
+
+* Works orders (`supabase/migrations/20261209000012_works_orders.sql`): line items, quote ref, terms, invoice to, numbered from 23501 by the database. Raised from emails, works, inspections and Accounts with `src/app/shared/raise-order.component.ts`; PDF in JFM's layout in `src/app/shared/works-order-pdf.ts`.
+* Inspection report PDF in the Battersea Reach layout (`src/app/shared/inspection-pdf.ts`).
+* Contracts and insurance PDF and Excel (`src/app/shared/contracts-export.ts`).
+* Complaints (`supabase/migrations/20261209000013_complaints.sql`): residents raise and read their own, staff on the building answer, the resident's text is locked, Resolved or Closed needs a response, every step kept in a history and the resident notified.
+* Notice board tab on every building (staff and resident views) and the Notice boards page (`/notice-boards`) to post to one, several or all buildings with a check step.
+* Database setup from GitHub: Actions, Set up V14 database (`.github/workflows/db-setup.yml`), using the repository secret `SUPABASE_DB_URL`. It stops if V14's tables already exist.
+
+## Added in V14.3
+
+* `supabase/migrations/20261210000014_invoice_amend.sql`: `invoices.splits` (heading, schedule, amount), amendments while awaiting approval with a required `amend_note` and a locked `amend_log`, approval adds each part to its own heading, `building_spend` returns parts with schedule. Every invoice needs `po_id`. `purchase_orders.retro` and `retro_inv` for orders raised retrospectively.
+* `supabase/migrations/20261210000015_contractor_portal.sql`: the `contractor` role (added to `app_role` in the core migration, so the database must be set up fresh), `profiles.contractor_id`, `contractors.details` and `workers`, `purchase_orders.schedule` and `cx_*` progress fields, `invoices.file_name`, `file_path`, `from_contractor`, the `cx_msgs` table, the storage bucket `v14-contractor-invoices`, and the functions `cx_portal`, `cx_progress`, `cx_invoice`, `cx_msg`, `cx_staff_msg`, `cx_workers`, `cx_all`. `is_staff()` now excludes contractors.
+* `src/app/shared/invoice-edit.component.ts`: add or amend an invoice, split it, raise a retrospective works order. `src/app/shared/approval-detail.component.ts`: the full breakdown window in Invoice approvals.
+* `src/app/pages/contractors/contractors.page.ts` (Contractors page and the contractor account at `/contractor`, guarded by `contractorOnly`) and `src/app/core/demo-cx.ts` (demo data and rules), brought in from the preview build of 10 Dec 2026.
+* `invite-employee` also creates contractor sign ins tied to their company.
 
 ## Deploy
 

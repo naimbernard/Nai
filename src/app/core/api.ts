@@ -1,6 +1,6 @@
 import { DraftTask } from '../shared/survey';
 import { emailDraft } from '../shared/email-draft';
-import { Activity, BankAccount, Building, Client, Contractor, Email, Notice, NoticeRead, StaffLink, BudgetLine, BuildingFacts, NewTask, Profile, Table, Task, TaskFile, TaskNote, TaskStep, Unit , AccFigs, AccountsVersion, Spend, LedgerCheck } from './models';
+import { Activity, BankAccount, Building, Client, Contractor, Email, Notice, NoticeRead, StaffLink, BudgetLine, BuildingFacts, NewTask, Profile, Table, Task, TaskFile, TaskNote, TaskStep, Unit , AccFigs, AccountsVersion, Spend, LedgerCheck, Complaint } from './models';
 
 /** Everything the app reads or writes goes through this. Two versions: the real Supabase one and an in memory demo. */
 export abstract class DataApi {
@@ -58,6 +58,8 @@ export abstract class DataApi {
   abstract report(buildingId: string, subject: string, body: string): Promise<void>;
   abstract noticeReads(buildingId: string): Promise<NoticeRead[]>;
   abstract readNotice(noticeId: string): Promise<void>;
+  /** A resident raises a complaint for their own building. */
+  abstract raiseComplaint(c: Pick<Complaint, 'category' | 'subject' | 'details'>): Promise<Complaint>;
   abstract saveClient(c: Partial<Client>): Promise<Client>;
   /** Building-level records: assets, key dates, compliance, inspections, documents. Same access rules as the database. */
   abstract list<T>(table: Table, buildingId: string): Promise<T[]>;
@@ -86,4 +88,17 @@ export abstract class DataApi {
   abstract onMyActivity(cb: (a: Activity) => void): () => void;
   /** Checks the sealed change record for your company (CEO and senior managers). */
   abstract verifyLedger(): Promise<LedgerCheck>;
+  /* V14.3: contractor records (staff) and the contractor's own account. */
+  abstract cxAll(): Promise<any>;
+  abstract cxSave(contractorId: string, patch: any): Promise<Contractor>;
+  abstract cxAdd(name: string, trade: string): Promise<Contractor>;
+  abstract cxLogin(contractorId: string, login: string, fullName: string): Promise<string>;
+  abstract cxStaffMsg(contractorId: string, body: string): Promise<any>;
+  abstract cxInvoiceFile(invoiceId: string): Promise<string | null>;
+  abstract cxPortal(): Promise<any>;
+  abstract cxSeen(): Promise<void>;
+  abstract cxProgress(orderId: string, status: string, note: string, pct: number | string): Promise<any>;
+  abstract cxInvoice(orderId: string, f: { inv_no: string; date: string; amount: number | string; note?: string; file_name: string; file_data?: string | null; file?: File | null }): Promise<any>;
+  abstract cxMsg(body: string): Promise<any>;
+  abstract cxWorkers(list: any[], contact?: any): Promise<Contractor>;
 }

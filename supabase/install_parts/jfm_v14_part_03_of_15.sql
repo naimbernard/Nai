@@ -1,5 +1,5 @@
--- JFM V14 setup, part 3 of 12. Run the parts in order. This part runs as one step: if it fails, nothing in it is changed.
--- When it works, the result shows: Part 3 of 12 done
+-- JFM V14 setup, part 3 of 15. Run the parts in order. This part runs as one step: if it fails, nothing in it is changed.
+-- When it works, the result shows: Part 3 of 15 done
 begin;
 
 drop policy if exists task_files_delete on storage.objects;
@@ -247,5 +247,5 @@ end $$;
 drop trigger if exists no_money on public.letters;
 
 commit;
-select 'Part 3 of 12 done' as result;
--- END OF PART 3 OF 12
+select 'Part 3 of 15 done' as result;
+-- END OF PART 3 OF 15

@@ -1,5 +1,5 @@
--- JFM V14 setup, part 8 of 12. Run the parts in order. This part runs as one step: if it fails, nothing in it is changed.
--- When it works, the result shows: Part 8 of 12 done
+-- JFM V14 setup, part 8 of 15. Run the parts in order. This part runs as one step: if it fails, nothing in it is changed.
+-- When it works, the result shows: Part 8 of 15 done
 begin;
 
 -- ===== 20261209000009_reminders.sql =====
@@ -199,5 +199,5 @@ alter table public.invoices add column if not exists inv_no text check (inv_no i
 create unique index if not exists invoices_no_once on public.invoices (building_id, lower(coalesce(contractor_id::text, supplier)), lower(inv_no)) where inv_no is not null;
 
 commit;
-select 'Part 8 of 12 done' as result;
--- END OF PART 8 OF 12
+select 'Part 8 of 15 done' as result;
+-- END OF PART 8 OF 15

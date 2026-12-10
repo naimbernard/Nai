@@ -24,7 +24,7 @@ import { Ui } from '../../shared/ui';
       <div class="actions"><ion-button (click)="add()">Save date</ion-button></div>
     }
     @for (k of list(); track k.id) {
-      <div class="kd" [class.soon]="k.date <= soon14" [class.past]="k.date < today()">
+      <div class="kd" [attr.data-spot]="k.id" [class.soon]="k.date <= soon14" [class.past]="k.date < today()">
         <div><b>{{ k.what }}</b><span class="small muted"> · {{ fmtDate(k.date) }} · {{ inWords(k.date) }}{{ k.every ? ' · every year' : '' }}</span></div>
         <div class="actions" style="margin:0"><ion-button size="small" fill="clear" (click)="task(k)">Make task</ion-button><ion-button size="small" fill="clear" (click)="done(k)">{{ k.every ? 'Done, roll to next year' : 'Done' }}</ion-button></div>
       </div>

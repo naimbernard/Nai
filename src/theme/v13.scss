@@ -123,3 +123,6 @@ ion-select:not([fill]):not(ion-item ion-select):not(.bare).select-disabled { opa
 .ion-palette-dark :is(ion-note, ion-text, ion-label)[color=danger] { --ion-color-base: var(--crit) !important; color: var(--crit); }
 .ion-palette-dark .danger.due, .ion-palette-dark p.danger { color: var(--crit); }
 ion-checkbox { min-height: 40px; }
+/* The item you were taken to: highlighted, then fades */
+.spot { outline: 3px solid var(--accent) !important; outline-offset: 3px; border-radius: 10px; animation: jfm-spot 1.2s ease-out 2; position: relative; z-index: 1; }
+@keyframes jfm-spot { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent); } 100% { box-shadow: 0 0 0 14px transparent; } }

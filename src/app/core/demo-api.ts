@@ -1,7 +1,9 @@
 import { emailDraft } from '../shared/email-draft';
 import { DataApi } from './api';
-import { AccFigs, AccountsVersion, Activity, LedgerCheck, Asset, Assign, BankAccount, BoardNotice, Client, Email, NoticeRead, StaffLink, BankTx, Contractor, ManualPayment, Reconciliation, Invoice, LIMIT, Letter, MONEY, PurchaseOrder, yearEndOf, Building, BudgetLine, BuildingFacts, ComplianceItem, Doc, isStaff, isTop, KeyDate, NewTask, Profile, Table, Task, TaskFile, TaskNote, TaskStep, Unit } from './models';
+import { cxAwaitingOrders, cxImpl, cxSeed, installCx } from './demo-cx';
+import { checkSplits, invParts, AccFigs, AccountsVersion, Activity, LedgerCheck, Contract, Complaint, Asset, Assign, BankAccount, BoardNotice, Client, Email, NoticeRead, StaffLink, BankTx, Contractor, ManualPayment, Reconciliation, Invoice, LIMIT, Letter, MONEY, PurchaseOrder, yearEndOf, Building, BudgetLine, BuildingFacts, ComplianceItem, Doc, isStaff, isTop, KeyDate, NewTask, Profile, Table, Task, TaskFile, TaskNote, TaskStep, Unit } from './models';
 import { fmtDate } from '../shared/format';
+import { addDays } from '../shared/dates';
 
 /**
  * Runs the app with fictional data and no database, following the same access rules as the database.
@@ -17,7 +19,7 @@ const KEY = 'jfm_app_demo_v1';
 interface Notice { id: string; to_id: string; body: string; urgent: boolean; task_id: string | null; created_at: string; read_at: string | null; }
 interface Store {
   people: Profile[]; buildings: Building[]; staff: { building_id: string; profile_id: string }[]; units: Unit[]; budget: BudgetLine[]; tasks: Task[]; steps: TaskStep[]; notes: TaskNote[]; activity: Activity[]; seq: number;
-  files: TaskFile[]; notifications: Notice[]; assets: Asset[]; key_dates: KeyDate[]; compliance: ComplianceItem[]; inspections: any[]; documents: Doc[]; letters: Letter[]; logins?: Record<string, string>; emails: Email[]; notices: BoardNotice[]; notice_reads: NoticeRead[]; clients: Client[]; contractors: Contractor[]; purchase_orders: PurchaseOrder[]; invoices: Invoice[]; bank_accounts: BankAccount[]; bank_tx: BankTx[]; manual_payments: ManualPayment[]; reconciliations: Reconciliation[]; accounts_versions?: AccountsVersion[]; legal_matters?: any[];
+  files: TaskFile[]; notifications: Notice[]; assets: Asset[]; key_dates: KeyDate[]; compliance: ComplianceItem[]; inspections: any[]; documents: Doc[]; letters: Letter[]; logins?: Record<string, string>; emails: Email[]; notices: BoardNotice[]; notice_reads: NoticeRead[]; clients: Client[]; contractors: Contractor[]; purchase_orders: PurchaseOrder[]; invoices: Invoice[]; bank_accounts: BankAccount[]; bank_tx: BankTx[]; manual_payments: ManualPayment[]; reconciliations: Reconciliation[]; accounts_versions?: AccountsVersion[]; legal_matters?: any[]; contracts?: Contract[]; complaints?: Complaint[];
 }
 const COMP = ['Fire risk assessment', 'Lift thorough examination', 'Communal electrical inspection', 'Water hygiene risk assessment', 'Asbestos survey review', 'Buildings insurance renewal', 'Fire door inspection'];
 const ASSETS: [string, string, string, string, number, string][] = [['Passenger lift', 'Lift', 'Core A, all floors', 'Otis Gen2', 12, 'Northway Lifts'], ['Fire alarm system', 'Fire safety', 'Panel in main lobby', 'Gent Vigilon', 6, 'Sentinel Fire'], ['Emergency lighting', 'Fire safety', 'All stairwells and corridors', 'Mixed', 12, 'Sentinel Fire'], ['Smoke ventilation (AOV)', 'Fire safety', 'Top of each stairwell', 'SE Controls', 12, 'Sentinel Fire'], ['Door entry system', 'Security and access', 'Main entrance', 'Comelit', 12, 'Secure Access Ltd'], ['Booster pump set', 'Heating and water', 'Basement plant room', 'Grundfos', 12, 'Aqua Services'], ['CCTV', 'Security and access', 'Entrance, car park, bin store', 'Hikvision', 12, 'Secure Access Ltd'], ['Car park gate', 'Security and access', 'Car park entrance', 'FAAC', 6, 'Gatekeepers UK']];
@@ -39,6 +41,52 @@ function seed4(s: Store) {
   s.contractors ??= ([['Northway Lifts', 'Lifts', 200], ['Sentinel Fire', 'Fire safety', 20], ['ClearFlow Drainage', 'Drainage', 300], ['Brightside Cleaning', 'Cleaning', 150], ['Secure Access Ltd', 'Security and access', -10]] as [string, string, number][])
     .map(([name, trade, ins], k) => ({ id: 'con' + k, name, trade, email: name.toLowerCase().replace(/[^a-z]/g, '') + '@example.com', phone: '020 7946 010' + (k + 1), insurance_expiry: day(ins) }));
   s.purchase_orders ??= []; s.invoices ??= [];
+  cxAwaitingOrders(s);
+  if (!s.complaints) {
+    const at = (d: number) => new Date(Date.now() - d * 864e5).toISOString();
+    s.complaints = [
+      { id: 'cp1', building_id: 'b0', unit_id: s.units.find(u => u.building_id === 'b0' && u.unit === '42')?.id ?? null, raised_by: 'u-priya', category: 'Bins and rubbish', subject: 'Bin store door left open', details: 'The bin store door near the car park has been propped open all week and foxes are getting in.', status: 'In progress', response: 'Contractor booked to fit a self closer on Thursday.', task_id: null,
+        history: [{ at: at(6), status: 'Received', note: 'Complaint received', by: 'Priya' }, { at: at(5), status: 'Acknowledged', note: 'Thank you, we are looking into it.', by: 'Kadri (Key Client Manager)' }, { at: at(2), status: 'In progress', note: 'Contractor booked to fit a self closer on Thursday.', by: 'Kadri (Key Client Manager)' }], created_at: at(6), updated_at: at(2) },
+      { id: 'cp2', building_id: 'b0', unit_id: s.units.find(u => u.building_id === 'b0' && u.unit === '18')?.id ?? null, raised_by: 'u-sam', category: 'Noise', subject: 'Drilling early on Saturday', details: 'Drilling from 7am on Saturday from a flat on the 4th floor.', status: 'Received', response: null, task_id: null,
+        history: [{ at: at(1), status: 'Received', note: 'Complaint received', by: 'Sam' }], created_at: at(1), updated_at: at(1) },
+      { id: 'cp3', building_id: 'b1', unit_id: null, raised_by: 'u-priya', category: 'Cleaning', subject: 'Stairwell not cleaned', details: 'Stairwell B has not been cleaned for two weeks.', status: 'Resolved', response: 'Cleaners re-briefed and stairwell B cleaned on Monday.', task_id: null,
+        history: [{ at: at(12), status: 'Received', note: 'Complaint received', by: 'Resident' }, { at: at(9), status: 'Resolved', note: 'Cleaners re-briefed and stairwell B cleaned on Monday.', by: 'Kadri (Key Client Manager)' }], created_at: at(12), updated_at: at(9) },
+    ] as Complaint[];
+  }
+  if (!s.contracts) {
+    // V14.1: live contracts per building, linked to compliance, and this year's numbered invoices and works orders
+    const C: [number, string, string, number, Contract['renewal'], number, number | null, number][] = [[0, 'Lift maintenance and breakdown cover', 'Lifts', 4200, 'Fixed term', -300, 65, 90], [1, 'Fire alarm and emergency lighting servicing', 'Fire and safety', 3100, 'Fixed term', -200, 165, 60],
+      [3, 'Communal cleaning and grounds', 'Cleaning and grounds', 14400, 'Rolls monthly', -500, null, 30], [2, 'Drainage and water hygiene', 'Repairs and maintenance', 2600, 'Rolls yearly', -400, 330, 90], [4, 'Door entry and CCTV maintenance', 'Repairs and maintenance', 1800, 'Fixed term', -700, 30, 60]];
+    s.contracts = s.buildings.flatMap((b, i) => C.map(([con, service, heading, value, renewal, starts, ends, notice], k) => {
+      const c = s.contractors.find(x => x.id === 'con' + con)!;
+      return { id: `${b.id}-ct${k}`, org_id: ORG, building_id: b.id, contractor_id: c.id, service, ref: `CT-${b.name.replace(/ /g, '').slice(0, 3).toUpperCase()}-0${k + 1}`, heading, start_date: day(starts - i * 11),
+        end_date: ends == null ? null : day(ends + ((i * 37 + k * 23) % 5) * 40 - (i === 2 && k === 3 ? 400 : 0)), renewal, notice_days: notice, annual_value: Math.round(value * (1 + i * 0.04)),
+        contact_name: c.name + ' office', contact_phone: c.phone, contact_email: c.email, notes: null, ended_on: null, ended_reason: null, created_by: 'u-kadri', created_at: new Date().toISOString() } as Contract; }));
+    if (!s.contractors.some(c => c.name === 'Aviva Insurance')) s.contractors.push({ id: 'con-ins', name: 'Aviva Insurance', trade: 'Insurance', email: 'commercial@aviva.example', phone: '0800 015 1498', insurance_expiry: null });
+    s.buildings.forEach((b, i) => { const due = s.compliance.find(c => c.building_id === b.id && c.item === 'Buildings insurance renewal')?.due ?? day(120);
+      s.contracts!.push({ id: `${b.id}-ins`, org_id: ORG, building_id: b.id, contractor_id: 'con-ins', service: 'Buildings insurance policy', ref: 'AV-' + (480100 + i * 731), heading: 'Insurance', start_date: addDays(due, -365), end_date: due, renewal: 'Fixed term', notice_days: 60,
+        annual_value: Math.round(b.units_count * 310 * (1 + i * 0.03)), contact_name: 'Hollis Broking, Sam Carter', contact_phone: '020 7946 0190', contact_email: 'renewals@hollisbroking.example', notes: 'Placed through Hollis Broking. Reinstatement value checked at last renewal.', ended_on: null, ended_reason: null, created_by: 'u-kadri', created_at: new Date().toISOString() }); });
+    s.compliance.forEach(cp => { const ct = s.contracts!.filter(x => x.building_id === cp.building_id);
+      cp.contract_id ??= (cp.item === 'Lift thorough examination' ? ct.find(x => x.service.startsWith('Lift')) : ['Fire risk assessment', 'Fire door inspection'].includes(cp.item) ? ct.find(x => x.service.startsWith('Fire alarm')) : cp.item === 'Water hygiene risk assessment' ? ct.find(x => x.service.startsWith('Drainage')) : cp.item === 'Buildings insurance renewal' ? ct.find(x => x.service === 'Buildings insurance policy') : undefined)?.id ?? null; });
+    const W: [string, string, string, number, number][] = [['con0', 'Lifts', 'Replace lift landing door operator, 3rd floor', 1450, 95], ['con2', 'Repairs and maintenance', 'Clear and CCTV survey of the main drain run', 980, 60], ['con1', 'Fire and safety', 'Replace 6 emergency lighting units in stairwell B', 1260, 40]];
+    const V: [string, string, string, number, number, number | null][] = [['Brightside Cleaning', 'Cleaning and grounds', 'Communal cleaning, October', 1200, 62, null], ['Brightside Cleaning', 'Cleaning and grounds', 'Communal cleaning, November', 1200, 32, null],
+      ['Brightside Cleaning', 'Cleaning and grounds', 'Window cleaning, common parts', 380, 18, null], ['Northway Lifts', 'Lifts', 'Quarterly lift service', 1050, 70, null], ['Northway Lifts', 'Lifts', 'Works order: landing door operator', 1450, 80, 0],
+      ['ClearFlow Drainage', 'Repairs and maintenance', 'Works order: drain clear and CCTV survey', 980, 45, 1], ['Secure Access Ltd', 'Repairs and maintenance', 'Door entry fault, fob reader replaced', 420, 25, null],
+      ['Sentinel Fire', 'Fire and safety', 'Six monthly fire alarm service', 640, 50, null], ['Sentinel Fire', 'Fire and safety', 'Works order: emergency lighting units', 1260, 26, 2], ['British Gas Business', 'Utilities', 'Landlord supply electricity, quarter', 2310, 40, null],
+      ['Thames Water', 'Utilities', 'Communal water supply', 690, 55, null], ['Aviva Insurance', 'Insurance', 'Buildings insurance, first instalment', 4800, 120, null], ['JFM Management', 'Management fee', 'Management fee, quarter 2', 2025, 70, null], ['JFM Management', 'Management fee', 'Management fee, quarter 3', 2025, 8, null]];
+    s.buildings.forEach((b, i) => {
+      const tag = b.name.replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase();
+      const pos = W.map(([con, heading, scope, amount, days], k) => ({ id: `${b.id}-po${k}`, building_id: b.id, ref: String(23400 + i * 3 + k), lines: [{ d: scope, qty: 1, price: amount + i * 40 }], quote_ref: 'Q' + (200 + i * 9 + k), invoice_to: s.clients?.find(c => c.id === b.client_id)?.name ?? null, task_id: null, contractor_id: con, scope, heading, amount: amount + i * 40, needed_by: day(-days + 14), status: 'Invoiced', raised_by: 'u-kadri', decided_by: null, decided_at: null, reason: null, created_at: new Date(Date.now() - days * 864e5).toISOString() } as PurchaseOrder));
+      s.purchase_orders.push(...pos);
+      V.forEach(([sup, heading, descr, amount, days, po], k) => { const con = s.contractors.find(c => c.name === sup); const p = po == null ? null : pos[po];
+        s.invoices.push({ id: `${b.id}-inv${k}`, building_id: b.id, supplier: sup, contractor_id: con?.id ?? null, po_id: p?.id ?? null, heading, description: descr, amount: p ? p.amount : amount + i * 15, date: day(-days), status: 'Paid', approver_id: null, requested_by: 'u-kadri', decided_by: 'u-kadri', decided_at: new Date(Date.now() - (days - 2) * 864e5).toISOString(), reason: null, paid_on: day(-days + 10), created_at: new Date(Date.now() - days * 864e5).toISOString(), inv_no: `${sup.replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase()}-${2600 + i * 97 + k * 13}` } as Invoice); });
+      // Waiting for a decision, so Approvals has work in it
+      const A: [string, string, string, number, number, string | null][] = [['Brightside Cleaning', 'Cleaning and grounds', 'Communal cleaning, December', 1200, 3, null], ['ClearFlow Drainage', 'Repairs and maintenance', 'Gully clearance after the storm', 465, 2, null],
+        ...(i === 0 ? [['Northway Lifts', 'Lifts', 'Lift car door replacement, both doors', 7850, 4, 'u-dana']] as [string, string, string, number, number, string | null][] : [])];
+      A.forEach(([sup, heading, descr, amount, days, approver], k) => { const con = s.contractors.find(c => c.name === sup);
+        s.invoices.push({ id: `${b.id}-aw${k}`, building_id: b.id, supplier: sup, contractor_id: con?.id ?? null, po_id: null, heading, description: descr, amount: amount + i * 20, date: day(-days), status: 'Awaiting approval', approver_id: approver, requested_by: 'u-kadri', decided_by: null, decided_at: null, reason: null, paid_on: null, created_at: new Date(Date.now() - days * 864e5).toISOString(), inv_no: `${sup.replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase()}-${3100 + i * 41 + k * 7}` } as Invoice); });
+    });
+  }
   s.bank_accounts ??= s.buildings.map((b, i) => ({ building_id: b.id, bank: 'Barclays', account_name: 'JFM Client Account re ' + b.name, sort_code: '20-45-' + (10 + i), account_no: String(40112200 + i * 1313).padStart(8, '0'), opening_balance: 15000 + i * 2500, opening_date: day(-60) }));
   s.bank_tx ??= []; s.manual_payments ??= []; s.reconciliations ??= [];
   if (!s.emails) {
@@ -144,13 +192,14 @@ export class DemoApi extends DataApi {
     this.s = s ?? seed();
     if (!this.s.assets) Object.assign(this.s, seed2(this.s.buildings)); // demo data saved before alpha 2
     if (!this.s.letters) this.s.letters = seed3(this.s.units); // before alpha 3
-    seed4(this.s);
+    seed4(this.s); cxSeed(this.s, LOGINS);
     if (this.s.activity.some(a => a.seq == null)) { let prev = 'start', n = 0; for (const a of [...this.s.activity].reverse()) { a.seq = ++n; a.hash = this.seal(prev, a); prev = a.hash; } }
     if (this.bc) this.bc.onmessage = e => { this.reload(); this.subs.forEach(cb => cb(String(e.data))); };
     setTimeout(() => this.reminders(), 3000); setInterval(() => this.reminders(), 15 * 60e3); setInterval(() => this.taskReminders(), 20e3);
   }
   private reload() { try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s) this.s = s; } catch { /* keep */ } }
   private save(table: string) {
+    if (table === 'purchase_orders') (this as any).cxScan?.();
     try { localStorage.setItem(KEY, JSON.stringify(this.s)); } catch { /* storage full */ }
     this.bc?.postMessage(table); this.subs.forEach(cb => cb(table));
   }
@@ -384,6 +433,8 @@ export class DemoApi extends DataApi {
   private canRead(table: Table, row: any) {
     const b = this.s.buildings.find(x => x.id === row.building_id); if (!b || !this.seesBuilding(b)) return false;
     if (isStaff(this.me)) return true;
+    if (table === 'contracts') return false;
+    if (table === 'complaints') return row.raised_by === this.me!.id;
     if (table === 'invoices') return row.approver_id === this.me!.id;
     if (table === 'notices') return (!row.ends || row.ends >= day(0)) && (row.audience === 'All residents' || this.me!.role === 'leaseholder');
     if (table === 'bank_tx') return this.me!.role === 'leaseholder' && row.unit_id === this.me!.unit_id && row.status === 'Matched';
@@ -452,14 +503,23 @@ export class DemoApi extends DataApi {
   private money(table: Table, r: any, old: any | null) {
     const me = this.me!, top = isTop(me), now = new Date().toISOString();
     if (table === 'purchase_orders') {
+      if (Array.isArray(r.lines) && r.lines.length) {
+        if (r.lines.some((l: any) => !String(l.d ?? '').trim() || !(+l.qty > 0) || !(+l.price >= 0))) throw new Error('Every line needs a description, a quantity above 0 and a price.');
+        const total = Math.round(r.lines.reduce((n: number, l: any) => n + +l.qty * +l.price, 0) * 100) / 100;
+        if (!(total > 0)) throw new Error('The order total must be above £0.');
+        if (!old || JSON.stringify(r.lines) !== JSON.stringify(old.lines)) r.amount = total;
+      }
       if (!old) {
         const c = this.s.contractors.find(x => x.id === r.contractor_id);
-        if (c?.insurance_expiry && c.insurance_expiry < day(0)) throw new Error(`This contractor's insurance expired on ${c.insurance_expiry}. Update it before raising an order.`);
+        if (c?.insurance_expiry && c.insurance_expiry < day(0) && !r.retro) throw new Error(`This contractor's insurance expired on ${c.insurance_expiry}. Update it before raising an order.`);
+        if (r.retro && !String(r.retro_inv ?? '').trim()) throw new Error('A retrospective order must name the invoice it covers.');
+        r.retro = !!r.retro; r.retro_inv = r.retro ? String(r.retro_inv).trim() : null;
         if (!(r.amount > 0)) throw new Error('Enter the amount.');
-        r.status = r.amount <= LIMIT ? 'Issued' : 'Awaiting approval'; r.raised_by = me.id; r.ref = 'PO' + day(0).slice(2).replace(/-/g, '') + '-' + r.id.slice(-4).toUpperCase();
+        r.status = r.amount <= LIMIT ? 'Issued' : 'Awaiting approval'; r.raised_by = me.id; r.ref = String(Math.max(23500, ...this.s.purchase_orders.map(p => +p.ref! || 0)) + 1);
         if (r.status === 'Issued') { r.decided_by = me.id; r.decided_at = now; }
         return;
       }
+      if (!!r.retro !== !!old.retro || (r.retro_inv ?? null) !== (old.retro_inv ?? null)) throw new Error('Whether an order was raised retrospectively cannot be changed.');
       if (r.amount !== old.amount && old.status !== 'Awaiting approval') throw new Error('An issued order cannot change its amount. Cancel it and raise a new one.');
       if (old.status === 'Awaiting approval' && ['Issued', 'Rejected'].includes(r.status)) {
         if (!top) throw new Error('Only the CEO or a senior manager can decide orders over £5,000.');
@@ -471,18 +531,42 @@ export class DemoApi extends DataApi {
       if (!old) {
         if (r.date > day(0)) throw new Error('The invoice date cannot be in the future.');
         if (!(r.amount > 0)) throw new Error('Enter the amount.');
-        r.status = 'Awaiting approval'; r.requested_by = me.id;
+        if (!r.po_id) throw new Error('Every invoice must be against a works order. If there was none, raise one retrospectively from the invoice.');
+        const th = checkSplits(r.splits, r.amount); if (th) r.heading = th; else r.splits = null;
+        r.status = 'Awaiting approval'; r.requested_by = me.id; r.amend_log = []; r.amend_note = null; r.amended_by = null; r.amended_at = null;
         const ap = this.s.people.find(p => p.id === r.approver_id);
         if (r.amount > LIMIT && !(ap && ['ceo', 'senior', 'admin'].includes(ap.role))) throw new Error('Invoices over £5,000 need a named approver: the CEO or a senior manager.');
         const po = this.s.purchase_orders.find(p => p.id === r.po_id); if (po && po.status === 'Issued') po.status = 'Invoiced';
         return;
       }
-      if (r.amount !== old.amount && old.status !== 'Awaiting approval') throw new Error('A decided invoice cannot change its amount.');
+      if (JSON.stringify(r.amend_log ?? []) !== JSON.stringify(old.amend_log ?? [])) throw new Error('The amendment record cannot be edited.');
+      const F: [string, string][] = [['supplier', 'supplier'], ['contractor_id', 'contractor'], ['inv_no', 'invoice number'], ['date', 'invoice date'], ['description', 'description'], ['amount', 'amount'], ['heading', 'heading'], ['splits', 'split'], ['po_id', 'works order'], ['approver_id', 'approver']];
+      const changed = F.filter(([k]) => JSON.stringify(r[k] ?? null) !== JSON.stringify(old[k] ?? null)).map(([, l]) => l);
+      if (changed.length) {
+        if (old.status !== 'Awaiting approval') throw new Error(`Only invoices waiting for approval can be amended. This one is ${old.status.toLowerCase()}.`);
+        if (r.status !== old.status) throw new Error('Amend the invoice first, then approve or reject it.');
+        if (!String(r.amend_note ?? '').trim()) throw new Error('Say why the invoice is being amended.');
+        if (r.date > day(0)) throw new Error('The invoice date cannot be in the future.');
+        if (!r.po_id) throw new Error('Every invoice must be against a works order.');
+        if (!(+r.amount > 0)) throw new Error('The amount must be above £0.');
+        const th = checkSplits(r.splits, +r.amount); if (th) r.heading = th; else r.splits = null;
+        const ap = this.s.people.find(p => p.id === r.approver_id);
+        if (+r.amount > LIMIT && !(ap && ['ceo', 'senior', 'admin'].includes(ap.role))) throw new Error('Over £5,000 it needs a named approver: the CEO or a senior manager.');
+        r.amended_by = me.id; r.amended_at = now;
+        r.amend_log = [...(old.amend_log ?? []), { at: now, by: me.id, note: String(r.amend_note).trim(), changed, before: { supplier: old.supplier, inv_no: old.inv_no ?? null, date: old.date, amount: old.amount, heading: old.heading, splits: old.splits ?? null, po_id: old.po_id, description: old.description } }];
+        if (r.po_id !== old.po_id) { const po = this.s.purchase_orders.find(p => p.id === r.po_id); if (po && po.status === 'Issued') po.status = 'Invoiced'; }
+      } else if (r.amend_note !== old.amend_note || r.amended_by !== old.amended_by || r.amended_at !== old.amended_at) throw new Error('The amendment details are set by the database.');
+      if (old.status === 'Awaiting approval' && r.status === 'Approved') {
+        if (!r.po_id) throw new Error('This invoice has no works order. Amend it and link one, or raise one retrospectively, before approving.');
+        const po = this.s.purchase_orders.find(p => p.id === r.po_id);
+        if (po?.status === 'Awaiting approval') throw new Error('Its works order is still waiting for approval. Decide the order first.');
+        if (po && ['Rejected', 'Cancelled'].includes(po.status)) throw new Error(`Its works order was ${po.status.toLowerCase()}. Link a valid order before approving.`);
+      }
       if (old.status === 'Awaiting approval' && ['Approved', 'Rejected'].includes(r.status)) {
         if (old.amount > LIMIT && !top) throw new Error('Only the CEO or a senior manager can decide invoices over £5,000.');
         if (r.status === 'Rejected' && !String(r.reason ?? '').trim()) throw new Error('Give a reason for rejecting.');
         r.decided_by = me.id; r.decided_at = now;
-        if (r.status === 'Approved') { const h = this.s.budget.find(x => x.building_id === r.building_id && x.heading === r.heading && x.year_end === yearEndOf(r.date)); if (h) h.actual += r.amount; }
+        if (r.status === 'Approved') for (const p of invParts(r)) { const h = this.s.budget.find(x => x.building_id === r.building_id && x.heading === p.heading && x.year_end === yearEndOf(r.date)); if (h) h.actual = Math.round((h.actual + p.amount) * 100) / 100; }
       }
       if (r.status === 'Paid' && old.status !== 'Paid') {
         if (old.status !== 'Approved') throw new Error('Only approved invoices can be paid.');
@@ -494,6 +578,27 @@ export class DemoApi extends DataApi {
   private checkRow(table: Table, r: any) {
     if (table === 'assets' && r.last_service && r.last_service > day(0)) throw new Error('The last service date cannot be in the future.');
     if (table === 'compliance' && r.last_done && r.last_done > day(0)) throw new Error('The date done cannot be in the future.');
+    if (table === 'complaints' && this.s.complaints) {
+      const old = this.s.complaints.find(x => x.id === r.id);
+      if (old) {
+        if (r.subject !== old.subject || r.details !== old.details || r.raised_by !== old.raised_by) throw new Error('What the resident wrote cannot be changed.');
+        if (['Resolved', 'Closed'].includes(r.status) && r.status !== old.status && !String(r.response ?? '').trim()) throw new Error(`Say what was done before marking it ${r.status.toLowerCase()}.`);
+        if (r.status !== old.status || r.response !== old.response || r.task_id !== old.task_id) {
+          const who = this.me ? `${this.me.short_name} (${this.me.title})` : 'JFM';
+          r.history = [...(old.history ?? []), { at: new Date().toISOString(), status: r.status, note: String(r.response ?? '').trim() || (r.task_id !== old.task_id && r.task_id ? 'Linked to a work' : 'Status changed'), by: who }];
+          r.updated_at = new Date().toISOString();
+          if (r.raised_by !== this.me?.id) this.s.notifications.push({ id: this.id('n'), org_id: ORG, to_id: r.raised_by, body: `Your complaint "${r.subject}" is now ${String(r.status).toLowerCase()}${String(r.response ?? '').trim() ? ': ' + r.response : ''}`, urgent: false, task_id: null, read_at: null, created_at: new Date().toISOString() } as any);
+        }
+      }
+    }
+    if (table === 'contracts') {
+      if (!(r.service ?? '').trim()) throw new Error('Say what the contract covers.');
+      if (r.end_date && r.end_date < r.start_date) throw new Error('The end date cannot be before the start date.');
+      if (r.ended_on && !(r.ended_reason ?? '').trim()) throw new Error('Give a reason for ending the contract.');
+      if (r.ended_on && r.ended_on > day(0)) throw new Error('The end date cannot be in the future.');
+    }
+    if (table === 'invoices' && r.inv_no) { const key = (x: any) => (x.contractor_id ?? x.supplier ?? '').toLowerCase() + '|' + String(x.inv_no).toLowerCase();
+      if (this.s.invoices.some(x => x.id !== r.id && x.building_id === r.building_id && x.inv_no && key(x) === key(r))) throw new Error(`Invoice ${r.inv_no} from ${r.supplier} is already entered for this building.`); }
     if (table === 'letters' && r.kind === 'tenant' && MONEY.test(r.subject + ' ' + r.body)) throw new Error('Tenants cannot be sent letters about money.');
     if (table === 'notices' && r.audience === 'All residents' && MONEY.test(r.title + ' ' + r.body)) throw new Error('Notices for all residents cannot mention money, because tenants see them. Choose Leaseholders only.');
     if (table === 'inspections' && r.status === 'In progress' && this.s.inspections.some(i => i.building_id === r.building_id && i.status === 'In progress' && i.id !== r.id)) throw new Error('An inspection is already open for this building.');
@@ -516,6 +621,7 @@ export class DemoApi extends DataApi {
     const list = this.rows(table), i = list.findIndex(x => x.id === id); if (i < 0) return; this.mustEdit(list[i].building_id);
     if (table === 'bank_tx') throw new Error('Imported bank lines are never deleted. Mark them instead.');
     if (table === 'manual_payments') throw new Error('Hand entries are never deleted. Reverse them with a reason.');
+    if (table === 'contracts') throw new Error('Contracts are never deleted. End the contract with a reason instead.');
     const [r] = list.splice(i, 1); this.log(table, r, 'delete', r, null); this.save(table);
   }
   async accountsVersions(b: string) { const bl = this.s.buildings.find(x => x.id === b); return isStaff(this.me) && bl && this.seesBuilding(bl) ? this.clone((this.s.accounts_versions ?? []).filter(v => v.building_id === b).sort((a, z) => z.n - a.n)) : []; }
@@ -536,7 +642,7 @@ export class DemoApi extends DataApi {
   async buildingSpend(b: string) {
     const me = this.me; if (!me || me.role !== 'leaseholder' || me.building_id !== b) return [];
     const from = yearEndOf(day(0)); return this.s.invoices.filter(v => v.building_id === b && (v.status === 'Approved' || v.status === 'Paid') && yearEndOf(v.date) === from)
-      .sort((a, z) => z.date.localeCompare(a.date)).map(v => ({ heading: v.heading, supplier: v.supplier, description: v.description, amount: +v.amount, date: v.date }));
+      .sort((a, z) => z.date.localeCompare(a.date)).flatMap(v => invParts(v).map(p => ({ heading: p.heading, supplier: v.supplier, description: v.description, amount: p.amount, date: v.date, schedule: p.schedule })));
   }
   async wantDirectDebit(yes: boolean) {
     const me = this.me; if (me?.role !== 'leaseholder') throw new Error('Only leaseholders can ask for Direct Debit.');
@@ -550,6 +656,18 @@ export class DemoApi extends DataApi {
   }
   onChange(cb: (t: string) => void) { this.subs.add(cb); return () => { this.subs.delete(cb); }; }
   onMyActivity(cb: (a: Activity) => void) { this.mine.add(cb); return () => { this.mine.delete(cb); }; }
+  async raiseComplaint(c: Pick<Complaint, 'category' | 'subject' | 'details'>) {
+    const me = this.me; if (!me || isStaff(me) || !me.building_id) throw new Error('Only residents raise complaints here.');
+    if (String(c.subject ?? '').trim().length < 3) throw new Error('Say what the complaint is about.');
+    if (String(c.details ?? '').trim().length < 3) throw new Error('Give some details.');
+    const now = new Date().toISOString();
+    const r: Complaint = { id: this.id('cp'), building_id: me.building_id, unit_id: me.unit_id ?? null, raised_by: me.id, category: c.category || 'Other', subject: c.subject.trim(), details: c.details.trim(), status: 'Received', response: null, task_id: null,
+      history: [{ at: now, status: 'Received', note: 'Complaint received', by: me.short_name }], created_at: now, updated_at: now };
+    (this.s.complaints ??= []).push(r); this.log('complaints', r as any, 'insert', null, r);
+    const lead = this.s.buildings.find(b => b.id === me.building_id)?.lead_id;
+    if (lead) this.s.notifications.push({ id: this.id('n'), org_id: ORG, to_id: lead, body: `New complaint at ${this.s.buildings.find(b => b.id === me.building_id)?.name}: ${r.subject}`, urgent: false, task_id: null, read_at: null, created_at: now } as any);
+    this.save('complaints'); return this.clone(r);
+  }
   async verifyLedger(): Promise<LedgerCheck> {
     if (!this.me || !isTop(this.me)) throw new Error('Only the CEO and senior managers can check the change record.');
     const list = [...this.s.activity].filter(a => a.seq != null).sort((a, b) => a.seq! - b.seq!);
@@ -558,7 +676,20 @@ export class DemoApi extends DataApi {
     return { entries: list.length, intact: bad == null, broken_at: bad, last_at: list.at(-1)?.at ?? null };
   }
   /** Demo only: start again from the original fictional data. */
-  reset() { this.s = seed(); seed4(this.s); this.save('all'); }
+  /* V14.3: contractor records and the contractor's own account (demo-cx.ts). */
+  async cxAll(...a: any[]): Promise<any> { return (cxImpl as any).cxAll.apply(this, a); }
+  async cxSave(...a: any[]): Promise<any> { return (cxImpl as any).cxSave.apply(this, a); }
+  async cxAdd(...a: any[]): Promise<any> { return (cxImpl as any).cxAdd.apply(this, a); }
+  async cxLogin(...a: any[]): Promise<any> { return (cxImpl as any).cxLogin.apply(this, a); }
+  async cxStaffMsg(...a: any[]): Promise<any> { return (cxImpl as any).cxStaffMsg.apply(this, a); }
+  async cxInvoiceFile(...a: any[]): Promise<any> { return (cxImpl as any).cxInvoiceFile.apply(this, a); }
+  async cxPortal(...a: any[]): Promise<any> { return (cxImpl as any).cxPortal.apply(this, a); }
+  async cxSeen(...a: any[]): Promise<any> { return (cxImpl as any).cxSeen.apply(this, a); }
+  async cxProgress(...a: any[]): Promise<any> { return (cxImpl as any).cxProgress.apply(this, a); }
+  async cxInvoice(...a: any[]): Promise<any> { return (cxImpl as any).cxInvoice.apply(this, a); }
+  async cxMsg(...a: any[]): Promise<any> { return (cxImpl as any).cxMsg.apply(this, a); }
+  async cxWorkers(...a: any[]): Promise<any> { return (cxImpl as any).cxWorkers.apply(this, a); }
+  reset() { this.s = seed(); seed4(this.s); cxSeed(this.s, LOGINS); this.save('all'); }
 }
 
 /* Demo files live in this browser's IndexedDB until the live database is connected. */
@@ -567,3 +698,4 @@ function idb(): Promise<IDBDatabase> {
 }
 async function idbPut(id: string, blob: Blob) { const d = await idb(); return new Promise<void>((res, rej) => { const t = d.transaction('f', 'readwrite'); t.objectStore('f').put(blob, id); t.oncomplete = () => res(); t.onerror = () => rej(t.error); }); }
 async function idbGet(id: string) { const d = await idb(); return new Promise<Blob | null>(res => { const r = d.transaction('f').objectStore('f').get(id); r.onsuccess = () => res(r.result ?? null); r.onerror = () => res(null); }); }
+installCx(DemoApi.prototype);

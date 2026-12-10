@@ -1,7 +1,7 @@
 import { emailDraft } from '../shared/email-draft';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { DataApi } from './api';
-import { Activity, BankAccount, Building, Client, Contractor, Email, Notice, NoticeRead, StaffLink, BudgetLine, BuildingFacts, NewTask, Profile, Table, Task, TaskFile, TaskNote, TaskStep, Unit , AccFigs, AccountsVersion, LedgerCheck, Spend } from './models';
+import { Activity, BankAccount, Building, Client, Contractor, Invoice, Email, Notice, NoticeRead, StaffLink, BudgetLine, BuildingFacts, NewTask, Profile, Table, Task, TaskFile, TaskNote, TaskStep, Unit , AccFigs, AccountsVersion, LedgerCheck, Complaint, Spend } from './models';
 
 /** The real thing: Supabase sign in, tables protected by row level security, live updates. */
 export class SupabaseApi extends DataApi {
@@ -154,12 +154,50 @@ export class SupabaseApi extends DataApi {
     if (o.rowId) q = q.eq('row_id', o.rowId);
     return this.must<Activity[]>(q);
   }
+  raiseComplaint(c: Pick<Complaint, 'category' | 'subject' | 'details'>) { return this.must<Complaint>(this.sb.from('complaints').insert({ ...c, building_id: this.me?.building_id }).select().single()); }
   onMyActivity(cb: (a: Activity) => void) {
     const id = this.me?.id; if (!id) return () => undefined;
     const ch = this.sb.channel('jfm-mine-' + id).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'activity', filter: `actor_id=eq.${id}` }, p => cb(p.new as Activity));
     ch.subscribe();
     return () => { this.sb.removeChannel(ch); };
   }
+  /* V14.3: contractor records and the contractor's own account, all through database functions that check who is asking. */
+  cxAll() { return this.must<any>(this.sb.rpc('cx_all')); }
+  async cxSave(cid: string, patch: any) {
+    const cur = await this.must<Contractor>(this.sb.from('contractors').select('*').eq('id', cid).single());
+    const row: any = {}; for (const k of ['name', 'trade', 'email', 'phone']) if (patch[k] != null) row[k] = String(patch[k]).trim();
+    row.details = { ...(cur.details ?? {}), ...(patch.details ?? {}) }; if (patch.workers) row.workers = patch.workers;
+    if (row.details.ins?.pl_expiry) row.insurance_expiry = row.details.ins.pl_expiry;
+    return this.must<Contractor>(this.sb.from('contractors').update(row).eq('id', cid).select().single());
+  }
+  cxAdd(name: string, trade: string) { return this.must<Contractor>(this.sb.from('contractors').insert({ name: String(name ?? '').trim(), trade: String(trade ?? '').trim() }).select().single()); }
+  async cxLogin(cid: string, login: string, full: string) {
+    const c = await this.must<Contractor>(this.sb.from('contractors').select('*').eq('id', cid).single());
+    if (!c.email) throw new Error('Add the contractor\'s email under Details first. The invitation to sign in goes there.');
+    const f = String(full ?? '').trim() || c.name;
+    const { data, error } = await this.sb.functions.invoke('invite-employee', { body: { full_name: f, short_name: f.split(' ')[0], email: c.email, title: `Contractor, ${c.name}`, role: 'contractor', contractor_id: cid, sees_all: false } });
+    if (error) throw new Error((data as any)?.message ?? 'The invitation could not be sent.');
+    return c.email;
+  }
+  cxStaffMsg(cid: string, body: string) { return this.must<any>(this.sb.rpc('cx_staff_msg', { cid, body })); }
+  async cxInvoiceFile(id: string) {
+    const v = await this.must<Invoice>(this.sb.from('invoices').select('file_path').eq('id', id).single());
+    if (!v.file_path) return null; const { data } = await this.sb.storage.from('v14-contractor-invoices').createSignedUrl(v.file_path, 600); return data?.signedUrl ?? null;
+  }
+  cxPortal() { return this.must<any>(this.sb.rpc('cx_portal')); }
+  async cxSeen() { await this.must(this.sb.rpc('cx_seen')); }
+  cxProgress(po: string, st: string, note: string, pct: number | string) { return this.must<any>(this.sb.rpc('cx_progress', { po, st, note, pct: Math.round(+pct || 0) })); }
+  async cxInvoice(po: string, f: { inv_no: string; date: string; amount: number | string; note?: string; file_name: string; file?: File | null }) {
+    let fpath: string | null = null;
+    if (f.file) {
+      fpath = `${this.me?.contractor_id}/${Date.now()}_${f.file_name.replace(/[^\w.]+/g, '_')}`;
+      const up = await this.sb.storage.from('v14-contractor-invoices').upload(fpath, f.file, { contentType: f.file.type || 'application/pdf' });
+      if (up.error) throw new Error(up.error.message);
+    }
+    return this.must<any>(this.sb.rpc('cx_invoice', { po, no: f.inv_no, d: f.date, amt: +f.amount, note: f.note ?? '', fname: f.file_name, fpath }));
+  }
+  cxMsg(body: string) { return this.must<any>(this.sb.rpc('cx_msg', { body })); }
+  cxWorkers(list: any[], contact?: any) { return this.must<Contractor>(this.sb.rpc('cx_workers', { list, contact: contact ?? {} })); }
   async verifyLedger() { const r = await this.must<LedgerCheck[]>(this.sb.rpc('verify_ledger')); return r[0] ?? { entries: 0, intact: true, broken_at: null, last_at: null }; }
   onChange(cb: (table: string) => void) {
     const ch = this.sb.channel('jfm-live');

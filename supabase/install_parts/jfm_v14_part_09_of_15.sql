@@ -1,5 +1,5 @@
--- JFM V14 setup, part 9 of 12. Run the parts in order. This part runs as one step: if it fails, nothing in it is changed.
--- When it works, the result shows: Part 9 of 12 done
+-- JFM V14 setup, part 9 of 15. Run the parts in order. This part runs as one step: if it fails, nothing in it is changed.
+-- When it works, the result shows: Part 9 of 15 done
 begin;
 
 -- 2. Contracts: who holds each service contract for the building, for how long, and what it is worth.
@@ -174,5 +174,5 @@ create policy complaints_staff on public.complaints for update to authenticated 
 grant select, insert, update on public.complaints to authenticated;
 
 commit;
-select 'Part 9 of 12 done' as result;
--- END OF PART 9 OF 12
+select 'Part 9 of 15 done' as result;
+-- END OF PART 9 OF 15

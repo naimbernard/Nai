@@ -1,14 +1,19 @@
 import { Routes } from '@angular/router';
-import { signedIn, signedOut } from './core/guards';
+import { contractorOnly, signedIn, signedOut } from './core/guards';
 
 export const routes: Routes = [
   { path: 'login', canActivate: [signedOut], loadComponent: () => import('./pages/login/login.page').then(m => m.LoginPage) },
+  { path: 'contractor', canActivate: [contractorOnly], loadComponent: () => import('./pages/contractors/contractors.page').then(m => m.ContractorPortalPage) },
   {
     path: '', canActivate: [signedIn], loadComponent: () => import('./pages/shell/shell.component').then(m => m.ShellComponent),
     children: [
       { path: '', pathMatch: 'full', loadComponent: () => import('./pages/portfolio/portfolio.page').then(m => m.PortfolioPage) },
       { path: 'my-tasks', loadComponent: () => import('./pages/my-tasks/my-tasks.page').then(m => m.MyTasksPage) },
       { path: 'inbox', loadComponent: () => import('./pages/inbox/inbox.page').then(m => m.InboxPage) },
+      { path: 'notice-boards', loadComponent: () => import('./pages/boards/boards.page').then(m => m.BoardsPage) },
+      { path: 'approvals', loadComponent: () => import('./pages/approvals/approvals.page').then(m => m.ApprovalsPage) },
+      { path: 'contractors', loadComponent: () => import('./pages/contractors/contractors.page').then(m => m.ContractorsPage) },
+      { path: 'insurance', loadComponent: () => import('./pages/insurance/insurance.page').then(m => m.InsurancePage) },
       { path: 'activity', loadComponent: () => import('./pages/activity/activity.page').then(m => m.ActivityPage) },
       { path: 'integrations', loadComponent: () => import('./pages/integrations/integrations.page').then(m => m.IntegrationsPage) },
       { path: 'settings', loadComponent: () => import('./pages/settings/settings.page').then(m => m.SettingsPage) },

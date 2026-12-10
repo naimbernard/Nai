@@ -1,5 +1,5 @@
--- JFM V14 setup, part 1 of 12. Run the parts in order. This part runs as one step: if it fails, nothing in it is changed.
--- When it works, the result shows: Part 1 of 12 done
+-- JFM V14 setup, part 1 of 15. Run the parts in order. This part runs as one step: if it fails, nothing in it is changed.
+-- When it works, the result shows: Part 1 of 15 done
 begin;
 
 -- ===== setup =====
@@ -14,7 +14,7 @@ do $$ begin create extension if not exists pg_cron; exception when others then r
 
 -- ---------- types ----------
 do $$ begin
-  create type public.app_role as enum ('admin','ceo','senior','kcm','staff','leaseholder','tenant');
+  create type public.app_role as enum ('admin','ceo','senior','kcm','staff','leaseholder','tenant','contractor');
 exception when duplicate_object then null; end $$;
 
 -- ---------- tables ----------
@@ -279,5 +279,5 @@ begin
 end $$;
 
 commit;
-select 'Part 1 of 12 done' as result;
--- END OF PART 1 OF 12
+select 'Part 1 of 15 done' as result;
+-- END OF PART 1 OF 15

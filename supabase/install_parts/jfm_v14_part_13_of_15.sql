@@ -1,52 +1,26 @@
--- JFM V14 setup, part 10 of 12. Run the parts in order. This part runs as one step: if it fails, nothing in it is changed.
--- When it works, the result shows: Part 10 of 12 done
+-- JFM V14 setup, part 13 of 15. Run the parts in order. This part runs as one step: if it fails, nothing in it is changed.
+-- When it works, the result shows: Part 13 of 15 done
 begin;
 
-create or replace function public.complaint_rules() returns trigger language plpgsql security definer set search_path = public as $$
-declare me record; lead uuid; who text;
-begin
-  select * into me from public.profiles where id = auth.uid();
-  who := coalesce(me.short_name || coalesce(' (' || me.title || ')', ''), 'JFM');
-  if tg_op = 'INSERT' then
-    new.org_id := coalesce(new.org_id, me.org_id); new.unit_id := coalesce(new.unit_id, me.unit_id);
-    new.status := 'Received'; new.response := null; new.task_id := null;
-    new.history := jsonb_build_array(jsonb_build_object('at', now(), 'status', 'Received', 'note', 'Complaint received', 'by', coalesce(me.short_name, 'Resident')));
-    new.created_at := now(); new.updated_at := now();
-    select lead_id into lead from public.buildings where id = new.building_id;
-    if lead is not null then
-      insert into public.notifications (org_id, to_id, body, urgent) values (new.org_id, lead, 'New complaint at ' || (select name from public.buildings where id = new.building_id) || ': ' || new.subject, false);
-    end if;
-    return new;
-  end if;
-  -- Residents cannot change a complaint after raising it; staff cannot change what the resident wrote.
-  if new.subject <> old.subject or new.details <> old.details or new.raised_by <> old.raised_by or new.building_id <> old.building_id then
-    raise exception 'What the resident wrote cannot be changed.';
-  end if;
-  if new.status in ('Resolved','Closed') and new.status <> old.status and coalesce(trim(new.response), '') = '' then
-    raise exception 'Say what was done before marking it %.', lower(new.status);
-  end if;
-  if new.status is distinct from old.status or new.response is distinct from old.response or new.task_id is distinct from old.task_id then
-    new.history := old.history || jsonb_build_array(jsonb_build_object('at', now(), 'status', new.status,
-      'note', coalesce(nullif(trim(new.response), ''), case when new.task_id is distinct from old.task_id and new.task_id is not null then 'Linked to a work' else 'Status changed' end), 'by', who));
-    new.updated_at := now();
-    if new.raised_by <> auth.uid() then
-      insert into public.notifications (org_id, to_id, body, urgent) values (new.org_id, new.raised_by, 'Your complaint "' || new.subject || '" is now ' || lower(new.status) || coalesce(': ' || nullif(trim(new.response), ''), ''), false);
-    end if;
-  end if;
-  return new;
-end $$;
+grant execute on function public.my_contractor(), public.cx_portal(), public.cx_seen(), public.cx_progress(uuid, text, text, int), public.cx_invoice(uuid, text, date, numeric, text, text, text),
+  public.cx_msg(text), public.cx_staff_msg(uuid, text), public.cx_workers(jsonb, jsonb), public.cx_all() to authenticated;
 
-drop trigger if exists complaint_rules on public.complaints;
-
-create trigger complaint_rules before insert or update on public.complaints for each row execute function public.complaint_rules();
-
-drop trigger if exists log_activity on public.complaints;
-
-create trigger log_activity after insert or update or delete on public.complaints for each row execute function public.log_activity();
+revoke execute on function public.cx_tell_staff(uuid, text) from public, anon, authenticated;
 
 do $$ begin
-  if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
-    begin alter publication supabase_realtime add table public.complaints; exception when duplicate_object then null; end;
+  execute 'drop trigger if exists fill_org on public.cx_msgs';
+  execute 'create trigger fill_org before insert on public.cx_msgs for each row execute function public.fill_org()';
+  begin alter publication supabase_realtime add table public.cx_msgs; exception when others then null; end;
+end $$;
+
+-- Contractors upload their invoice PDF to their own folder; staff can read them.
+do $$ begin
+  if exists (select 1 from pg_namespace where nspname = 'storage') then
+    insert into storage.buckets (id, name, public) values ('v14-contractor-invoices', 'v14-contractor-invoices', false) on conflict (id) do nothing;
+    execute $p$drop policy if exists cx_inv_upload on storage.objects$p$;
+    execute $p$create policy cx_inv_upload on storage.objects for insert to authenticated with check (bucket_id = 'v14-contractor-invoices' and (storage.foldername(name))[1] = public.my_contractor()::text)$p$;
+    execute $p$drop policy if exists cx_inv_read on storage.objects$p$;
+    execute $p$create policy cx_inv_read on storage.objects for select to authenticated using (bucket_id = 'v14-contractor-invoices' and (public.is_staff() or (storage.foldername(name))[1] = public.my_contractor()::text))$p$;
   end if;
 end $$;
 
@@ -126,6 +100,30 @@ from b, items on conflict do nothing;
 
 update public.compliance set due = null where item = 'Fire door inspection' and building_id = '00000000-0000-0000-0000-0000000b0000';
 
+with a(k, name, cat, loc, make, months, con) as (values
+ (0,'Passenger lift','Lift','Core A, all floors','Otis Gen2',12,'Northway Lifts'),(1,'Fire alarm system','Fire safety','Panel in main lobby','Gent Vigilon',6,'Sentinel Fire'),
+ (2,'Emergency lighting','Fire safety','All stairwells and corridors','Mixed',12,'Sentinel Fire'),(3,'Smoke ventilation (AOV)','Fire safety','Top of each stairwell','SE Controls',12,'Sentinel Fire'),
+ (4,'Door entry system','Security and access','Main entrance','Comelit',12,'Secure Access Ltd'),(5,'Booster pump set','Heating and water','Basement plant room','Grundfos',12,'Aqua Services'),
+ (6,'CCTV','Security and access','Entrance, car park, bin store','Hikvision',12,'Secure Access Ltd'),(7,'Car park gate','Security and access','Car park entrance','FAAC',6,'Gatekeepers UK')),
+     b as (select id, units_count, (right(id::text,1))::int as i from public.buildings where org_id = '00000000-0000-0000-0000-00000000a001')
+insert into public.assets (org_id, building_id, name, category, location, make, installed, last_service, interval_months, contractor, condition)
+select '00000000-0000-0000-0000-00000000a001', b.id, a.name, a.cat, a.loc, a.make, make_date(2008 + ((b.i + a.k) % 12), 1 + a.k % 9, 1),
+       current_date - (((b.i*41) % 200) + 40) - (a.k % 4) * (a.months/4) * 30, a.months, a.con,
+       (array['Good','Good','Fair','Good','Poor'])[1 + ((b.i + a.k) % 5)]
+from b, a where a.k <> 0 or b.units_count > 30;
+
+with d(k, what, plus) as (values (0,'Buildings insurance renewal',12),(1,'Budget to leaseholders',60),(2,'Service charge year end',113),(3,'AGM',40)),
+     b as (select id, (right(id::text,1))::int as i from public.buildings where org_id = '00000000-0000-0000-0000-00000000a001')
+insert into public.key_dates (org_id, building_id, what, date, every)
+select '00000000-0000-0000-0000-00000000a001', b.id, d.what, current_date + d.plus + b.i * 9, 'year' from b, d;
+
+update public.buildings b set site = jsonb_build_object(
+  'address', (10 + (right(b.id::text,1))::int * 7) || ' ' || split_part(b.name,' ',1) || ' Road, London',
+  'bins', (array['Monday','Tuesday','Wednesday','Thursday','Friday'])[1 + (right(b.id::text,1))::int % 5] || ' morning',
+  'meters', 'Ground floor plant room', 'stopcock', 'Basement plant room, left of the door', 'alarm', 'Main entrance lobby',
+  'assembly', 'Front car park', 'parking', 'Residents only, permits required')
+where org_id = '00000000-0000-0000-0000-00000000a001' and site = '{}'::jsonb;
+
 commit;
-select 'Part 10 of 12 done' as result;
--- END OF PART 10 OF 12
+select 'Part 13 of 15 done' as result;
+-- END OF PART 13 OF 15

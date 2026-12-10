@@ -2,13 +2,14 @@ import { Component, computed, effect, inject, input, OnDestroy, output, signal }
 import { FormsModule } from '@angular/forms';
 import { IonButton, IonInput, IonItem, IonLabel, IonList, IonProgressBar, IonSegment, IonSegmentButton, IonSelect, IonSelectOption, ModalController } from '@ionic/angular';
 import { DataApi } from '../../core/api';
-import { Building, CheckResult, Inspection, isStaff, Profile, STAGES, Task } from '../../core/models';
+import { Building, CheckResult, Inspection, isStaff, Profile, PurchaseOrder, STAGES, Task } from '../../core/models';
 import { Session } from '../../core/session';
 import { HIGH_KEYS, SOP_ITEMS, SOP_NAME, SOP_SECTIONS } from '../../core/sop';
 import { addDays } from '../../shared/dates';
 import { fmtDate, today, when } from '../../shared/format';
 import { openTask } from '../../shared/open-task';
 import { fileSafe, PdfSection, tablePdf } from '../../shared/pdf';
+import { inspectionPdf } from '../../shared/inspection-pdf';
 import { Ui } from '../../shared/ui';
 import { Period } from '../../shared/period';
 import { PeriodComponent } from '../../shared/period.component';
@@ -17,6 +18,7 @@ import { isNative, nativePhoto } from '../../shared/native';
 const RES: Record<CheckResult, string> = { ok: 'OK', issue: 'Issue', na: 'N/A' };
 
 /** Site inspection: one standard SOP for every building. Issues become works, works that now pass are closed. Records download as PDF only. */
+import { raiseOrder } from '../../shared/raise-order.component';
 @Component({
   selector: 'app-inspection',
   imports: [FormsModule, IonButton, IonList, IonItem, IonLabel, IonSegment, IonSegmentButton, IonInput, IonProgressBar, IonSelect, IonSelectOption, PeriodComponent],
@@ -40,12 +42,13 @@ const RES: Record<CheckResult, string> = { ok: 'OK', issue: 'Issue', na: 'N/A' }
                 </ion-segment>
                 @if (i.items[x.key]; as it) {
                   <ion-input fill="outline" [placeholder]="it.st === 'issue' ? 'What is wrong? (needed)' : 'Note (optional)'" [value]="it.note" (ionChange)="note(x.key, $event.detail.value)" maxlength="140" />
-                  @if (it.st === 'issue') {
+                  @if (it.st) {
                     <div class="actions">
+                      @if (it.st === 'issue') { <ion-button size="small" fill="outline" (click)="orderNow(x)">Raise works order</ion-button> }
                       @if (native) { <ion-button size="small" fill="outline" (click)="snap(x.key)">📷 Take photo</ion-button> }
                       @else { <label class="cam">📷 Take photo or video<input type="file" accept="image/*,video/*" capture="environment" (change)="pics(x.key, $event)"></label> }
                       <label class="cam">From gallery<input type="file" accept="image/*,video/*" multiple (change)="pics(x.key, $event)"></label>
-                      @if (pending()[x.key]?.length) { <span class="small">✓ {{ pending()[x.key].length }} confirmed, added to the work when you finish</span> }
+                      @if (pending()[x.key]?.length) { <span class="small">✓ {{ pending()[x.key].length }} confirmed, {{ it.st === 'issue' ? 'added to the work' : 'kept as evidence on the inspection record' }} when you finish</span> }
                     </div>
                     @if (waiting()[x.key]?.length) {
                       <div class="wait">
@@ -77,7 +80,7 @@ const RES: Record<CheckResult, string> = { ok: 'OK', issue: 'Issue', na: 'N/A' }
   <div class="card-pad">
     <div class="row-head"><h2>Inspection records</h2><app-period />@if (past().length) { <ion-button fill="outline" size="small" (click)="pdfAll()">All inspections, PDF</ion-button> }</div>
     @for (i of past(); track i.id) {
-      <div class="rec">
+      <div class="rec" [attr.data-spot]="i.id">
         <div class="row-head"><b>{{ fmtDate(i.completed_at!.slice(0, 10)) }}</b>
           <div class="actions" style="margin:0"><span class="pill success">{{ count(i, 'ok') }} OK</span>@if (count(i, 'issue')) { <span class="pill danger">{{ count(i, 'issue') }} issues</span> }@if (count(i, 'na')) { <span class="pill">{{ count(i, 'na') }} N/A</span> }</div>
         </div>
@@ -94,7 +97,7 @@ const RES: Record<CheckResult, string> = { ok: 'OK', issue: 'Issue', na: 'N/A' }
                     @for (p of colleagues(); track p.id) { <ion-select-option [value]="p.id">{{ p.short_name }} ({{ p.title }})</ion-select-option> }
                   </ion-select>
                 }
-                @if (t.stage < 4) { <ion-button size="small" fill="outline" (click)="raisePo.emit(t.id)">Raise works order</ion-button> }
+                @if (t.stage < 4) { <ion-button size="small" fill="outline" (click)="order(t, i)">Raise works order</ion-button> }
                 <ion-button size="small" fill="clear" (click)="openT(t)">Open</ion-button>
               </div>
             </div>
@@ -118,6 +121,19 @@ export class InspectionComponent implements OnDestroy {
   private api = inject(DataApi);
   private ui = inject(Ui);
   private modal = inject(ModalController);
+  /** From a finished inspection's issue: the order is linked to the work and the inspection. */
+  async order(t: Task, i: Inspection) {
+    await raiseOrder(this.modal, { buildingId: this.b().id, taskId: t.id, inspId: i.id, inspKey: t.insp_key ?? null, scope: t.title.replace(/^Inspection: /, '') + (t.internal_note ? ': ' + t.internal_note : ''),
+      heading: t.category === 'Safety' ? 'Fire and safety' : t.category === 'Cleaning' ? 'Cleaning and grounds' : 'Repairs and maintenance', source: `From site inspection ${fmtDate(i.completed_at!.slice(0, 10))}: ${t.title}` });
+    this.load();
+  }
+  /** While inspecting: raise the order now. It is linked to the work this issue becomes when you finish. */
+  async orderNow(x: { key: string; label: string; cat: string }) {
+    const i = this.open()!, it = i.items[x.key];
+    if (!it?.note?.trim()) return this.ui.say('Say what is wrong first, so the order describes it.', true);
+    await raiseOrder(this.modal, { buildingId: this.b().id, inspId: i.id, inspKey: x.key, scope: `${x.label}: ${it.note.trim()}`, heading: x.cat === 'Safety' ? 'Fire and safety' : x.cat === 'Cleaning' ? 'Cleaning and grounds' : 'Repairs and maintenance',
+      source: `From the site inspection in progress: ${x.label}` });
+  }
   private session = inject(Session);
   readonly b = input.required<Building>();
   readonly tasks = input<Task[]>([]);
@@ -184,7 +200,7 @@ export class InspectionComponent implements OnDestroy {
     if (noNote.length) return this.ui.say('Say what is wrong for: ' + noNote.join(', '), true);
     const iss = vals.filter(([, v]) => v.st === 'issue').length;
     if (!await this.ui.sure('Finish the inspection?', [['Building', this.b().name], ['Results', `${vals.filter(([, v]) => v.st === 'ok').length} OK, ${iss} issues, ${vals.filter(([, v]) => v.st === 'na').length} N/A`], ['What happens', 'Issues become works here. Inspection works that now pass are closed.']], 'Yes, finish')) return;
-    const r = { raised: [] as string[], updated: [] as string[], closed: [] as string[] };
+    const r = { raised: [] as string[], updated: [] as string[], closed: [] as string[], evidence: null as string | null };
     const ok = await this.ui.run(async () => {
       for (const x of SOP_ITEMS) {
         const it = i.items[x.key], open = this.tasks().find(t => t.insp_key === x.key && t.stage < 4);
@@ -197,9 +213,22 @@ export class InspectionComponent implements OnDestroy {
             r.raised.push(id = t.id);
           }
           for (const f of this.pending()[x.key] ?? []) await this.api.addFile(id, f);
+          for (const po of (await this.api.list<PurchaseOrder>('purchase_orders', this.b().id)).filter(p => p.insp_id === i.id && p.insp_key === x.key && !p.task_id)) await this.api.update<PurchaseOrder>('purchase_orders', po.id, { task_id: id }).catch(() => undefined);
         } else if (it?.st === 'ok' && open) {
           await this.api.updateTask(open.id, { stage: 4 }); await this.api.addNote(open.id, 'Checked OK at site inspection.'); r.closed.push(open.id);
+          for (const f of this.pending()[x.key] ?? []) await this.api.addFile(open.id, f);
         }
+      }
+      // Photos and videos on checks that passed or do not apply are kept as evidence, in one completed record for this inspection.
+      const ev = SOP_ITEMS.filter(x => i.items[x.key] && i.items[x.key].st !== 'issue' && !(i.items[x.key].st === 'ok' && r.closed.some(id => this.tasks().find(t => t.id === id)?.insp_key === x.key)) && (this.pending()[x.key] ?? []).length);
+      if (ev.length) {
+        const t = await this.api.createTask({ building_id: this.b().id, title: 'Site inspection evidence, ' + fmtDate(today()), category: 'Compliance', priority: 'Low', due: today(), visibility: 'Internal', description: null,
+          internal_note: 'Photos and videos taken on checks that passed or did not apply.', owner_id: this.session.me()?.id ?? null, source: 'Raised from site inspection', insp_id: i.id });
+        for (const x of ev) {
+          await this.api.addNote(t.id, `${x.label}: ${i.items[x.key].st === 'ok' ? 'OK' : 'N/A'}${i.items[x.key].note ? ', ' + i.items[x.key].note : ''}`.slice(0, 140));
+          for (const f of this.pending()[x.key]) await this.api.addFile(t.id, new File([f], `${x.label} - ${f.name}`.slice(0, 120), { type: f.type }));
+        }
+        await this.api.updateTask(t.id, { stage: 4 }); r.evidence = t.id;
       }
       await this.api.update<Inspection>('inspections', i.id, { status: 'Completed', completed_by: this.session.me()!.id, completed_at: new Date().toISOString(), result: r });
       return true;
@@ -221,7 +250,9 @@ export class InspectionComponent implements OnDestroy {
       { title: 'Closed at this inspection', head: ['Work'], body: (i.result?.closed ?? []).map(id => [this.tasks().find(t => t.id === id)?.title ?? id]) },
     ];
   }
-  pdf(i: Inspection) {
+  /** The report in JFM's own layout, with each check's photo. */
+  async pdf(i: Inspection) { await this.ui.run(() => inspectionPdf(this.api, this.b(), i, this.tasks(), this.session.label())); }
+  pdfTable(i: Inspection) {
     tablePdf('Site_inspection_' + fileSafe(this.b().name) + '_' + i.completed_at!.slice(0, 10), 'Site inspection, ' + this.b().name,
       `Completed by ${this.name(i.completed_by)} on ${fmtDate(i.completed_at!.slice(0, 10))} · ${this.count(i, 'ok')} OK, ${this.count(i, 'issue')} issues, ${this.count(i, 'na')} not applicable`, this.session.label(), this.sectionsFor(i));
   }

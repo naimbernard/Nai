@@ -1,10 +1,11 @@
 import { Component, computed, effect, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { live, LiveComponent } from '../../shared/live';
+import { Decisions } from '../../shared/decisions';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 import { IonContent, IonMenu, IonMenuToggle, IonRouterOutlet, IonSplitPane } from '@ionic/angular';
 import { BellComponent } from '../../shared/bell.component';
 import { DataApi } from '../../core/api';
-import { Building, ComplianceItem, Email, Invoice, isStaff, isTop, KeyDate, Profile, ROLE_NAME } from '../../core/models';
+import { Building, ComplianceItem, Email, Invoice, isStaff, isTop, KeyDate, Profile, ROLE_NAME , PurchaseOrder, Contract, Complaint } from '../../core/models';
 import { VERSION } from '../../version';
 import { Ui } from '../../shared/ui';
 import { Session } from '../../core/session';
@@ -26,6 +27,10 @@ import { addDays } from '../../shared/dates';
               @if (session.staff()) {
                 <a routerLink="/inbox" routerLinkActive="on">Inbox @if (count().inbox) { <span class="badge">{{ count().inbox }}</span> }</a>
                 <a routerLink="/my-tasks" routerLinkActive="on">My tasks @if (count().mine) { <span class="badge">{{ count().mine }}</span> }</a>
+                <a routerLink="/notice-boards" routerLinkActive="on">Notice boards @if (count().cmp) { <span class="badge" title="New complaints from residents">{{ count().cmp }}</span> }</a>
+                <a routerLink="/approvals" routerLinkActive="on">Invoice approvals @if (count().appr) { <span class="badge" title="Invoices and orders waiting for you">{{ count().appr }}</span> }</a>
+                <a routerLink="/contractors" routerLinkActive="on">Contractors @if (count().cx) { <span class="badge warn" title="Contractors with insurance expired or due within 30 days">{{ count().cx }}</span> }</a>
+                <a routerLink="/insurance" routerLinkActive="on">Insurance renewals @if (count().ins) { <span class="badge" [class.warn]="!count().insBad" [title]="count().insBad ? 'Lapsed or no policy recorded' : 'Renewals due within 60 days'">{{ count().ins }}</span> }</a>
                 @if (top()) {
                   <a routerLink="/clients" routerLinkActive="on">My clients @if (renewing()) { <span class="badge warn" title="Contracts renewing within 60 days">{{ renewing() }}</span> }</a>
                   <a routerLink="/team" routerLinkActive="on">Team @if (noLead()) { <span class="badge warn" title="Buildings with no lead">{{ noLead() }}</span> }</a>
@@ -107,7 +112,8 @@ export class ShellComponent implements OnInit, OnDestroy {
   private mine = effect(() => { const id = this.session.me()?.id; this.offMine?.(); this.offMine = undefined; live.reset(); if (id) this.offMine = this.api.onMyActivity(a => live.confirm(a)); });
   ngOnDestroy() { this.off?.(); this.offMine?.(); }
   /** Red counts as on V13: unread emails, my tasks due, and what needs attention in each building. */
-  readonly count = signal<{ inbox: number; mine: number; b: Record<string, number> }>({ inbox: 0, mine: 0, b: {} });
+  readonly count = signal<{ inbox: number; mine: number; appr: number; ins: number; insBad: number; cmp: number; cx: number; b: Record<string, number> }>({ inbox: 0, mine: 0, appr: 0, ins: 0, insBad: 0, cmp: 0, cx: 0, b: {} });
+  private dec = inject(Decisions);
   private countTimer: any;
   private recount() { clearTimeout(this.countTimer); this.countTimer = setTimeout(() => this.doCount(), 600); }
   private async doCount() {
@@ -116,6 +122,12 @@ export class ShellComponent implements OnInit, OnDestroy {
     try {
       const [mineE, bE, tasks, comp, inv, keys] = await Promise.all([this.api.emails(null), Promise.all(B.map(b => this.api.emails(b.id))), this.api.tasks({}),
         Promise.all(B.map(b => this.api.list<ComplianceItem>('compliance', b.id))), Promise.all(B.map(b => this.api.list<Invoice>('invoices', b.id))), Promise.all(B.map(b => this.api.list<KeyDate>('key_dates', b.id)))]);
+      const [pos, cts] = await Promise.all([Promise.all(B.map(b => this.api.list<PurchaseOrder>('purchase_orders', b.id).catch(() => []))), Promise.all(B.map(b => this.api.list<Contract>('contracts', b.id).catch(() => [])))]);
+      const appr = inv.flat().filter(v => v.status === 'Awaiting approval' && this.dec.canDecideInvoice(v)).length + pos.flat().filter(p => p.status === 'Awaiting approval' && this.dec.canDecideOrder(p)).length;
+      const cmp = (await Promise.all(B.map(b => this.api.list<Complaint>('complaints', b.id).catch(() => [])))).flat().filter(c => c.status === 'Received').length;
+      const insBad = B.filter((bl, i) => { const c = cts[i].find(x => x.service === 'Buildings insurance policy' && !x.ended_on); return !c || (c.end_date ?? '') < t; }).length;
+      const ins = B.filter((bl, i) => { const c = cts[i].find(x => x.service === 'Buildings insurance policy' && !x.ended_on); return !c || (c.end_date ?? '') <= addDays(t, 60); }).length;
+      const cx = (await this.api.contractors().catch(() => [])).filter(c => !c.insurance_expiry || c.insurance_expiry <= addDays(t, 30)).length;
       const me = this.session.me()?.id, unread = (L: Email[]) => L.filter(e => e.dir === 'in' && !e.read_at).length;
       const mine = tasks.filter(x => x.stage < 4 && ((!x.building_id && x.due && x.due <= t) || (x.assign?.status === 'Sent' && x.assign.to === me))).length;
       const b: Record<string, number> = {};
@@ -123,7 +135,7 @@ export class ShellComponent implements OnInit, OnDestroy {
         b[bl.id] = tasks.filter(x => x.building_id === bl.id && x.stage < 4 && ((x.due && x.due < t) || x.priority === 'Critical')).length
           + comp[i].filter(c => !c.due || c.due < t).length + inv[i].filter(v => v.status === 'Awaiting approval').length + keys[i].filter(k => k.kind === 'Key date' && k.date <= soon).length;
       });
-      this.count.set({ inbox: unread(mineE) + bE.reduce((s2, L) => s2 + unread(L), 0), mine, b });
+      this.count.set({ inbox: unread(mineE) + bE.reduce((s2, L) => s2 + unread(L), 0), mine, appr, ins, insBad, cmp, cx, b });
     } catch { /* counts are a nicety */ }
   }
   private async load() {

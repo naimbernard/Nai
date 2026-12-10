@@ -1,39 +1,6 @@
--- JFM V14 setup, part 12 of 12. Run the parts in order. This part runs as one step: if it fails, nothing in it is changed.
--- When it works, the result shows: Part 12 of 12 done
+-- JFM V14 setup, part 15 of 15. Run the parts in order. This part runs as one step: if it fails, nothing in it is changed.
+-- When it works, the result shows: Part 15 of 15 done
 begin;
-
-with b as (select id, org_id, name, (right(id::text,1))::int as i from public.buildings where org_id = '00000000-0000-0000-0000-00000000a001'),
-     v(k, supplier, heading, descr, amount, days, po_scope) as (values
-  (0, 'Brightside Cleaning', 'Cleaning and grounds', 'Communal cleaning, October', 1200, 62, null),
-  (1, 'Brightside Cleaning', 'Cleaning and grounds', 'Communal cleaning, November', 1200, 32, null),
-  (2, 'Brightside Cleaning', 'Cleaning and grounds', 'Window cleaning, common parts', 380, 18, null),
-  (3, 'Northway Lifts', 'Lifts', 'Quarterly lift service', 1050, 70, null),
-  (4, 'Northway Lifts', 'Lifts', 'Works order: landing door operator', 1450, 80, 'Replace lift landing door operator, 3rd floor'),
-  (5, 'ClearFlow Drainage', 'Repairs and maintenance', 'Works order: drain clear and CCTV survey', 980, 45, 'Clear and CCTV survey of the main drain run'),
-  (6, 'Secure Access Ltd', 'Repairs and maintenance', 'Door entry fault, fob reader replaced', 420, 25, null),
-  (7, 'Sentinel Fire', 'Fire and safety', 'Six monthly fire alarm service', 640, 50, null),
-  (8, 'Sentinel Fire', 'Fire and safety', 'Works order: emergency lighting units', 1260, 26, 'Replace 6 emergency lighting units in stairwell B'),
-  (9, 'British Gas Business', 'Utilities', 'Landlord supply electricity, quarter', 2310, 40, null),
-  (10, 'Thames Water', 'Utilities', 'Communal water supply', 690, 55, null),
-  (11, 'Aviva Insurance', 'Insurance', 'Buildings insurance, first instalment', 4800, 120, null),
-  (12, 'JFM Management', 'Management fee', 'Management fee, quarter 2', 2025, 70, null),
-  (13, 'JFM Management', 'Management fee', 'Management fee, quarter 3', 2025, 8, null))
-insert into public.invoices (org_id, building_id, supplier, contractor_id, po_id, heading, description, amount, date, status, decided_at, paid_on, inv_no, created_at)
-select b.org_id, b.id, v.supplier, k.id, po.id, v.heading, v.descr, coalesce(po.amount, v.amount + b.i * 15), current_date - v.days, 'Paid', now() - make_interval(days => v.days - 2), current_date - v.days + 10,
-       upper(left(regexp_replace(v.supplier, '[^A-Za-z]', '', 'g'), 3)) || '-' || (2600 + b.i * 97 + v.k * 13)::text, now() - make_interval(days => v.days)
-from b cross join v
-left join public.contractors k on k.name = v.supplier and k.org_id = b.org_id
-left join public.purchase_orders po on po.building_id = b.id and po.scope = v.po_scope
-where not exists (select 1 from public.invoices x where x.building_id = b.id and x.description = v.descr);
-
-alter table public.invoices enable trigger user;
-
-alter table public.purchase_orders enable trigger user;
-
--- V14.1: buildings insurance policies, held as contracts with the insurer and linked to the renewal in compliance (fictional)
-insert into public.contractors (org_id, name, trade, email, phone, insurance_expiry) values
- ('00000000-0000-0000-0000-00000000a001','Aviva Insurance','Insurance','commercial@aviva.example','0800 015 1498', null)
-on conflict do nothing;
 
 insert into public.contracts (org_id, building_id, contractor_id, service, ref, heading, start_date, end_date, renewal, notice_days, annual_value, contact_name, contact_phone, contact_email, notes)
 select b.org_id, b.id, k.id, 'Buildings insurance policy', 'AV-' || (480100 + (right(b.id::text,1))::int * 731)::text, 'Insurance',
@@ -63,9 +30,35 @@ where (not a.big or b.i = 0) and not exists (select 1 from public.invoices x whe
 
 alter table public.invoices enable trigger user;
 
+-- V14.3: contractor records: contact, cover, health and safety, certificates and workers (all fictional)
+update public.contractors c set
+  details = jsonb_build_object('contact', d.contact, 'address', d.addr, 'areas', d.areas,
+    'ins', jsonb_build_object('insurer', d.insurer, 'policy', d.policy, 'pl_cover', d.pl, 'pl_expiry', c.insurance_expiry, 'el_cover', 10000000, 'el_expiry', current_date + d.el),
+    'hs', jsonb_build_object('policy_date', current_date - 150, 'rams', true, 'method', true, 'training', 'CSCS cards for all site staff', 'audit', current_date - 80, 'accidents', 'None in the last 12 months'),
+    'certs', d.certs),
+  workers = d.workers
+from (values
+  ('Northway Lifts', 'Ravi Shah', 'Unit 4, Brent Trade Park, London NW10 7QA', 'North and West London, Hertfordshire', 'Aviva', 'PL 40210', 10000000, 90,
+    '[{"name":"LEIA member","number":"LEIA 2231"},{"name":"CHAS accreditation","number":"CHAS 88123"}]'::jsonb,
+    '[{"name":"Ravi Shah","role":"Lead engineer","phone":"07700 900101","card":"CSCS 4410221"},{"name":"Jon Pike","role":"Lift engineer","phone":"07700 900102","card":"CSCS 4410998"}]'::jsonb),
+  ('Sentinel Fire', 'Mia Clarke', '22 Station Approach, Harrow HA1 2RT', 'All London boroughs', 'Hiscox', 'PL 40247', 5000000, 150,
+    '[{"name":"BAFE SP203-1","number":"BAFE 55120"},{"name":"SafeContractor","number":"SC 77812"}]'::jsonb,
+    '[{"name":"Mia Clarke","role":"Fire engineer","phone":"07700 900201","card":"CSCS 5520110"}]'::jsonb),
+  ('ClearFlow Drainage', 'Tom Price', '9 Riverside Works, Enfield EN3 7PP', 'London and the Home Counties', 'AXA', 'PL 40284', 10000000, 210,
+    '[{"name":"Constructionline Gold","number":"CL 66091"}]'::jsonb,
+    '[{"name":"Tom Price","role":"Drainage engineer","phone":"07700 900301","card":"CSCS 6631002"}]'::jsonb),
+  ('Brightside Cleaning', 'Grace Owusu', '41 High Street, Wembley HA9 8DQ', 'Harrow, Brent, Barnet, Ealing', 'Zurich', 'PL 40321', 5000000, 270,
+    '[{"name":"CHAS accreditation","number":"CHAS 90217"}]'::jsonb,
+    '[{"name":"Grace Owusu","role":"Supervisor","phone":"07700 900401","card":""},{"name":"Ana Silva","role":"Cleaner","phone":"07700 900402","card":""}]'::jsonb),
+  ('Secure Access Ltd', 'Dan Hughes', '3 Mercury Park, Watford WD18 8PH', 'North London and Hertfordshire', 'QBE', 'PL 40358', 10000000, 330,
+    '[{"name":"NSI Gold","number":"NSI 4471"}]'::jsonb,
+    '[{"name":"Dan Hughes","role":"Security engineer","phone":"07700 900501","card":"CSCS 7712003"}]'::jsonb)
+) d(name, contact, addr, areas, insurer, policy, pl, el, certs, workers)
+where c.name = d.name and c.details = '{}'::jsonb;
+
 -- ===== demo sign ins =====
 -- ===== Demo sign ins (no service role key needed) =====
--- kadri, dana, alex, naim, marc sign in with just their name; residents with their email. Password: jfm2026
+-- kadri, dana, alex, naim, marc sign in with just their name; residents with their email; contractors as northway, sentinel or brightside. Password: jfm2026
 do $$
 declare p record; uid uuid; u_id uuid; b_id uuid;
   ORG constant uuid := '00000000-0000-0000-0000-00000000a001';
@@ -78,7 +71,10 @@ begin
     ('naim@jfm.example', 'Naim', 'Naim', 'admin', 'Master Admin', null, false),
     ('marc@jfm.example', 'Marc', 'Marc', 'admin', 'Master Admin', null, false),
     ('flat42.patel@jfm.example', 'Priya Patel', 'Priya', 'leaseholder', 'Leaseholder', '42', false),
-    ('flat18.reed@jfm.example', 'Sam Reed', 'Sam', 'tenant', 'Tenant', '18', false)
+    ('flat18.reed@jfm.example', 'Sam Reed', 'Sam', 'tenant', 'Tenant', '18', false),
+    ('northway@jfm.example', 'Ravi Shah', 'Ravi', 'contractor', 'Contractor, Northway Lifts', 'Northway Lifts', false),
+    ('sentinel@jfm.example', 'Mia Clarke', 'Mia', 'contractor', 'Contractor, Sentinel Fire', 'Sentinel Fire', false),
+    ('brightside@jfm.example', 'Grace Owusu', 'Grace', 'contractor', 'Contractor, Brightside Cleaning', 'Brightside Cleaning', false)
   ) v(email, full_name, short_name, role, title, flat, lead) loop
     select id into uid from auth.users where email = p.email;
     if uid is null then
@@ -91,6 +87,12 @@ begin
       values (gen_random_uuid(), uid, uid::text, jsonb_build_object('sub', uid::text, 'email', p.email, 'email_verified', true), 'email', now(), now(), now());
     end if;
     u_id := null; b_id := null;
+    if p.role = 'contractor' then
+      insert into public.profiles (id, org_id, full_name, short_name, role, title, email, contractor_id)
+      values (uid, ORG, p.full_name, p.short_name, 'contractor', p.title, p.email, (select id from public.contractors where org_id = ORG and name = p.flat))
+      on conflict (id) do update set role = excluded.role, title = excluded.title, contractor_id = excluded.contractor_id, email = excluded.email;
+      continue;
+    end if;
     if p.flat is not null then select id into u_id from public.units where building_id = SAFFRON and unit = p.flat; b_id := SAFFRON; end if;
     insert into public.profiles (id, org_id, full_name, short_name, role, title, unit_id, building_id)
     values (uid, ORG, p.full_name, p.short_name, p.role::public.app_role, p.title, u_id, b_id)
@@ -100,5 +102,5 @@ begin
 end $$;
 
 commit;
-select 'Part 12 of 12 done' as result;
--- END OF PART 12 OF 12
+select 'Part 15 of 15 done' as result;
+-- END OF PART 15 OF 15

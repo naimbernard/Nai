@@ -74,14 +74,14 @@ export async function statementsPdf(file: string, list: import('./statement').St
   pageNumbers(doc); save(doc, file);
 }
 
-async function newDoc() {
+export async function newDoc() {
   const { jsPDF } = await import('jspdf'); const at = await import('jspdf-autotable');
   const doc = new jsPDF({ unit: 'pt', format: 'a4' });
   if (!(doc as any).autoTable) (at as any).applyPlugin?.(jsPDF);
   return doc;
 }
-function pageNumbers(doc: any) { const n = doc.getNumberOfPages(); for (let p = 1; p <= n; p++) { doc.setPage(p); doc.setFontSize(8); doc.setTextColor(120); doc.text(`Page ${p} of ${n}`, 555, 820, { align: 'right' }); } }
-function save(doc: any, file: string) {
+export function pageNumbers(doc: any) { const n = doc.getNumberOfPages(); for (let p = 1; p <= n; p++) { doc.setPage(p); doc.setFontSize(8); doc.setTextColor(120); doc.text(`Page ${p} of ${n}`, 555, 820, { align: 'right' }); } }
+export function save(doc: any, file: string) {
   const blob: Blob = doc.output('blob'), url = URL.createObjectURL(blob), a = document.createElement('a');
   a.href = url; a.download = file.endsWith('.pdf') ? file : file + '.pdf'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000);
 }

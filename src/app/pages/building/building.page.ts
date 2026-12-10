@@ -6,13 +6,17 @@ import { AlertController, IonButton, IonInput, IonTextarea, IonButtons, IonConte
 import { addIcons } from 'ionicons';
 import { add } from 'ionicons/icons';
 import { DataApi } from '../../core/api';
-import { Activity, Building, BudgetLine, Notice, Profile, Spend, STAGES, legalStages, Task, Unit, yearEndOf } from '../../core/models';
+import { Activity, Building, BudgetLine, Complaint, Notice, Profile, Spend, STAGES, legalStages, Task, Unit, yearEndOf } from '../../core/models';
 import { Session } from '../../core/session';
 import { fmtDate, money, today, when } from '../../shared/format';
 import { newTask, openTask } from '../../shared/open-task';
 import { TaskCardComponent } from '../../shared/task-card.component';
 import { CalendarComponent } from './calendar.component';
 import { ComplianceComponent } from './compliance.component';
+import { ContractsComponent } from './contracts.component';
+import { StaffBoardComponent } from './staff-board.component';
+import { ResidentBoardComponent } from './resident-board.component';
+import { spotlight } from '../../shared/spot';
 import { DocumentsComponent } from './documents.component';
 import { FactsComponent } from './facts.component';
 import { InspectionComponent } from './inspection.component';
@@ -30,17 +34,19 @@ import { buildStatement, statementData, statementPdf } from '../../shared/statem
 import { PeopleComponent } from './people.component';
 import { SiteComponent } from './site.component';
 
-type Tab = 'overview' | 'works' | 'inspection' | 'site' | 'calendar' | 'compliance' | 'people' | 'accounts' | 'client' | 'inbox' | 'documents' | 'history' | 'legal';
+type Tab = 'overview' | 'works' | 'inspection' | 'site' | 'calendar' | 'compliance' | 'people' | 'accounts' | 'client' | 'inbox' | 'documents' | 'history' | 'legal' | 'contracts' | 'board';
 
 @Component({
   selector: 'app-building',
-  imports: [TopComponent, FormsModule, IonButton, IonInput, IonTextarea, IonHeader, IonToolbar, IonTitle, IonButtons, IonMenuButton, IonContent, IonSegment, IonSegmentButton, IonLabel, IonList, IonItem, IonNote, IonFab, IonFabButton, IonIcon, IonSearchbar, TaskCardComponent, PeriodComponent, FactsComponent, SiteComponent, CalendarComponent, ComplianceComponent, InspectionComponent, DocumentsComponent, PeopleComponent, AccountsComponent, ClientAccountComponent, NoticesComponent, KeyDatesComponent, LegalComponent, InboxComponent],
+  imports: [TopComponent, ContractsComponent, StaffBoardComponent, ResidentBoardComponent, FormsModule, IonButton, IonInput, IonTextarea, IonHeader, IonToolbar, IonTitle, IonButtons, IonMenuButton, IonContent, IonSegment, IonSegmentButton, IonLabel, IonList, IonItem, IonNote, IonFab, IonFabButton, IonIcon, IonSearchbar, TaskCardComponent, PeriodComponent, FactsComponent, SiteComponent, CalendarComponent, ComplianceComponent, InspectionComponent, DocumentsComponent, PeopleComponent, AccountsComponent, ClientAccountComponent, NoticesComponent, KeyDatesComponent, LegalComponent, InboxComponent],
   template: `
   <ion-header>
     <ion-toolbar><ion-buttons slot="start"><ion-menu-button /></ion-buttons><app-top [title]="b()?.name || 'Building'" [sub]="bsub()" /></ion-toolbar>
     <ion-toolbar>
       <ion-segment [value]="tab()" (ionChange)="tab.set($any($event.detail.value))" scrollable>
+        @if (!staff()) { <ion-segment-button value="board"><ion-label>Notice board</ion-label></ion-segment-button> }
         <ion-segment-button value="overview"><ion-label>Overview</ion-label></ion-segment-button>
+        @if (staff()) { <ion-segment-button value="board"><ion-label>Notice board @if (openComplaints()) { <span class="cbadge">{{ openComplaints() }}</span> }</ion-label></ion-segment-button> }
         @if (staff()) { <ion-segment-button value="inbox"><ion-label>Inbox</ion-label></ion-segment-button> }
         <ion-segment-button value="works"><ion-label>Works</ion-label></ion-segment-button>
         @if (staff()) {
@@ -48,6 +54,7 @@ type Tab = 'overview' | 'works' | 'inspection' | 'site' | 'calendar' | 'complian
           <ion-segment-button value="site"><ion-label>Site</ion-label></ion-segment-button>
           <ion-segment-button value="calendar"><ion-label>Calendar</ion-label></ion-segment-button>
           <ion-segment-button value="compliance"><ion-label>Compliance</ion-label></ion-segment-button>
+          <ion-segment-button value="contracts"><ion-label>Contracts</ion-label></ion-segment-button>
           <ion-segment-button value="legal"><ion-label>Legal</ion-label></ion-segment-button>
           <ion-segment-button value="people"><ion-label>People</ion-label></ion-segment-button>
         }
@@ -68,11 +75,8 @@ type Tab = 'overview' | 'works' | 'inspection' | 'site' | 'calendar' | 'complian
               <div class="card-pad"><div class="row-head"><h2>Updates for you</h2><ion-button size="small" fill="clear" (click)="readMine()">Mark all read</ion-button></div>
                 @for (n of myNotes(); track n.id) { <p class="upd1">{{ n.body }} <span class="small muted">· {{ when(n.created_at) }}</span></p> }</div>
             }
-            <app-notices [b]="bl" [units]="units()" />
-            <div class="card-pad"><h2>Report a problem</h2><p class="muted small">It goes straight to the {{ bl.name }} team. For emergencies like a flood or fire, phone the out of hours number.</p>
-              <ion-input label="What is the problem?" labelPlacement="stacked" [(ngModel)]="repSubject" maxlength="120" placeholder="e.g. Entry phone not working" />
-              <ion-textarea label="Details" labelPlacement="stacked" fill="outline" rows="3" [(ngModel)]="repBody" placeholder="Where it is and what you have seen" />
-              <div class="actions"><ion-button (click)="report(bl)">Send to the team</ion-button></div></div>
+            <div class="card-pad gob"><div class="row-head"><h2>Notice board</h2><ion-button size="small" (click)="tab.set('board')">Open notice board</ion-button></div>
+              <p class="muted small">Notices from JFM to acknowledge, your complaints and their progress, and works at {{ bl.name }}.</p></div>
           }
           <div class="tiles">
             <div class="tile"><span>Units</span><b>{{ bl.units_count }}</b></div>
@@ -88,7 +92,6 @@ type Tab = 'overview' | 'works' | 'inspection' | 'site' | 'calendar' | 'complian
             </ion-list>
             <app-facts [b]="bl" [people]="people()" />
             <app-keydates [b]="bl" [units]="units()" />
-            <app-notices [b]="bl" [units]="units()" />
           }
           <h2>{{ staff() ? 'Needs attention' : 'Works at your building' }}</h2>
           <ion-list lines="full" class="card">
@@ -100,12 +103,12 @@ type Tab = 'overview' | 'works' | 'inspection' | 'site' | 'calendar' | 'complian
           <div class="row-head"><app-period /><div class="actions" style="margin:0">@if (staff()) { <ion-button size="small" fill="outline" (click)="worksExcel(bl)">Works, Excel</ion-button> }</div></div>
           <ion-searchbar placeholder="Find a work by title or reference" [value]="q()" (ionInput)="q.set($any($event.target).value || '')" />
           <ion-list lines="full" class="card">
-            @for (t of shownOpen(); track t.id) { <app-task-card [task]="t" [canTick]="staff()" (open)="open1(t)" (tick)="tick(t)" /> }
+            @for (t of shownOpen(); track t.id) { <app-task-card [attr.data-spot]="t.id" [task]="t" [canTick]="staff()" (open)="open1(t)" (tick)="tick(t)" /> }
             @empty { <ion-item><ion-label>No open works{{ q() ? ' match' : '' }}.</ion-label></ion-item> }
           </ion-list>
           @if (done().length) {
             <h2>Completed, {{ period.name().toLowerCase() }} ({{ done().length }})</h2>
-            <ion-list lines="full" class="card">@for (t of done(); track t.id) { <app-task-card [task]="t" [canTick]="staff()" (open)="open1(t)" (tick)="tick(t)" /> }</ion-list>
+            <ion-list lines="full" class="card">@for (t of done(); track t.id) { <app-task-card [attr.data-spot]="t.id" [task]="t" [canTick]="staff()" (open)="open1(t)" (tick)="tick(t)" /> }</ion-list>
           }
         }
         @case ('accounts') {
@@ -144,8 +147,14 @@ type Tab = 'overview' | 'works' | 'inspection' | 'site' | 'calendar' | 'complian
         @case ('client') { <app-client-account [b]="bl" [units]="units()" [budget]="curBudget()" [people]="people()" /> }
         @case ('inspection') { <app-inspection [b]="bl" [tasks]="tasks()" [people]="people()" (raisePo)="raisePo($event)" /> }
         @case ('site') { <app-site [b]="bl" /> }
-        @case ('calendar') { <app-calendar [b]="bl" [tasks]="tasks()" /> }
-        @case ('compliance') { <app-compliance [b]="bl" /> }
+        @case ('calendar') { <app-calendar [b]="bl" [tasks]="tasks()" (go)="goTo($event)" /> }
+        @case ('board') {
+          <div class="boardhead"><span>NOTICE BOARD</span><b>{{ bl.name }}</b></div>
+          @if (staff()) { <app-staff-board [b]="bl" [units]="units()" /> }
+          @else { <app-notices [b]="bl" [units]="units()" /><app-resident-board [b]="bl" [tasks]="tasks()" /> }
+        }
+        @case ('compliance') { <app-compliance [b]="bl" (openContracts)="goTo({ tab: 'contracts', id: $event ?? '' })" /> }
+        @case ('contracts') { <app-contracts [b]="bl" [focus]="focusContract()" (openCompliance)="tab.set('compliance')" /> }
         @case ('people') { <app-people [b]="bl" [units]="units()" [budget]="curBudget()" [people]="people()" /> }
         @case ('documents') { <app-documents [b]="bl" /> }
         @case ('legal') { <app-legal [b]="bl" [people]="people()" (toInbox)="tab.set('inbox')" /> }
@@ -165,7 +174,9 @@ type Tab = 'overview' | 'works' | 'inspection' | 'site' | 'calendar' | 'complian
       <ion-fab slot="fixed" vertical="bottom" horizontal="end"><ion-fab-button (click)="add()" aria-label="New work"><ion-icon name="add" /></ion-fab-button></ion-fab>
     }
   </ion-content>`,
-  styles: [`.bar { height: 6px; background: var(--ion-color-light); border-radius: 3px; margin-top: 6px; overflow: hidden; } .bar span { display: block; height: 100%; background: var(--ion-color-primary); } .bar span.over { background: var(--ion-color-danger); } .tile b.sm { font-size: 18px; } .lhd { margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--ion-color-light-shade); } .lhi { margin: 4px 0; }`],
+  styles: [`.bar { height: 6px; background: var(--ion-color-light); border-radius: 3px; margin-top: 6px; overflow: hidden; } .bar span { display: block; height: 100%; background: var(--ion-color-primary); } .bar span.over { background: var(--ion-color-danger); } .tile b.sm { font-size: 18px; } .lhd { margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--ion-color-light-shade); } .lhi { margin: 4px 0; }
+    .boardhead { display: flex; flex-direction: column; gap: 2px; padding: 14px 18px; margin: 6px 0 14px; border-radius: 14px; background: var(--brand); color: var(--on-brand, #fff); } .boardhead span { font-size: 11px; letter-spacing: .12em; opacity: .8; } .boardhead b { font: 700 22px var(--display); }
+    .cbadge { display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 4px; border-radius: 9px; background: var(--crit); color: #fff; font-size: 11px; line-height: 18px; text-align: center; }`],
 })
 export class BuildingPage implements OnInit, OnDestroy {
   private api = inject(DataApi);
@@ -178,6 +189,7 @@ export class BuildingPage implements OnInit, OnDestroy {
   readonly qtab = input<string | undefined>(undefined, { alias: 'tab' });
   readonly bsub = computed(() => { const m = this.session.me(); if (!m) return ''; return this.session.staff() ? `${m.short_name}, ${m.title || 'JFM'}` : `${this.myUnit() ? 'Flat ' + this.myUnit()!.unit + ' · ' : ''}${m.role === 'leaseholder' ? 'Leaseholder' : 'Resident'}`; });
   readonly tab = signal<Tab>('overview');
+  readonly focusContract = signal<string | null>(null);
   readonly q = signal('');
   readonly b = signal<Building | null>(null);
   readonly loaded = signal(false);
@@ -190,6 +202,8 @@ export class BuildingPage implements OnInit, OnDestroy {
   readonly people = signal<Profile[]>([]);
   readonly staff = this.session.staff;
   readonly money = money; readonly when = when; readonly abs = Math.abs;
+  readonly complaints = signal<Complaint[]>([]);
+  readonly openComplaints = computed(() => this.complaints().filter(c => c.status === 'Received').length);
   readonly open = computed(() => this.tasks().filter(t => t.stage < 4).sort((a, z) => (a.due ?? '9').localeCompare(z.due ?? '9')));
   readonly done = computed(() => this.tasks().filter(t => t.stage === 4 && this.period.in(t.updated_at)));
   readonly overdue = computed(() => this.open().filter(t => t.due && t.due < today()));
@@ -229,7 +243,7 @@ export class BuildingPage implements OnInit, OnDestroy {
 
   constructor() {
     addIcons({ add });
-    effect(() => { this.id(); this.tab.set((this.qtab() as Tab) ?? 'overview'); this.q.set(''); this.load(); });
+    effect(() => { this.id(); this.tab.set((this.qtab() as Tab) ?? (this.staff() ? 'overview' : 'board')); this.q.set(''); this.load(); });
   }
   async ngOnInit() { this.off = this.api.onChange(() => this.load()); }
   ngOnDestroy() { this.off?.(); }
@@ -239,6 +253,7 @@ export class BuildingPage implements OnInit, OnDestroy {
     this.b.set(bs.find(x => x.id === id) ?? null); this.loaded.set(true); this.tasks.set(t); this.units.set(u); this.budget.set(bud); this.people.set(p);
     if (!this.session.staff()) this.myNotes.set((await this.api.notices().catch(() => [])).filter(n => !n.read_at).slice(0, 5));
     if (this.session.me()?.role === 'leaseholder') { this.bank.set(await this.api.bankAccount(id)); this.spend.set(await this.api.buildingSpend(id)); }
+    if (this.staff()) this.complaints.set(await this.api.list<Complaint>('complaints', id).catch(() => []));
     if (this.staff()) this.history.set((await this.api.activity({ buildingId: id, limit: 150 })).filter(a => !(a.table_name === 'inspections' && a.action === 'update' && a.after?.status === a.before?.status)));
   }
   raisePo(taskId: string) { this.poFor.set(null); this.tab.set('accounts'); setTimeout(() => this.poFor.set(taskId)); }
@@ -246,6 +261,12 @@ export class BuildingPage implements OnInit, OnDestroy {
   minPct(h: BudgetLine) { return Math.min(100, this.pct(h)); }
   name(id: string | null) { const p = this.people().find(x => x.id === id); return p ? `${p.short_name} (${p.title})` : 'Someone'; }
   open1(t: Task) { openTask(this.modal, t, this.people()); }
+  /** From the calendar (and other links): switch to the tab and highlight the item; a work opens straight away. */
+  goTo(g: { tab: string; id: string }) {
+    if (g.tab === 'works') { const t = this.tasks().find(x => x.id === g.id); this.tab.set('works'); spotlight(g.id); if (t) this.open1(t); return; }
+    if (g.tab === 'contracts') this.focusContract.set(g.id);
+    this.tab.set(g.tab as Tab); spotlight(g.id);
+  }
   async add() { const t = await newTask(this.modal, this.id()); if (t) { await this.load(); confirmFx('created'); } }
   async tick(t: Task) {
     const to = t.stage === 4 ? 0 : 4;

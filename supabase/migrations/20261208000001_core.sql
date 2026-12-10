@@ -6,7 +6,7 @@
 
 -- ---------- types ----------
 do $$ begin
-  create type public.app_role as enum ('admin','ceo','senior','kcm','staff','leaseholder','tenant');
+  create type public.app_role as enum ('admin','ceo','senior','kcm','staff','leaseholder','tenant','contractor');
 exception when duplicate_object then null; end $$;
 
 -- ---------- tables ----------
