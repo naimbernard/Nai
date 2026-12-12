@@ -1,6 +1,6 @@
 import { DraftTask } from '../shared/survey';
 import { emailDraft } from '../shared/email-draft';
-import { Activity, BankAccount, Building, Client, Contractor, Email, Notice, NoticeRead, StaffLink, BudgetLine, BuildingFacts, NewTask, Profile, Table, Task, TaskFile, TaskNote, TaskStep, Unit , AccFigs, AccountsVersion, Spend, LedgerCheck, Complaint } from './models';
+import { Apportionment, ChargeLine, Frequency, Schedule, Activity, BankAccount, Building, Client, Contractor, Email, Notice, NoticeRead, StaffLink, BudgetLine, BuildingFacts, NewTask, Profile, Table, Task, TaskFile, TaskNote, TaskStep, Unit , AccFigs, AccountsVersion, Spend, LedgerCheck, Complaint } from './models';
 
 /** Everything the app reads or writes goes through this. Two versions: the real Supabase one and an in memory demo. */
 export abstract class DataApi {
@@ -88,6 +88,16 @@ export abstract class DataApi {
   abstract onMyActivity(cb: (a: Activity) => void): () => void;
   /** Checks the sealed change record for your company (CEO and senior managers). */
   abstract verifyLedger(): Promise<LedgerCheck>;
+  /* V14.4: service charge schedules, apportionments and the budget upload. */
+  abstract schedules(buildingId: string): Promise<Schedule[]>;
+  abstract apportionments(buildingId: string): Promise<Apportionment[]>;
+  abstract unitCharge(unitId: string, yearEnd: string): Promise<ChargeLine[]>;
+  abstract importBudget(buildingId: string, yearEnd: string, sched: { no: number; name: string }[], lines: { no: number; heading: string; code?: string | null; grp?: string | null; budget: number; reserve?: boolean }[],
+    apps: { unit_code: string; no: number; pct: number }[], newUnits: { unit_code: string; unit: string; unit_type?: string | null; area_sqft?: number | null }[], frequency?: Frequency): Promise<{ schedules: number; lines: number; apportionments: number; units: number }>;
+  /** V14.6: sets the month the building's service charge year ends; budget years move with it. Returns the new current year end. */
+  abstract setYearEnd(buildingId: string, month: number): Promise<string>;
+  /** V14.5: "Edit unit lease schedules": a flat's schedules, method, percentage or fixed amount, frequency and whether charged. */
+  abstract saveUnitSchedules(unitId: string, rows: { schedule_id: string; method: string; pct: number; fixed: number | null; frequency: Frequency; charged: boolean }[]): Promise<number>;
   /* V14.3: contractor records (staff) and the contractor's own account. */
   abstract cxAll(): Promise<any>;
   abstract cxSave(contractorId: string, patch: any): Promise<Contractor>;

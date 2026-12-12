@@ -1,7 +1,8 @@
 import { emailDraft } from '../shared/email-draft';
 import { DataApi } from './api';
 import { cxAwaitingOrders, cxImpl, cxSeed, installCx } from './demo-cx';
-import { checkSplits, invParts, AccFigs, AccountsVersion, Activity, LedgerCheck, Contract, Complaint, Asset, Assign, BankAccount, BoardNotice, Client, Email, NoticeRead, StaffLink, BankTx, Contractor, ManualPayment, Reconciliation, Invoice, LIMIT, Letter, MONEY, PurchaseOrder, yearEndOf, Building, BudgetLine, BuildingFacts, ComplianceItem, Doc, isStaff, isTop, KeyDate, NewTask, Profile, Table, Task, TaskFile, TaskNote, TaskStep, Unit } from './models';
+import { chargeFor, lineFor, seedSchedules, setYearEndIn, unitCodeOf } from './demo-sched';
+import { yeMonth, checkSplits, invParts, AccFigs, AccountsVersion, Activity, LedgerCheck, Contract, Complaint, Asset, Assign, BankAccount, BoardNotice, Client, Email, NoticeRead, StaffLink, BankTx, Contractor, ManualPayment, Reconciliation, Invoice, LIMIT, Letter, MONEY, PurchaseOrder, yearEndOf, Building, BudgetLine, BuildingFacts, ComplianceItem, Doc, isStaff, isTop, KeyDate, NewTask, Profile, Table, Task, TaskFile, TaskNote, TaskStep, Unit } from './models';
 import { fmtDate } from '../shared/format';
 import { addDays } from '../shared/dates';
 
@@ -192,7 +193,7 @@ export class DemoApi extends DataApi {
     this.s = s ?? seed();
     if (!this.s.assets) Object.assign(this.s, seed2(this.s.buildings)); // demo data saved before alpha 2
     if (!this.s.letters) this.s.letters = seed3(this.s.units); // before alpha 3
-    seed4(this.s); cxSeed(this.s, LOGINS);
+    seed4(this.s); cxSeed(this.s, LOGINS); seedSchedules(this.s);
     if (this.s.activity.some(a => a.seq == null)) { let prev = 'start', n = 0; for (const a of [...this.s.activity].reverse()) { a.seq = ++n; a.hash = this.seal(prev, a); prev = a.hash; } }
     if (this.bc) this.bc.onmessage = e => { this.reload(); this.subs.forEach(cb => cb(String(e.data))); };
     setTimeout(() => this.reminders(), 3000); setInterval(() => this.reminders(), 15 * 60e3); setInterval(() => this.taskReminders(), 20e3);
@@ -259,6 +260,11 @@ export class DemoApi extends DataApi {
   }
   async updateUnit(id: string, patch: Partial<Unit>) {
     const u = this.s.units.find(x => x.id === id); if (!u) throw new Error('Flat not found.'); this.mustEdit(u.building_id);
+    if ('unit_code' in patch) {
+      const c = String(patch.unit_code ?? '').trim().toUpperCase() || unitCodeOf(this.s.buildings.find(b => b.id === u.building_id)!, u.unit);
+      if (this.s.units.some(x => x.id !== u.id && (x.unit_code ?? '').toLowerCase() === c.toLowerCase())) throw new Error(`Unit code ${c} is already used by another flat. Every flat needs its own code.`);
+      patch = { ...patch, unit_code: c };
+    }
     const before = this.clone(u); Object.assign(u, patch, { id: u.id, building_id: u.building_id });
     this.log('units', u, 'update', before, this.clone(u)); this.save('units'); return this.clone(u);
   }
@@ -566,7 +572,7 @@ export class DemoApi extends DataApi {
         if (old.amount > LIMIT && !top) throw new Error('Only the CEO or a senior manager can decide invoices over £5,000.');
         if (r.status === 'Rejected' && !String(r.reason ?? '').trim()) throw new Error('Give a reason for rejecting.');
         r.decided_by = me.id; r.decided_at = now;
-        if (r.status === 'Approved') for (const p of invParts(r)) { const h = this.s.budget.find(x => x.building_id === r.building_id && x.heading === p.heading && x.year_end === yearEndOf(r.date)); if (h) h.actual = Math.round((h.actual + p.amount) * 100) / 100; }
+        if (r.status === 'Approved') for (const p of invParts(r)) { const h = lineFor(this.s, r.building_id, yearEndOf(r.date, yeMonth(this.s.buildings.find(x => x.id === r.building_id))), p.heading, p.schedule); if (h) h.actual = Math.round((h.actual + p.amount) * 100) / 100; }
       }
       if (r.status === 'Paid' && old.status !== 'Paid') {
         if (old.status !== 'Approved') throw new Error('Only approved invoices can be paid.');
@@ -626,14 +632,14 @@ export class DemoApi extends DataApi {
   }
   async accountsVersions(b: string) { const bl = this.s.buildings.find(x => x.id === b); return isStaff(this.me) && bl && this.seesBuilding(bl) ? this.clone((this.s.accounts_versions ?? []).filter(v => v.building_id === b).sort((a, z) => z.n - a.n)) : []; }
   async applyAccounts(b: string, figs: AccFigs, changes: string[], file: File | null = null, restoredFrom: number | null = null) {
-    this.mustEdit(b); const bl = this.s.buildings.find(x => x.id === b)!, ye = yearEndOf(day(0)), V = (this.s.accounts_versions ??= []);
+    this.mustEdit(b); const bl = this.s.buildings.find(x => x.id === b)!, ye = yearEndOf(day(0), yeMonth(bl)), V = (this.s.accounts_versions ??= []);
     const L = this.s.budget.filter(h => h.building_id === b && h.year_end === ye);
-    for (const h of figs.budget) { if (h.budget < 0 || h.actual < 0) throw new Error('Budget and actual must be 0 or more.'); if (!L.some(x => x.heading === h.heading)) throw new Error(`"${h.heading}" is not a budget heading for this building.`); }
+    for (const h of figs.budget) { if (h.budget < 0 || h.actual < 0) throw new Error('Budget and actual must be 0 or more.'); if (!L.some(x => h.id ? x.id === h.id : x.heading === h.heading)) throw new Error(`"${h.heading}" is not a budget heading for this building.`); }
     if (figs.reserve != null && figs.reserve < 0) throw new Error('The reserve fund must be 0 or more.');
     const at = new Date().toISOString();
-    if (!V.some(v => v.building_id === b)) V.push({ id: this.id('av'), building_id: b, n: 1, year_end: ye, figs: { reserve: bl.reserve, budget: L.map(h => ({ heading: h.heading, budget: h.budget, actual: h.actual })).sort((a, z) => a.heading.localeCompare(z.heading)) }, changes: [], file_name: null, file_path: null, restored_from: null, by_id: null, at });
+    if (!V.some(v => v.building_id === b)) V.push({ id: this.id('av'), building_id: b, n: 1, year_end: ye, figs: { reserve: bl.reserve, budget: L.map(h => ({ id: h.id, heading: h.heading, budget: h.budget, actual: h.actual })).sort((a, z) => a.heading.localeCompare(z.heading)) }, changes: [], file_name: null, file_path: null, restored_from: null, by_id: null, at });
     const before = this.clone(L);
-    for (const h of figs.budget) { const x = L.find(y => y.heading === h.heading)!; x.budget = h.budget; x.actual = h.actual; }
+    for (const h of figs.budget) { const x = L.find(y => h.id ? y.id === h.id : y.heading === h.heading)!; x.budget = h.budget; x.actual = h.actual; }
     if (figs.reserve != null) bl.reserve = figs.reserve;
     const n = Math.max(...V.filter(v => v.building_id === b).map(v => v.n)) + 1;
     const v: AccountsVersion = { id: this.id('av'), building_id: b, n, year_end: ye, figs: this.clone(figs), changes, file_name: file?.name ?? null, file_path: null, restored_from: restoredFrom, by_id: this.me!.id, at };
@@ -641,7 +647,7 @@ export class DemoApi extends DataApi {
   }
   async buildingSpend(b: string) {
     const me = this.me; if (!me || me.role !== 'leaseholder' || me.building_id !== b) return [];
-    const from = yearEndOf(day(0)); return this.s.invoices.filter(v => v.building_id === b && (v.status === 'Approved' || v.status === 'Paid') && yearEndOf(v.date) === from)
+    const m = yeMonth(this.s.buildings.find(x => x.id === b)), from = yearEndOf(day(0), m); return this.s.invoices.filter(v => v.building_id === b && (v.status === 'Approved' || v.status === 'Paid') && yearEndOf(v.date, m) === from)
       .sort((a, z) => z.date.localeCompare(a.date)).flatMap(v => invParts(v).map(p => ({ heading: p.heading, supplier: v.supplier, description: v.description, amount: p.amount, date: v.date, schedule: p.schedule })));
   }
   async wantDirectDebit(yes: boolean) {
@@ -676,6 +682,69 @@ export class DemoApi extends DataApi {
     return { entries: list.length, intact: bad == null, broken_at: bad, last_at: list.at(-1)?.at ?? null };
   }
   /** Demo only: start again from the original fictional data. */
+  /* V14.4: schedules, apportionments and the budget upload. */
+  async schedules(b: string) { const bl = this.s.buildings.find(x => x.id === b); if (!bl || !this.seesBuilding(bl) || this.me?.role === 'tenant') return []; return this.clone(((this.s as any).schedules ?? []).filter((x: any) => x.building_id === b).sort((a: any, z: any) => a.no - z.no)); }
+  async apportionments(b: string) {
+    const bl = this.s.buildings.find(x => x.id === b); if (!bl || !this.seesBuilding(bl)) return [];
+    const A = ((this.s as any).apportionments ?? []).filter((a: any) => a.building_id === b);
+    return this.clone(isStaff(this.me) ? A : this.me?.role === 'leaseholder' ? A.filter((a: any) => a.unit_id === this.me!.unit_id) : []);
+  }
+  async unitCharge(u: string, ye: string) {
+    const un = this.s.units.find(x => x.id === u); if (!un) return [];
+    const ok = (isStaff(this.me) && this.seesBuilding(this.s.buildings.find(b => b.id === un.building_id)!)) || (this.me?.role === 'leaseholder' && this.me.unit_id === u);
+    return ok ? chargeFor(this.s, u, ye) : [];
+  }
+  async setYearEnd(b: string, m: number) {
+    this.mustEdit(b); if (!(m >= 1 && m <= 12)) throw new Error('Choose the month the service charge year ends.');
+    const bl = this.s.buildings.find(x => x.id === b)!, before = { ye_month: yeMonth(bl) }, cur = setYearEndIn(this.s, bl, m);
+    this.log('buildings', bl, 'update', before, { ye_month: m, summary: `Service charge year end changed to ${(bl as any).year_end}` }, b); this.save('buildings'); return cur;
+  }
+  async saveUnitSchedules(unitId: string, rows: any[]) {
+    const u = this.s.units.find(x => x.id === unitId); if (!u) throw new Error('Flat not found.'); this.mustEdit(u.building_id);
+    const st: any = this.s, S = (st.schedules ?? []).filter((x: any) => x.building_id === u.building_id);
+    for (const r of rows) {
+      if (!S.some((x: any) => x.id === r.schedule_id)) throw new Error('That schedule is not on this building.');
+      if ((r.method ?? 'Percentage') === 'Percentage' && !(+r.pct > 0) && r.charged !== false) throw new Error('Enter the percentage for each schedule that is charged.');
+      if (r.method === 'Fixed' && !(+r.fixed >= 0)) throw new Error('Enter the fixed yearly amount.');
+    }
+    const before = this.clone((st.apportionments ?? []).filter((a: any) => a.unit_id === unitId));
+    st.apportionments = (st.apportionments ?? []).filter((a: any) => a.unit_id !== unitId);
+    st.apportionments.push(...rows.map(r => ({ building_id: u.building_id, unit_id: unitId, schedule_id: r.schedule_id, pct: +r.pct || 0, method: r.method ?? 'Percentage', fixed: r.fixed == null || r.fixed === '' ? null : +r.fixed, frequency: r.frequency ?? 'Quarterly', charged: r.charged !== false })));
+    this.log('apportionments', { id: unitId, building_id: u.building_id }, 'update', { schedules: before }, { schedules: rows, summary: `Lease schedules updated for ${u.unit_code ?? u.unit}` }, u.building_id);
+    this.save('units'); return rows.length;
+  }
+  async importBudget(b: string, ye: string, sched: { no: number; name: string }[], lines: any[], apps: any[], newUnits: any[], frequency: string = 'Quarterly') {
+    this.mustEdit(b); const st: any = this.s; st.schedules ??= []; st.apportionments ??= [];
+    if (!sched.length) throw new Error('The upload has no schedules.');
+    const bl = this.s.buildings.find(x => x.id === b)!;
+    // check everything before changing anything
+    const codes = new Map(this.s.units.map(u => [(u.unit_code ?? '').toLowerCase(), u]));
+    for (const n of newUnits) if (codes.has(String(n.unit_code).toLowerCase())) throw new Error(`Unit code ${n.unit_code} is already used by another flat. Every flat needs its own code.`);
+    const newCodes = new Set(newUnits.map(n => String(n.unit_code).toLowerCase()));
+    for (const a of apps) { const u = codes.get(String(a.unit_code).toLowerCase()); if (!(u && u.building_id === b) && !newCodes.has(String(a.unit_code).toLowerCase())) throw new Error(`Unit code ${a.unit_code} is not a flat in this building.`); if (!sched.some(s => s.no === +a.no)) throw new Error(`Schedule ${a.no} is not in the upload.`); }
+    for (const l of lines) if (!sched.some(s => s.no === +l.no)) throw new Error(`Budget line "${l.heading}" is for schedule ${l.no}, which is not in the upload.`);
+    for (const n of newUnits) { const u: any = { id: this.id('u'), building_id: b, unit: String(n.unit || n.unit_code).slice(0, 80), unit_code: String(n.unit_code).toUpperCase(), unit_type: n.unit_type ?? null, area_sqft: n.area_sqft ?? null, leaseholder: null, tenant: null, balance: 0, lease_start: null, lease_term: null, ground_rent: null, details: {} }; this.s.units.push(u); codes.set(u.unit_code.toLowerCase(), u); }
+    const S0: any[] = st.schedules.filter((x: any) => x.building_id === b), keep = new Map<string, number>();
+    for (const l of this.s.budget.filter(x => x.building_id === b && x.year_end === ye)) keep.set(`${S0.find(s => s.id === l.schedule_id)?.no ?? 0}|${l.heading}`, +l.actual);
+    const before = { schedules: this.clone(S0), lines: this.s.budget.filter(x => x.building_id === b && x.year_end === ye).length };
+    this.s.budget = this.s.budget.filter(x => !(x.building_id === b && x.year_end === ye));
+    st.apportionments = st.apportionments.filter((a: any) => a.building_id !== b);
+    st.schedules = st.schedules.filter((x: any) => x.building_id !== b);
+    const S = sched.map(s => ({ id: S0.find(x => x.no === +s.no)?.id ?? this.id('sch'), building_id: b, no: +s.no, name: String(s.name).trim().slice(0, 80) }));
+    st.schedules.push(...S);
+    for (const l of lines) {
+      const sid = S.find(s => s.no === +l.no)!.id, ex = this.s.budget.find(x => x.building_id === b && x.year_end === ye && x.schedule_id === sid && x.heading === l.heading);
+      if (ex) { ex.budget = Math.round((ex.budget + +l.budget) * 100) / 100; continue; }
+      this.s.budget.push({ id: this.id('bl'), building_id: b, year_end: ye, heading: String(l.heading).trim().slice(0, 120), budget: Math.round(+l.budget * 100) / 100, actual: keep.get(`${l.no}|${l.heading}`) ?? 0, schedule_id: sid, code: l.code || null, grp: l.grp || null, reserve: !!l.reserve });
+    }
+    const seen = new Map<string, any>();
+    for (const a of apps) { const u = codes.get(String(a.unit_code).toLowerCase())!, sid = S.find(s => s.no === +a.no)!.id; seen.set(`${u.id}|${sid}`, { building_id: b, unit_id: u.id, schedule_id: sid, pct: +a.pct, method: 'Percentage', frequency, charged: true }); }
+    st.apportionments.push(...seen.values());
+    this.log('budget_lines', { id: `import-${b}-${ye}`, building_id: b }, 'IMPORT' as any, before, { summary: `Budget and apportionments set up for the year ending ${ye}: ${S.length} schedules, ${lines.length} budget lines, ${seen.size} flat shares${newUnits.length ? `, ${newUnits.length} flats added` : ''}` }, b);
+    bl.units_count = this.s.units.filter(u => u.building_id === b).length;
+    this.save('budget_lines');
+    return { schedules: S.length, lines: lines.length, apportionments: seen.size, units: newUnits.length };
+  }
   /* V14.3: contractor records and the contractor's own account (demo-cx.ts). */
   async cxAll(...a: any[]): Promise<any> { return (cxImpl as any).cxAll.apply(this, a); }
   async cxSave(...a: any[]): Promise<any> { return (cxImpl as any).cxSave.apply(this, a); }
@@ -689,7 +758,7 @@ export class DemoApi extends DataApi {
   async cxInvoice(...a: any[]): Promise<any> { return (cxImpl as any).cxInvoice.apply(this, a); }
   async cxMsg(...a: any[]): Promise<any> { return (cxImpl as any).cxMsg.apply(this, a); }
   async cxWorkers(...a: any[]): Promise<any> { return (cxImpl as any).cxWorkers.apply(this, a); }
-  reset() { this.s = seed(); seed4(this.s); cxSeed(this.s, LOGINS); this.save('all'); }
+  reset() { this.s = seed(); seed4(this.s); cxSeed(this.s, LOGINS); seedSchedules(this.s); this.save('all'); }
 }
 
 /* Demo files live in this browser's IndexedDB until the live database is connected. */

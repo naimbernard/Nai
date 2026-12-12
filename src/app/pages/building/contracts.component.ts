@@ -2,7 +2,7 @@ import { Component, computed, effect, inject, input, OnDestroy, output, signal }
 import { FormsModule } from '@angular/forms';
 import { IonButton, IonCheckbox, IonInput, IonSelect, IonSelectOption, IonTextarea } from '@ionic/angular';
 import { DataApi } from '../../core/api';
-import { Building, ComplianceItem, Contract, contractState, Contractor, Invoice, yearEndOf } from '../../core/models';
+import { Building, ComplianceItem, Contract, contractState, Contractor, Invoice, yearEndOf, yearStartOf, yeMonth } from '../../core/models';
 import { Session } from '../../core/session';
 import { addDays } from '../../shared/dates';
 import { fmtDate, today } from '../../shared/format';
@@ -119,7 +119,7 @@ export class ContractsComponent implements OnDestroy {
   readonly contracts = signal<Contract[]>([]); readonly comp = signal<ComplianceItem[]>([]); readonly cons = signal<Contractor[]>([]); readonly inv = signal<Invoice[]>([]);
   readonly form = signal<any>(null);
   readonly rows = computed(() => {
-    const t = today(), from = addDays(yearEndOf(t), -365);
+    const t = today(), from = addDays(yearStartOf(yearEndOf(t, yeMonth(this.b()))), -1);
     return this.contracts().map(c => {
       const paidL = this.inv().filter(v => v.contractor_id === c.contractor_id && (v.status === 'Approved' || v.status === 'Paid') && v.date > from && (!c.heading || v.heading === c.heading));
       return { c, s: contractState(c, t), who: this.cons().find(k => k.id === c.contractor_id) ?? null, links: this.comp().filter(x => x.contract_id === c.id), paid: paidL.reduce((s, v) => s + +v.amount, 0), invN: paidL.length };

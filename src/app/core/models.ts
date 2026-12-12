@@ -15,15 +15,53 @@ export interface Building {
   id: string; org_id: string; client_id: string | null; name: string; address: string | null;
   units_count: number; lead_id: string | null; year_end: string; reserve: number; inbox_email: string | null;
   site: Record<string, string>; facts: BuildingFacts;
+  /** V14.4: short code used in every unit code (SAF, SPL…). */
+  code?: string | null;
+  /** V14.6: the month the service charge year ends, from the lease (12 for 31 December). */
+  ye_month?: number | null;
 }
 export interface BuildingFacts { acc_issued?: string | null; hs?: string | null; fra?: string | null; }
-export interface Unit { id: string; building_id: string; unit: string; leaseholder: string | null; tenant: string | null; balance: number; lease_start: string | null; lease_term: number | null; ground_rent: number | null; details: UnitDetails; wants_dd?: string | null; }
+export interface Unit { id: string; building_id: string; unit: string; unit_code?: string | null; unit_type?: string | null; area_sqft?: number | null; leaseholder: string | null; tenant: string | null; balance: number; lease_start: string | null; lease_term: number | null; ground_rent: number | null; details: UnitDetails; wants_dd?: string | null; }
 /** Contact details, who lives there, fire help and emergency contact. Staff only. */
 export interface UnitDetails {
   lh_phone?: string; lh_email?: string; lh_addr?: string; t_phone?: string; t_email?: string;
   occ?: number; help?: 'yes' | 'no'; help_note?: string; ec_name?: string; ec_rel?: string; ec_phone?: string; checked?: string;
 }
-export interface BudgetLine { id: string; building_id: string; year_end: string; heading: string; budget: number; actual: number; }
+export interface BudgetLine { id: string; building_id: string; year_end: string; heading: string; budget: number; actual: number;
+  /** V14.4: the schedule the line belongs to, its expense code, its group (Staff costs, Utilities…) and whether it is a reserve fund contribution. */
+  schedule_id?: string | null; code?: string | null; grp?: string | null; reserve?: boolean; }
+/** V14.4: a service charge schedule (Schedule 1 Estate, Schedule 2 Block A residential…). */
+export interface Schedule { id: string; building_id: string; no: number; name: string; }
+/** V14.4: a flat's percentage of one schedule. */
+export interface Apportionment { building_id: string; unit_id: string; schedule_id: string; pct: number;
+  /** V14.5: as on MyBlockman. Percentage of the schedule budget, a fixed yearly amount, or an equal share between the flats charged equally. */
+  method?: 'Percentage' | 'Fixed' | 'Equal'; fixed?: number | null; frequency?: Frequency; charged?: boolean; }
+export type Frequency = 'Yearly' | 'Half yearly' | 'Quarterly';
+export const FREQUENCIES: Frequency[] = ['Yearly', 'Half yearly', 'Quarterly'];
+/** V14.4: one line of a flat's service charge: a schedule it pays towards, its percentage and its share. */
+export interface ChargeLine { schedule_id: string; no: number; name: string; pct: number; budget: number; reserve: number; share: number;
+  method: 'Percentage' | 'Fixed' | 'Equal'; frequency: Frequency; charged: boolean; fixed: number | null; q1: number; q2: number; q3: number; q4: number; }
+const c2 = (n: number) => Math.round(n * 100) / 100;
+/** Splits a yearly charge into Q1 to Q4 of the service charge year. */
+export function quarters(share: number, f: Frequency = 'Quarterly'): [number, number, number, number] {
+  if (f === 'Yearly') return [share, 0, 0, 0];
+  if (f === 'Half yearly') { const h = c2(share / 2); return [h, 0, c2(share - h), 0]; }
+  const q = c2(share / 4); return [q, q, q, c2(share - 3 * q)];
+}
+/** A flat's lease schedules for one year, worked out the same way as the database (unit_charge). */
+export function chargeLines(unitId: string, schedules: Schedule[], lines: BudgetLine[], shares: Apportionment[], ye: string): ChargeLine[] {
+  return shares.filter(a => a.unit_id === unitId).flatMap(a => {
+    const s = schedules.find(x => x.id === a.schedule_id); if (!s) return [];
+    const L = lines.filter(l => l.schedule_id === s.id && l.year_end === ye), budget = L.reduce((n, l) => n + +l.budget, 0), reserve = L.filter(l => l.reserve).reduce((n, l) => n + +l.budget, 0);
+    const method = a.method ?? 'Percentage', charged = a.charged !== false, frequency = a.frequency ?? 'Quarterly';
+    const eq = shares.filter(x => x.schedule_id === s.id && x.charged !== false && x.method === 'Equal').length || 1;
+    const share = !charged ? 0 : method === 'Fixed' ? c2(+(a.fixed ?? 0)) : method === 'Equal' ? c2(budget / eq) : c2(budget * +a.pct / 100);
+    const [q1, q2, q3, q4] = quarters(share, frequency);
+    return [{ schedule_id: s.id, no: s.no, name: s.name, pct: +a.pct, budget, reserve, share, method, frequency, charged, fixed: a.fixed ?? null, q1, q2, q3, q4 }];
+  }).sort((x, z) => x.no - z.no);
+}
+/** A schedule's label as JFM writes it: "Schedule 2 · Block A residential". */
+export const schedLabel = (s: Pick<Schedule, 'no' | 'name'>) => `Schedule ${s.no} · ${s.name}`;
 export interface Task {
   id: string; org_id: string; building_id: string | null; ref: string | null; title: string; category: string;
   priority: Priority; stage: number; due: string | null; owner_id: string | null; visibility: 'Internal' | 'Residents';
@@ -139,7 +177,15 @@ export function checkSplits(s: InvSplit[] | null | undefined, total: number): st
   return [...s].sort((a, z) => +z.amount - +a.amount)[0].heading;
 }
 /** Service charge years end on 31 March. */
-export const yearEndOf = (d: string) => { const y = +d.slice(0, 4), m = +d.slice(5, 7); return `${m >= 4 ? y + 1 : y}-03-31`; };
+/** The last day of the service charge year containing date d. V14.6: m is the month the building's year ends (from its lease), March by default. */
+export const yearEndOf = (d: string, m = 3) => { const y = +d.slice(0, 4), mo = +d.slice(5, 7), ey = mo > m ? y + 1 : y; const last = new Date(Date.UTC(ey, m, 0)).getUTCDate(); return `${ey}-${String(m).padStart(2, '0')}-${String(last).padStart(2, '0')}`; };
+/** The first day of the service charge year that ends on ye. */
+export const yearStartOf = (ye: string) => { const y = +ye.slice(0, 4), m = +ye.slice(5, 7); return m === 12 ? `${y}-01-01` : `${y - 1}-${String(m + 1).padStart(2, '0')}-01`; };
+/** The month a building's service charge year ends (3 when not set). */
+export const yeMonth = (b: { ye_month?: number | null } | null | undefined) => b?.ye_month || 3;
+/** The first day of quarter n (1 to 4) of the year that ends on ye. */
+export const quarterStart = (ye: string, n: number) => { const s = yearStartOf(ye), y = +s.slice(0, 4), m = +s.slice(5, 7) - 1 + (n - 1) * 3; return `${y + Math.floor(m / 12)}-${String(m % 12 + 1).padStart(2, '0')}-01`; };
+export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 /* ---------- V14 alpha 5: client account ---------- */
 export interface BankAccount { building_id: string; org_id?: string; bank: string | null; account_name: string | null; sort_code: string | null; account_no: string | null; opening_balance: number; opening_date: string; }
@@ -174,7 +220,7 @@ export interface NoticeRead { notice_id: string; profile_id: string; read_at: st
 export interface Prefs { theme?: 'light' | 'dark' | 'system'; reduceMotion?: boolean; phoneAlerts?: boolean; confirm?: boolean; pushToken?: string; sound?: boolean; haptics?: 'on' | 'off'; hapAsked?: boolean; fx?: boolean; }
 
 /** Figures held in an accounts version: the reserve fund and each budget heading for the year. */
-export interface AccFigs { reserve?: number; budget: { heading: string; budget: number; actual: number }[]; }
+export interface AccFigs { reserve?: number; budget: { id?: string; heading: string; budget: number; actual: number }[]; }
 export interface AccountsVersion { id: string; building_id: string; n: number; year_end: string; figs: AccFigs; changes: string[]; file_name: string | null; file_path: string | null; restored_from: number | null; by_id: string | null; at: string; }
 /** An approved invoice as a leaseholder sees it: no approver, no reasons. */
 export interface Spend { heading: string; supplier: string; description: string | null; amount: number; date: string; schedule?: string | null; }

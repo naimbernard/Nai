@@ -269,3 +269,14 @@ from (values
     '[{"name":"Dan Hughes","role":"Security engineer","phone":"07700 900501","card":"CSCS 7712003"}]'::jsonb)
 ) d(name, contact, addr, areas, insurer, policy, pl, el, certs, workers)
 where c.name = d.name and c.details = '{}'::jsonb;
+
+-- V14.4: one schedule per building to start with, every current line on it, and an equal share for every flat (fictional)
+insert into public.schedules (org_id, building_id, no, name)
+select b.org_id, b.id, 1, 'Building' from public.buildings b
+where not exists (select 1 from public.schedules s where s.building_id = b.id);
+update public.budget_lines l set schedule_id = s.id
+  from public.schedules s where s.building_id = l.building_id and s.no = 1 and l.schedule_id is null and l.year_end = public.year_end_of(current_date);
+insert into public.apportionments (org_id, building_id, unit_id, schedule_id, pct)
+select u.org_id, u.building_id, u.id, s.id, round(100.0 / count(*) over (partition by u.building_id), 6)
+  from public.units u join public.schedules s on s.building_id = u.building_id and s.no = 1
+on conflict do nothing;

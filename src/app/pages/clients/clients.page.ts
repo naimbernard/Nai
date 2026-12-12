@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { IonButton, IonButtons, IonContent, IonHeader, IonInput, IonMenuButton, IonSelect, IonSelectOption, IonTextarea, IonTitle, IonToolbar } from '@ionic/angular';
 import { DataApi } from '../../core/api';
-import { Building, BudgetLine, Client, isStaff, Profile, Task, Unit, yearEndOf } from '../../core/models';
+import { Building, BudgetLine, Client, isStaff, Profile, Task, Unit, yearEndOf, yeMonth } from '../../core/models';
 import { Session } from '../../core/session';
 import { addDays } from '../../shared/dates';
 import { styledExcel } from '../../shared/excel';
@@ -75,7 +75,7 @@ export class ClientsPage implements OnInit, OnDestroy {
   async load() {
     const [c, b, p, t] = await Promise.all([this.api.clients(), this.api.buildings(), this.api.people(), this.api.tasks({})]);
     const u: Record<string, Unit[]> = {}, bl: Record<string, BudgetLine[]> = {};
-    await Promise.all(b.map(async x => { u[x.id] = await this.api.units(x.id); bl[x.id] = (await this.api.budget(x.id)).filter(h => h.year_end === yearEndOf(today())); }));
+    await Promise.all(b.map(async x => { u[x.id] = await this.api.units(x.id); bl[x.id] = (await this.api.budget(x.id)).filter(h => h.year_end === yearEndOf(today(), yeMonth(x))); }));
     this.clients.set(c); this.buildings.set(b); this.people.set(p); this.tasks.set(t); this.units.set(u); this.budget.set(bl);
   }
   nameOf(id: string | null) { return this.people().find(p => p.id === id)?.short_name ?? ''; }

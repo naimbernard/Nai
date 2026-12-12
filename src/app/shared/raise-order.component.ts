@@ -2,7 +2,7 @@ import { Component, computed, inject, Input, OnInit, signal } from '@angular/cor
 import { FormsModule } from '@angular/forms';
 import { IonButton, IonButtons, IonContent, IonHeader, IonInput, IonSelect, IonSelectOption, IonTextarea, IonTitle, IonToolbar, ModalController } from '@ionic/angular';
 import { DataApi } from '../core/api';
-import { Building, Client, Contractor, LIMIT, SCHEDULES, PurchaseOrder, Task, WoLine } from '../core/models';
+import { Building, Client, Contractor, LIMIT, SCHEDULES, Schedule, PurchaseOrder, Task, WoLine } from '../core/models';
 import { Session } from '../core/session';
 import { addDays } from './dates';
 import { Decisions } from './decisions';
@@ -40,7 +40,7 @@ export interface OrderFrom {
         <ion-select fill="outline" label="Contractor" labelPlacement="stacked" interface="popover" [(ngModel)]="f.contractor_id">@for (c of contractors(); track c.id) { <ion-select-option [value]="c.id">{{ c.name }}{{ ins(c) === 'Expired' ? ' (insurance expired)' : '' }}</ion-select-option> }</ion-select>
         <ion-input fill="outline" label="Their quote ref" labelPlacement="stacked" [(ngModel)]="f.quote_ref" maxlength="40" placeholder="e.g. 0226" />
         <ion-select fill="outline" label="Budget heading" labelPlacement="stacked" interface="popover" [(ngModel)]="f.heading">@for (h of heads; track h) { <ion-select-option [value]="h">{{ h }}</ion-select-option> }</ion-select>
-        <ion-select fill="outline" label="Schedule" labelPlacement="stacked" interface="popover" [(ngModel)]="f.schedule"><ion-select-option value="">No schedule</ion-select-option>@for (x of scheds; track x) { <ion-select-option [value]="x">{{ x }}</ion-select-option> }</ion-select>
+        <ion-select fill="outline" label="Schedule" labelPlacement="stacked" interface="popover" [(ngModel)]="f.schedule"><ion-select-option value="">No schedule</ion-select-option>@for (x of schedOpts(); track x.v) { <ion-select-option [value]="x.v">{{ x.l }}</ion-select-option> }</ion-select>
         <ion-input fill="outline" label="Deadline date" labelPlacement="stacked" type="date" [min]="today" [(ngModel)]="f.needed_by" />
         <ion-input fill="outline" label="Invoice to" labelPlacement="stacked" [(ngModel)]="f.invoice_to" maxlength="120" />
         <ion-select fill="outline" label="For work" labelPlacement="stacked" interface="popover" [(ngModel)]="f.task_id"><ion-select-option [value]="null">Not linked</ion-select-option>@for (t of tasks(); track t.id) { <ion-select-option [value]="t.id">{{ t.ref ? t.ref + ' · ' : '' }}{{ t.title }}</ion-select-option> }</ion-select>
@@ -84,7 +84,8 @@ export interface OrderFrom {
 export class RaiseOrderComponent implements OnInit {
   private api = inject(DataApi); private ui = inject(Ui); private mc = inject(ModalController); private session = inject(Session); private dec = inject(Decisions);
   @Input() from: OrderFrom = {};
-  readonly m2 = m2; readonly fmtDate = fmtDate; readonly heads = HEADS; readonly scheds = SCHEDULES; readonly limit = LIMIT; readonly today = today();
+  readonly m2 = m2; readonly fmtDate = fmtDate; readonly heads = HEADS; readonly bSched = signal<Schedule[]>([]);
+  readonly schedOpts = computed(() => this.bSched().length ? this.bSched().map(s => ({ v: s.name, l: `Schedule ${s.no} · ${s.name}` })) : SCHEDULES.map(x => ({ v: x, l: x }))); readonly limit = LIMIT; readonly today = today();
   readonly buildings = signal<Building[]>([]); readonly contractors = signal<Contractor[]>([]); readonly tasks = signal<Task[]>([]); readonly clients = signal<Client[]>([]);
   readonly bid = signal<string | null>(null); readonly busy = signal(false); readonly done = signal<PurchaseOrder | null>(null);
   readonly b = computed(() => this.buildings().find(x => x.id === this.bid()) ?? null);
@@ -113,6 +114,9 @@ export class RaiseOrderComponent implements OnInit {
     const b = this.buildings().find(x => x.id === id);
     this.f.invoice_to = this.clients().find(c => c.id === b?.client_id)?.name ?? b?.name ?? '';
     this.tasks.set((await this.api.tasks({ buildingId: id }).catch(() => [])).filter(t => t.stage < 4));
+    // the building's own schedules when it has them; the first one is the default unless one was given
+    const S = await this.api.schedules(id).catch(() => [] as Schedule[]); this.bSched.set(S);
+    if (S.length && !S.some(s => s.name === this.f.schedule)) this.f.schedule = S[0].name;
   }
   ins(c: Contractor) { if (!c.insurance_expiry) return 'Not recorded'; if (c.insurance_expiry < today()) return 'Expired'; if (c.insurance_expiry <= addDays(today(), 30)) return 'Ends soon'; return 'In date'; }
   close() { this.mc.dismiss(this.done(), this.done() ? 'raised' : 'cancel'); }

@@ -2,7 +2,8 @@ import { Component, computed, inject, Input, OnInit, signal } from '@angular/cor
 import { FormsModule } from '@angular/forms';
 import { IonButton, IonButtons, IonContent, IonHeader, IonInput, IonItem, IonLabel, IonList, IonSegment, IonSegmentButton, IonSelect, IonSelectOption, IonTitle, IonToolbar, ModalController } from '@ionic/angular';
 import { DataApi } from '../../core/api';
-import { Building, BudgetLine, Doc, Letter, Unit, UnitDetails } from '../../core/models';
+import { Building, BudgetLine, Doc, Letter, Unit, UnitDetails, yearEndOf, yeMonth } from '../../core/models';
+import { ChargeBreakdownComponent } from '../../shared/charge-breakdown.component';
 import { Session } from '../../core/session';
 import { fmtDate, money, today } from '../../shared/format';
 import { leaseOf, leaseTone } from '../../shared/lease';
@@ -15,10 +16,10 @@ type View = 'details' | 'account' | 'documents';
 /** One flat: details, account and everything issued to the people there. Staff only. */
 @Component({
   selector: 'app-resident',
-  imports: [FormsModule, IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonContent, IonSegment, IonSegmentButton, IonLabel, IonList, IonItem, IonInput, IonSelect, IonSelectOption],
+  imports: [FormsModule, ChargeBreakdownComponent, IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonContent, IonSegment, IonSegmentButton, IonLabel, IonList, IonItem, IonInput, IonSelect, IonSelectOption],
   template: `
   <ion-header>
-    <ion-toolbar><ion-title>Flat {{ u().unit }}, {{ u().leaseholder }}</ion-title><ion-buttons slot="end"><ion-button (click)="m.dismiss(changed)">Close</ion-button></ion-buttons></ion-toolbar>
+    <ion-toolbar><ion-title>{{ flatName(u().unit) }}, {{ u().leaseholder }}@if (u().unit_code) { <span class="ucode">{{ u().unit_code }}</span> }</ion-title><ion-buttons slot="end"><ion-button (click)="m.dismiss(changed)">Close</ion-button></ion-buttons></ion-toolbar>
     <ion-toolbar><ion-segment [value]="view()" (ionChange)="view.set($any($event.detail.value))">
       <ion-segment-button value="details"><ion-label>Details</ion-label></ion-segment-button>
       <ion-segment-button value="account"><ion-label>Account</ion-label></ion-segment-button>
@@ -31,6 +32,11 @@ type View = 'details' | 'account' | 'documents';
       @switch (view()) {
         @case ('details') {
           @if (!editing()) {
+            <h3>Unit</h3>
+            <ion-list lines="full">
+              <ion-item><ion-label><p>Unit code (unique across JFM)</p><h3>{{ u().unit_code || 'Not set' }}</h3></ion-label></ion-item>
+              @if (u().unit_type || u().area_sqft) { <ion-item><ion-label><p>Type and size</p><h3>{{ u().unit_type || '' }}{{ u().unit_type && u().area_sqft ? ' · ' : '' }}{{ u().area_sqft ? (+u().area_sqft!).toLocaleString('en-GB', { maximumFractionDigits: 0 }) + ' sq ft' : '' }}</h3></ion-label></ion-item> }
+            </ion-list>
             <h3>Leaseholder</h3>
             <ion-list lines="full">
               <ion-item><ion-label><p>Name</p><h3>{{ u().leaseholder || 'Not recorded' }}</h3></ion-label></ion-item>
@@ -60,6 +66,7 @@ type View = 'details' | 'account' | 'documents';
             @if (staff()) { <ion-button (click)="edit()">Edit details</ion-button> }
           } @else {
             <div class="grid2">
+              <ion-input label="Unit code (unique across JFM)" labelPlacement="stacked" [(ngModel)]="f.unit_code" maxlength="40" />
               <ion-input label="Leaseholder name" labelPlacement="stacked" [(ngModel)]="f.leaseholder" />
               <ion-input label="Leaseholder phone" labelPlacement="stacked" type="tel" [(ngModel)]="fd.lh_phone" />
               <ion-input label="Leaseholder email" labelPlacement="stacked" type="email" [(ngModel)]="fd.lh_email" />
@@ -83,6 +90,7 @@ type View = 'details' | 'account' | 'documents';
         @case ('account') {
           @if (st(); as s) {
             <div class="tiles"><div class="tile"><span>Charged this year</span><b>{{ money2(s.charged) }}</b></div><div class="tile"><span>Paid this year</span><b>{{ money2(s.paid) }}</b></div><div class="tile" [class.alert]="s.closing > 0"><span>{{ s.closing < 0 ? 'In credit' : 'Balance due' }}</span><b>{{ money2(abs(s.closing)) }}</b></div></div>
+            <app-charge [unitId]="u().id" [yearEnd]="ye" [code]="u().unit_code" [showEmpty]="true" [canEdit]="true" [buildingId]="building.id" (changed)="reloadSt()" />
             <div class="actions"><ion-button size="small" (click)="stPdf()">Download statement, PDF</ion-button><ion-button size="small" fill="outline" (click)="stXlsx()">Excel</ion-button></div>
             <ion-list lines="full">
               <ion-item><ion-label><h3>Balance brought forward</h3><p>{{ fmtDate(s.from) }}</p></ion-label><div slot="end" class="num">{{ money2(s.opening) }}</div></ion-item>
@@ -104,7 +112,8 @@ type View = 'details' | 'account' | 'documents';
       }
     </div>
   </ion-content>`,
-  styles: [`.wrap { max-width: 760px; margin: 0 auto; } h3 { margin: 18px 0 6px; } .fire { border-radius: 12px; padding: 10px 12px; background: var(--ion-color-light); margin: 14px 0; } .fire.help { background: var(--crit-bg); }
+  styles: [`.ucode { font: 600 12px var(--body); background: var(--accent-soft); color: var(--ink); border-radius: 6px; padding: 2px 8px; margin-left: 8px; vertical-align: middle; }
+    .wrap { max-width: 760px; margin: 0 auto; } h3 { margin: 18px 0 6px; } .fire { border-radius: 12px; padding: 10px 12px; background: var(--ion-color-light); margin: 14px 0; } .fire.help { background: var(--crit-bg); }
     .lbl { font-size: 11px; letter-spacing: .06em; color: var(--ion-color-medium); margin: 0 0 4px; } .num { text-align: right; font-weight: 600; } .paid { color: var(--good); } .num small { font-weight: 400; color: var(--ion-color-medium); }`],
 })
 export class ResidentComponent implements OnInit {
@@ -120,13 +129,16 @@ export class ResidentComponent implements OnInit {
   readonly money = money; readonly fmtDate = fmtDate; readonly abs = Math.abs; readonly leaseTone = leaseTone;
   readonly u = signal<Unit>(null as unknown as Unit);
   readonly view = signal<View>('details');
+  get ye() { return yearEndOf(today(), yeMonth(this.building)); }
+  flatName(u: string) { return /^\d/.test(u) ? 'Flat ' + u : u; }
   readonly editing = signal(false);
   readonly letters = signal<Letter[]>([]);
   readonly docs = signal<Doc[]>([]);
   readonly d = computed<UnitDetails>(() => this.u().details ?? {});
   readonly lease = computed(() => leaseOf(this.u()));
   readonly sd = signal<Awaited<ReturnType<typeof statementData>> | null>(null);
-  readonly st = computed(() => { const d = this.sd(); return d ? buildStatement(this.building, this.u(), d.budget, d.tx, d.manual, d.bank) : null; });
+  reloadSt() { statementData(this.api, this.building).then(d => this.sd.set(d)); this.changed = true; }
+  readonly st = computed(() => { const d = this.sd(); return d ? buildStatement(this.building, this.u(), d.budget, d.tx, d.manual, d.bank, d.shares, d.schedules) : null; });
   readonly money2 = (n: number) => new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' }).format(n);
   stPdf() { statementPdf([this.st()!], this.session.label()); }
   stXlsx() { statementExcel(this.st()!, this.session.label()); }
@@ -139,12 +151,13 @@ export class ResidentComponent implements OnInit {
     this.letters.set(l.filter(x => x.unit_id === this.unit.id).sort((a, z) => z.date.localeCompare(a.date)));
     this.docs.set(d.filter(x => x.visibility !== 'Staff').sort((a, z) => z.date.localeCompare(a.date)));
   }
-  edit() { const u = this.u(); this.f = { leaseholder: u.leaseholder, tenant: u.tenant, lease_start: u.lease_start, lease_term: u.lease_term, ground_rent: u.ground_rent }; this.fd = { ...u.details }; this.editing.set(true); }
+  edit() { const u = this.u(); this.f = { unit_code: u.unit_code, leaseholder: u.leaseholder, tenant: u.tenant, lease_start: u.lease_start, lease_term: u.lease_term, ground_rent: u.ground_rent }; this.fd = { ...u.details }; this.editing.set(true); }
   async save() {
     const u = this.u(), fd: UnitDetails = { ...this.fd, occ: Math.max(0, Math.min(20, Number(this.fd.occ) || 0)), checked: today() };
-    const patch: Partial<Unit> = { leaseholder: (this.f.leaseholder ?? '').trim() || null, tenant: (this.f.tenant ?? '').trim() || null, lease_start: this.f.lease_start || null,
+    const patch: Partial<Unit> = { unit_code: String(this.f.unit_code ?? '').trim().toUpperCase() || u.unit_code, leaseholder: (this.f.leaseholder ?? '').trim() || null, tenant: (this.f.tenant ?? '').trim() || null, lease_start: this.f.lease_start || null,
       lease_term: this.f.lease_term ? Math.max(0, Number(this.f.lease_term)) : null, ground_rent: this.f.ground_rent != null && this.f.ground_rent !== ('' as any) ? Math.max(0, Number(this.f.ground_rent)) : null, details: fd };
     const changes: [string, string][] = [];
+    if (patch.unit_code !== u.unit_code) changes.push(['Unit code', `${u.unit_code ?? 'none'} to ${patch.unit_code}`]);
     if (patch.leaseholder !== u.leaseholder) changes.push(['Leaseholder', `${u.leaseholder ?? 'none'} to ${patch.leaseholder ?? 'none'}`]);
     if (patch.tenant !== u.tenant) changes.push(['Tenant', `${u.tenant ?? 'none'} to ${patch.tenant ?? 'none'}`]);
     const labels: Record<string, string> = { lh_phone: 'Leaseholder phone', lh_email: 'Leaseholder email', lh_addr: 'Address', t_phone: 'Tenant phone', t_email: 'Tenant email', occ: 'People living there', help: 'Fire help', help_note: 'What help', ec_name: 'Emergency contact', ec_rel: 'Relationship', ec_phone: 'Emergency phone' };

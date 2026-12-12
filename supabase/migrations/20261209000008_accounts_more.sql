@@ -23,11 +23,11 @@ grant select on public.accounts_versions to authenticated;
    Leaseholder balances are not changed here: they only move through payments and the client account. */
 create or replace function public.apply_accounts(b uuid, new_figs jsonb, change_list text[], file_name text default null, file_path text default null, restored_from integer default null)
 returns integer language plpgsql security definer set search_path = public as $$
-declare ye date := public.year_end_of(current_date); n_ integer; cur jsonb; h jsonb; o uuid := (select org_id from public.buildings where id = b);
+declare ye date := public.year_end_for(b, current_date); n_ integer; cur jsonb; h jsonb; o uuid := (select org_id from public.buildings where id = b);
 begin
   if not public.can_edit_building(b) then raise exception 'You are not on this building.'; end if;
   select jsonb_build_object('reserve', (select reserve from public.buildings where id = b),
-    'budget', coalesce(jsonb_agg(jsonb_build_object('heading', heading, 'budget', budget, 'actual', actual) order by heading), '[]'::jsonb))
+    'budget', coalesce(jsonb_agg(jsonb_build_object('id', id, 'heading', heading, 'budget', budget, 'actual', actual) order by heading), '[]'::jsonb))
     into cur from public.budget_lines where building_id = b and year_end = ye;
   if not exists (select 1 from public.accounts_versions where building_id = b) then
     insert into public.accounts_versions (org_id, building_id, n, year_end, figs, changes, by_id) values (o, b, 1, ye, cur, '{}', null);
@@ -35,7 +35,7 @@ begin
   for h in select * from jsonb_array_elements(new_figs->'budget') loop
     if (h->>'budget')::numeric < 0 or (h->>'actual')::numeric < 0 then raise exception 'Budget and actual must be 0 or more.'; end if;
     update public.budget_lines set budget = (h->>'budget')::numeric, actual = (h->>'actual')::numeric
-     where building_id = b and year_end = ye and heading = h->>'heading';
+     where building_id = b and year_end = ye and (case when h ? 'id' then id = (h->>'id')::uuid else heading = h->>'heading' end);
     if not found then raise exception '"%" is not a budget heading for this building.', h->>'heading'; end if;
   end loop;
   if new_figs ? 'reserve' then

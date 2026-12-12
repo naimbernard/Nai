@@ -2,7 +2,7 @@ import { Component, computed, inject, Input, OnInit, signal } from '@angular/cor
 import { FormsModule } from '@angular/forms';
 import { IonButton, IonButtons, IonContent, IonHeader, IonInput, IonSelect, IonSelectOption, IonTextarea, IonTitle, IonToolbar, ModalController } from '@ionic/angular';
 import { DataApi } from '../core/api';
-import { BudgetLine, Building, checkSplits, Contractor, Invoice, invParts, LIMIT, Profile, PurchaseOrder, SCHEDULES, yearEndOf } from '../core/models';
+import { BudgetLine, Building, checkSplits, Schedule, Contractor, Invoice, invParts, LIMIT, Profile, PurchaseOrder, SCHEDULES, yearEndOf, yeMonth } from '../core/models';
 import { Session } from '../core/session';
 import { fmtDate, today } from './format';
 import { Ui } from './ui';
@@ -52,7 +52,7 @@ interface Part { heading: string; schedule: string; other: string; amount: numbe
         @for (p of parts; track $index; let i = $index) {
           <div class="pl">
             <ion-select class="hd" fill="outline" label="Budget heading" labelPlacement="stacked" interface="popover" [(ngModel)]="p.heading" (ionChange)="bump()">@for (h of heads(); track h) { <ion-select-option [value]="h">{{ h }}</ion-select-option> }</ion-select>
-            <ion-select fill="outline" label="Schedule" labelPlacement="stacked" interface="popover" [(ngModel)]="p.schedule" (ionChange)="bump()"><ion-select-option value="">No schedule</ion-select-option>@for (s of schedules(); track s) { <ion-select-option [value]="s">{{ s }}</ion-select-option> }<ion-select-option [value]="OTHER">Another schedule</ion-select-option></ion-select>
+            <ion-select fill="outline" label="Schedule" labelPlacement="stacked" interface="popover" [(ngModel)]="p.schedule" (ionChange)="bump()"><ion-select-option value="">{{ bSched().length ? 'First schedule with this heading' : 'No schedule' }}</ion-select-option>@for (s of schedOpts(); track s.v) { <ion-select-option [value]="s.v">{{ s.l }}</ion-select-option> }<ion-select-option [value]="OTHER">Another schedule</ion-select-option></ion-select>
             <ion-input fill="outline" type="number" min="0.01" step="0.01" [(ngModel)]="p.amount" label="Amount (£)" labelPlacement="stacked" (ionInput)="bump()" [disabled]="parts.length === 1" />
             <ion-input fill="outline" type="number" min="0" max="100" step="0.1" [ngModel]="pct(p)" (ngModelChange)="setPct(p, $event)" label="Share %" labelPlacement="stacked" [disabled]="parts.length === 1" />
             <div class="pa">@if (parts.length > 1) { <button class="lnk" type="button" (click)="rest(p)" title="Put what is left on this part">Rest</button><button class="x" type="button" (click)="drop(i)" aria-label="Remove this part">×</button> }</div>
@@ -103,16 +103,20 @@ export class InvoiceEditComponent implements OnInit {
   readonly total = computed(() => { this.tick(); return r2(+this.f.amount || 0); });
   readonly alloc = computed(() => { this.tick(); return r2(this.parts.reduce((n, p) => n + (+(p.amount ?? 0) || 0), 0)); });
   readonly left = computed(() => r2(this.total() - this.alloc()));
-  readonly heads = computed(() => { const ye = yearEndOf(this.f.date || today()); this.tick();
+  readonly heads = computed(() => { const ye = yearEndOf(this.f.date || today(), yeMonth(this.b())); this.tick();
     const L = this.budget().filter(h => h.year_end === ye).map(h => h.heading); return [...new Set(L.length ? L : this.budget().map(h => h.heading))]; });
-  readonly schedules = computed(() => [...new Set([...SCHEDULES, ...this.invoices().flatMap(v => invParts(v).map(p => p.schedule ?? '')).filter(Boolean)])]);
+  readonly bSched = signal<Schedule[]>([]);
+  /** The building's own schedules when it has them; otherwise the usual list and any used before. */
+  readonly schedules = computed(() => this.bSched().length ? this.bSched().map(s => s.name) : [...new Set([...SCHEDULES, ...this.invoices().flatMap(v => invParts(v).map(p => p.schedule ?? '')).filter(Boolean)])]);
+  readonly schedOpts = computed(() => this.bSched().length ? this.bSched().map(s => ({ v: s.name, l: `Schedule ${s.no} · ${s.name}` })) : this.schedules().map(x => ({ v: x, l: x })));
   readonly approvers = computed(() => this.people().filter(p => p.role === 'ceo' || p.role === 'senior'));
   readonly orders = computed(() => this.pos().filter(p => p.status === 'Issued' || p.status === 'Awaiting approval' || p.id === this.inv?.po_id || p.id === this.poId || (p.status === 'Invoiced' && this.f.contractor_id && p.contractor_id === this.f.contractor_id))
     .sort((a, z) => z.created_at.localeCompare(a.created_at)));
 
   async ngOnInit() {
     const id = this.buildingId || this.inv?.building_id || '';
-    const [B, C, P, L, H, I] = await Promise.all([this.api.buildings(), this.api.contractors(), this.api.list<PurchaseOrder>('purchase_orders', id), this.api.budget(id), this.api.people().catch(() => []), this.api.list<Invoice>('invoices', id)]);
+    const [B, C, P, L, H, I, SC] = await Promise.all([this.api.buildings(), this.api.contractors(), this.api.list<PurchaseOrder>('purchase_orders', id), this.api.budget(id), this.api.people().catch(() => []), this.api.list<Invoice>('invoices', id), this.api.schedules(id).catch(() => [])]);
+    this.bSched.set(SC);
     this.contractors.set(C); this.pos.set(P); this.budget.set(L); this.people.set(H); this.invoices.set(I);
     const v = this.inv;
     if (v) {

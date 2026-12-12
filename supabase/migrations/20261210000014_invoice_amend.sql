@@ -126,10 +126,7 @@ begin
     end if;
     new.decided_by := auth.uid(); new.decided_at := now();
     if new.status = 'Approved' then
-      for p in select heading, sum(amount) amount from public.invoice_parts(new) group by heading loop
-        update public.budget_lines set actual = actual + p.amount
-         where building_id = new.building_id and heading = p.heading and year_end = public.year_end_of(new.date);
-      end loop;
+      perform public.add_invoice_to_budget(new);   -- each part on its own schedule's line (V14.4, schedules migration)
     end if;
   end if;
   if new.status = 'Paid' and old.status <> 'Paid' then

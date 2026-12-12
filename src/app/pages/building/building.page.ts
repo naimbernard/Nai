@@ -1,3 +1,4 @@
+import { ChargeBreakdownComponent } from '../../shared/charge-breakdown.component';
 import { TopComponent } from '../../shared/top.component';
 import { confirmFx } from '../../shared/feel';
 import { Component, computed, inject, input, OnDestroy, OnInit, signal, effect } from '@angular/core';
@@ -6,7 +7,7 @@ import { AlertController, IonButton, IonInput, IonTextarea, IonButtons, IonConte
 import { addIcons } from 'ionicons';
 import { add } from 'ionicons/icons';
 import { DataApi } from '../../core/api';
-import { Activity, Building, BudgetLine, Complaint, Notice, Profile, Spend, STAGES, legalStages, Task, Unit, yearEndOf } from '../../core/models';
+import { Apportionment, Activity, Building, BudgetLine, Complaint, Notice, Profile, Spend, STAGES, legalStages, Task, Unit, yearEndOf, yeMonth } from '../../core/models';
 import { Session } from '../../core/session';
 import { fmtDate, money, today, when } from '../../shared/format';
 import { newTask, openTask } from '../../shared/open-task';
@@ -38,7 +39,7 @@ type Tab = 'overview' | 'works' | 'inspection' | 'site' | 'calendar' | 'complian
 
 @Component({
   selector: 'app-building',
-  imports: [TopComponent, ContractsComponent, StaffBoardComponent, ResidentBoardComponent, FormsModule, IonButton, IonInput, IonTextarea, IonHeader, IonToolbar, IonTitle, IonButtons, IonMenuButton, IonContent, IonSegment, IonSegmentButton, IonLabel, IonList, IonItem, IonNote, IonFab, IonFabButton, IonIcon, IonSearchbar, TaskCardComponent, PeriodComponent, FactsComponent, SiteComponent, CalendarComponent, ComplianceComponent, InspectionComponent, DocumentsComponent, PeopleComponent, AccountsComponent, ClientAccountComponent, NoticesComponent, KeyDatesComponent, LegalComponent, InboxComponent],
+  imports: [TopComponent, ChargeBreakdownComponent, ContractsComponent, StaffBoardComponent, ResidentBoardComponent, FormsModule, IonButton, IonInput, IonTextarea, IonHeader, IonToolbar, IonTitle, IonButtons, IonMenuButton, IonContent, IonSegment, IonSegmentButton, IonLabel, IonList, IonItem, IonNote, IonFab, IonFabButton, IonIcon, IonSearchbar, TaskCardComponent, PeriodComponent, FactsComponent, SiteComponent, CalendarComponent, ComplianceComponent, InspectionComponent, DocumentsComponent, PeopleComponent, AccountsComponent, ClientAccountComponent, NoticesComponent, KeyDatesComponent, LegalComponent, InboxComponent],
   template: `
   <ion-header>
     <ion-toolbar><ion-buttons slot="start"><ion-menu-button /></ion-buttons><app-top [title]="b()?.name || 'Building'" [sub]="bsub()" /></ion-toolbar>
@@ -117,7 +118,9 @@ type Tab = 'overview' | 'works' | 'inspection' | 'site' | 'calendar' | 'complian
             <div class="tiles">
               <div class="tile" [class.alert]="u.balance > 0"><span>{{ u.balance < 0 ? 'In credit' : 'Balance due' }}</span><b>{{ money(abs(u.balance)) }}</b></div>
               <div class="tile"><span>Flat</span><b>{{ u.unit }}</b></div>
+              @if (u.unit_code) { <div class="tile"><span>Unit code</span><b>{{ u.unit_code }}</b></div> }
             </div>
+            <app-charge [unitId]="u.id" [yearEnd]="ye" [code]="u.unit_code" [mine]="true" />
             <div class="actions"><ion-button (click)="myStatement(bl, u)">Download my statement of account</ion-button></div>
             @if (bank(); as a) {
               <div class="card-pad"><h2>How to pay</h2><p>Standing order or bank transfer to <b>{{ a.account_name }}</b>, {{ a.bank }}, sort code <b>{{ a.sort_code }}</b>, account <b>{{ a.account_no }}</b>.</p><p>Always use your reference <b>{{ ref(bl, u) }}</b> so your payment is matched to your flat straight away.</p></div>
@@ -130,7 +133,7 @@ type Tab = 'overview' | 'works' | 'inspection' | 'site' | 'calendar' | 'complian
             <p class="muted small">Tap a heading to see what has been paid from it this year.</p>
             <ion-list lines="full" class="card">
               @for (h of curBudget(); track h.id) {
-                <ion-item button detail="false" (click)="lhHead.set(lhHead() === h.heading ? null : h.heading)"><ion-label class="ion-text-wrap"><h3>{{ h.heading }}</h3><p>Your share {{ money(h.budget / bl.units_count) }} · {{ pct(h) }}% spent so far</p><div class="bar"><span [style.width.%]="minPct(h)" [class.over]="pct(h) > 100"></span></div>
+                <ion-item button detail="false" (click)="lhHead.set(lhHead() === h.heading ? null : h.heading)"><ion-label class="ion-text-wrap"><h3>{{ h.heading }}</h3><p>Your share {{ money(shareOf(h, bl)) }} · {{ pct(h) }}% spent so far</p><div class="bar"><span [style.width.%]="minPct(h)" [class.over]="pct(h) > 100"></span></div>
                   @if (lhHead() === h.heading) {
                     <div class="lhd">
                       <p>Spent {{ money(h.actual) }} of {{ money(h.budget) }} ({{ pct(h) }}%). Your share of the budget is {{ money(h.budget / bl.units_count) }} and of the spend so far {{ money(h.actual / bl.units_count) }}.</p>
@@ -211,11 +214,15 @@ export class BuildingPage implements OnInit, OnDestroy {
   readonly shownOpen = computed(() => { const q = this.q().toLowerCase(); return q ? this.open().filter(t => (t.title + ' ' + (t.ref ?? '') + ' ' + t.category).toLowerCase().includes(q)) : this.open(); });
   readonly owing = computed(() => this.units().filter(u => u.balance > 0).sort((a, z) => z.balance - a.balance));
   readonly arrears = computed(() => this.owing().reduce((s, u) => s + u.balance, 0));
-  readonly curBudget = computed(() => this.budget().filter(h => h.year_end === yearEndOf(today())));
+  readonly curBudget = computed(() => this.budget().filter(h => h.year_end === yearEndOf(today(), yeMonth(this.b()))));
   readonly poFor = signal<string | null>(null);
   readonly bank = signal<any>(null);
   readonly ref = payRef;
   readonly lhHead = signal<string | null>(null);
+  get ye() { return yearEndOf(today(), yeMonth(this.b())); }
+  readonly myShares = signal<Apportionment[]>([]);
+  /** A leaseholder's share of one budget line: their percentage of its schedule, or an equal share when no schedules are set. */
+  shareOf(h: BudgetLine, bl: Building) { const a = this.myShares().find(x => x.schedule_id === h.schedule_id); return h.schedule_id ? (a ? h.budget * a.pct / 100 : 0) : h.budget / (bl.units_count || 1); }
   readonly myNotes = signal<Notice[]>([]);
   async readMine() { await this.api.markRead(this.myNotes().map(n => n.id)).catch(() => undefined); this.myNotes.set([]); }
   readonly spend = signal<Spend[]>([]);
@@ -230,7 +237,7 @@ export class BuildingPage implements OnInit, OnDestroy {
   async worksExcel(b: Building) { await worksExcel(this.api, [b], this.people(), this.session.label(), this.period); }
   async myStatement(b: Building, u: Unit) {
     const d = await statementData(this.api, b);
-    await statementPdf([buildStatement(b, u, d.budget, d.tx, d.manual, d.bank)], this.session.label());
+    await statementPdf([buildStatement(b, u, d.budget, d.tx, d.manual, d.bank, d.shares, d.schedules)], this.session.label());
   }
   async report(b: Building) {
     if (!this.repSubject.trim() || !this.repBody.trim()) { (await this.toast.create({ message: 'Say what the problem is and where.', duration: 2500, color: 'danger' })).present(); return; }
@@ -252,7 +259,7 @@ export class BuildingPage implements OnInit, OnDestroy {
     const [bs, t, u, bud, p] = await Promise.all([this.api.buildings(), this.api.tasks({ buildingId: id }), this.api.units(id), this.api.budget(id), this.api.people()]);
     this.b.set(bs.find(x => x.id === id) ?? null); this.loaded.set(true); this.tasks.set(t); this.units.set(u); this.budget.set(bud); this.people.set(p);
     if (!this.session.staff()) this.myNotes.set((await this.api.notices().catch(() => [])).filter(n => !n.read_at).slice(0, 5));
-    if (this.session.me()?.role === 'leaseholder') { this.bank.set(await this.api.bankAccount(id)); this.spend.set(await this.api.buildingSpend(id)); }
+    if (this.session.me()?.role === 'leaseholder') { this.bank.set(await this.api.bankAccount(id)); this.spend.set(await this.api.buildingSpend(id)); this.myShares.set(await this.api.apportionments(id).catch(() => [])); }
     if (this.staff()) this.complaints.set(await this.api.list<Complaint>('complaints', id).catch(() => []));
     if (this.staff()) this.history.set((await this.api.activity({ buildingId: id, limit: 150 })).filter(a => !(a.table_name === 'inspections' && a.action === 'update' && a.after?.status === a.before?.status)));
   }
@@ -291,6 +298,7 @@ export class BuildingPage implements OnInit, OnDestroy {
     if (a.table_name === 'units') return a.before?.balance !== a.after?.balance ? `Flat ${a.after?.unit}: balance ${money(a.after?.balance)}` : `Flat ${a.after?.unit}: details updated`;
     if (a.table_name === 'invoices') return a.action === 'insert' ? `Invoice entered: ${money(a.after?.amount)} from ${a.after?.supplier}` : a.before?.status !== a.after?.status ? `Invoice ${money(a.after?.amount)} from ${a.after?.supplier}: ${String(a.after?.status).toLowerCase()}` : 'Invoice updated';
     if (a.table_name === 'purchase_orders') return a.action === 'insert' ? `Order ${a.after?.ref} raised: ${money(a.after?.amount)}` : `Order ${a.after?.ref}: ${String(a.after?.status).toLowerCase()}`;
+    if (a.table_name === 'budget_lines' && a.after?.summary) return a.after.summary;
     if (a.table_name === 'budget_lines' && Array.isArray(a.after)) return 'Accounts updated from an Excel upload';
     if (a.table_name === 'budget_lines') return `${a.after?.heading}: spent now ${money(a.after?.actual)}`;
     if (a.table_name === 'buildings') return a.before && JSON.stringify(a.before.site) !== JSON.stringify(a.after?.site) ? 'Site information updated' : 'Building facts updated';

@@ -1,17 +1,19 @@
 import { DataApi } from '../core/api';
-import { Building, Invoice, PurchaseOrder, yearEndOf } from '../core/models';
+import { Building, Invoice, PurchaseOrder, yearEndOf, yeMonth } from '../core/models';
 import { styledExcel } from './excel';
 import { fmtDate, today } from './format';
 import { fileSafe } from './pdf';
 
 /** One Excel with this year's accounts for every building the person can see. */
 export async function portfolioAccountsExcel(api: DataApi, buildings: Building[], by: string) {
-  const ye = yearEndOf(today()), yr = 'year to ' + fmtDate(ye);
+  const yr = 'this service charge year (each building\'s own year end)';
   const data = await Promise.all(buildings.map(async b => {
+    const ye = yearEndOf(today(), yeMonth(b));
     const [bud, units, inv, po] = await Promise.all([api.budget(b.id), api.units(b.id), api.list<Invoice>('invoices', b.id), api.list<PurchaseOrder>('purchase_orders', b.id)]);
-    return { b, bud: bud.filter(h => h.year_end === ye), units, inv: inv.filter(v => yearEndOf(v.date) === ye), po };
+    return { b, bud: bud.filter(h => h.year_end === ye), units, inv: inv.filter(v => yearEndOf(v.date, yeMonth(b)) === ye), po };
   }));
   const S = (L: { budget?: number; actual?: number; amount?: number; balance?: number }[], k: 'budget' | 'actual' | 'amount' | 'balance') => L.reduce((s, x) => s + +(x[k] ?? 0), 0);
+  const ye = today();
   await styledExcel(`Accounts_all_buildings_${ye}`, by, [
     { name: 'Summary', title: `All buildings, ${yr}`, head: ['Building', 'Flats', 'Budget', 'Spent to date', 'Left to spend', 'Committed on orders', 'Waiting for approval', 'Reserve fund', 'Arrears', 'Flats in arrears', 'Asked for Direct Debit'], money: [2, 3, 4, 5, 6, 7, 8], total: true,
       rows: data.map(d => { const bu = S(d.bud, 'budget'), ac = S(d.bud, 'actual'), ow = d.units.filter(u => u.balance > 0);

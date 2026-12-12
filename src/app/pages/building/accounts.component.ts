@@ -2,7 +2,7 @@ import { Component, computed, effect, inject, input, OnDestroy, signal } from '@
 import { FormsModule } from '@angular/forms';
 import { IonButton, IonInput, IonItem, IonLabel, IonList, IonSelect, IonSelectOption, IonTextarea, ModalController } from '@ionic/angular';
 import { DataApi } from '../../core/api';
-import { AccFigs, AccountsVersion, Building, BudgetLine, Contractor, Invoice, invParts, isTop, LIMIT, Profile, PurchaseOrder, Task, Unit, yearEndOf } from '../../core/models';
+import { AccFigs, AccountsVersion, Building, BudgetLine, Contractor, Invoice, invParts, isTop, LIMIT, Schedule, Apportionment, Profile, PurchaseOrder, Task, Unit, yearEndOf, yeMonth } from '../../core/models';
 import { Session } from '../../core/session';
 import { addDays } from '../../shared/dates';
 import { styledExcel } from '../../shared/excel';
@@ -17,10 +17,11 @@ const m2 = (n: number) => new Intl.NumberFormat('en-GB', { style: 'currency', cu
 import { raiseOrder } from '../../shared/raise-order.component';
 import { editInvoice } from '../../shared/invoice-edit.component';
 import { Decisions } from '../../shared/decisions';
+import { SchedulesComponent } from './schedules.component';
 import { worksOrderPdf } from '../../shared/works-order-pdf';
 @Component({
   selector: 'app-accounts',
-  imports: [FormsModule, IonList, IonItem, IonLabel, IonButton, IonInput, IonSelect, IonSelectOption, IonTextarea],
+  imports: [FormsModule, IonList, IonItem, IonLabel, IonButton, IonInput, IonSelect, IonSelectOption, IonTextarea, SchedulesComponent],
   template: `
   <div class="tiles">
     <div class="tile"><span>Annual budget</span><b>{{ money(cur().bud) }}</b></div>
@@ -41,11 +42,13 @@ import { worksOrderPdf } from '../../shared/works-order-pdf';
     </div>
     <div class="tablewrap"><table>
       <thead><tr><th>Heading</th><th class="n">Budget</th><th class="n">{{ live() ? 'Spent' : 'Actual' }}</th><th class="n">Variance</th></tr></thead>
-      <tbody>@for (h of lines(); track h.id) {
-        <tr class="tap" [class.sel]="head() === h.heading" (click)="head.set(head() === h.heading ? null : h.heading)" [attr.aria-expanded]="head() === h.heading"><td><span class="caret">{{ head() === h.heading ? '▾' : '▸' }}</span>{{ h.heading }}</td><td class="n">{{ money(h.budget) }}</td><td class="n">{{ money(h.actual) }}</td><td class="n" [class.bad]="h.actual > h.budget">{{ h.actual > h.budget ? 'Over ' + money(h.actual - h.budget) : money(h.budget - h.actual) + ' under' }}</td></tr>
-        @if (head() === h.heading && hd(); as d) {
+      <tbody>@for (g of groups(); track g.key) {
+        @if (g.s) { <tr class="sch"><td><b>Schedule {{ g.s.no }}</b> · {{ g.s.name }}</td><td class="n">{{ money(g.bud) }}</td><td class="n">{{ money(g.act) }}</td><td class="n" [class.bad]="g.bud - g.act < 0">{{ money(g.bud - g.act) }}</td></tr> }
+        @for (h of g.lines; track h.id) {
+        <tr class="tap" [class.sel]="head() === h.id" (click)="head.set(head() === h.id ? null : h.id)" [attr.aria-expanded]="head() === h.id"><td><span class="caret">{{ head() === h.id ? '▾' : '▸' }}</span>@if (h.code) { <span class="code">{{ h.code }}</span> }{{ h.heading }}@if (h.reserve) { <span class="pill">Reserve</span> }</td><td class="n">{{ money(h.budget) }}</td><td class="n">{{ money(h.actual) }}</td><td class="n" [class.bad]="h.actual > h.budget">{{ h.actual > h.budget ? 'Over ' + money(h.actual - h.budget) : money(h.budget - h.actual) + ' under' }}</td></tr>
+        @if (head() === h.id && hd(); as d) {
           <tr class="exp"><td colspan="4">
-            <div class="bdhead"><b>What makes up {{ money2(d.h.actual) }} spent on {{ d.h.heading }}</b><div class="actions" style="margin:0"><ion-button size="small" fill="outline" (click)="headExcel(d)">This heading, Excel</ion-button><ion-button size="small" fill="clear" (click)="head.set(null)">Close</ion-button></div></div>
+            <div class="bdhead"><b>What makes up {{ money2(d.h.actual) }} spent on {{ d.h.heading }}{{ d.s ? ', schedule ' + d.s.no + ' ' + d.s.name : '' }}</b><div class="actions" style="margin:0"><ion-button size="small" fill="outline" (click)="headExcel(d)">This heading, Excel</ion-button><ion-button size="small" fill="clear" (click)="head.set(null)">Close</ion-button></div></div>
             <div class="bd scroll"><table class="stack">
               <thead><tr><th>Date</th><th>Invoice no.</th><th>Contractor</th><th>Works order</th><th class="n">Amount</th><th>Status</th></tr></thead>
               <tbody>
@@ -65,11 +68,12 @@ import { worksOrderPdf } from '../../shared/works-order-pdf';
             </ul>
           </td></tr>
         }
-      }</tbody>
+      } }</tbody>
     </table></div>
     <p class="muted small">{{ live() ? 'This year updates as invoices are approved.' : 'Previous year: figures as closed in the accounts.' }} Tap a heading for its detail. Invoices and orders below are for the year chosen.</p>
   </div>
 
+  @if (live()) { <app-schedules [b]="b()" [units]="units()" [lines]="budget()" [schedules]="schedules()" [shares]="shares()" [yearEnd]="thisYear" (changed)="load()" /> }
   @if (live()) {
     <div class="card-pad">
       <div class="row-head"><h2>Upload accounts</h2><div class="actions" style="margin:0"><ion-button size="small" fill="outline" (click)="excel()">Download to edit</ion-button><ion-button size="small" (click)="pick.click()">Upload Excel</ion-button></div></div>
@@ -194,7 +198,8 @@ import { worksOrderPdf } from '../../shared/works-order-pdf';
       @empty { <ion-item><ion-label class="muted">Nobody has asked yet.</ion-label></ion-item> }
     </ion-list>
   </div>`,
-  styles: [`.part { display: inline-block; background: var(--accent-soft); border-radius: 999px; padding: 2px 9px; margin: 2px 4px 2px 0; font-size: 12px; } .amended { color: var(--warn); } .nopo { color: var(--crit); font-weight: 600; }
+  styles: [`.sch td { background: var(--accent-soft); font-size: 13px; padding-top: 10px; } .code { font: 600 11px var(--body); color: var(--muted); margin-right: 6px; } .pill { margin-left: 6px; font-size: 11px; }
+    .part { display: inline-block; background: var(--accent-soft); border-radius: 999px; padding: 2px 9px; margin: 2px 4px 2px 0; font-size: 12px; } .amended { color: var(--warn); } .nopo { color: var(--crit); font-weight: 600; }
     .chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0; } .chip { border: 1px solid var(--ion-color-light-shade); background: none; border-radius: 999px; padding: 4px 10px; font: inherit; font-size: 13px; color: var(--ion-text-color); cursor: pointer; }
     .chip.on { background: var(--ion-color-primary); color: var(--ion-color-primary-contrast); border-color: var(--ion-color-primary); } .tiles.three { margin: 8px 0 12px; }
     .tablewrap { overflow-x: auto; } table { width: 100%; border-collapse: collapse; font-size: 14px; } th { text-align: left; color: var(--ion-color-medium); font-size: 12px; padding: 6px 8px; border-bottom: 1px solid var(--ion-color-light-shade); } td { padding: 8px; border-bottom: 1px solid var(--ion-color-light); }
@@ -216,19 +221,37 @@ export class AccountsComponent implements OnDestroy {
   /** Set when "Raise works order" is pressed on a work elsewhere. */
   readonly poFor = input<string | null>(null);
   readonly money = money; readonly money2 = m2; readonly fmtDate = fmtDate; readonly today = today; readonly abs = Math.abs; readonly limit = LIMIT;
-  readonly thisYear = yearEndOf(today());
-  readonly year = signal(this.thisYear);
+  /** This service charge year of the building, from its own year end (V14.6). */
+  get thisYear() { return yearEndOf(today(), yeMonth(this.b())); }
+  readonly year = signal('');   // set from the building's own year end once it is known
   readonly invoices = signal<Invoice[]>([]); readonly pos = signal<PurchaseOrder[]>([]); readonly contractors = signal<Contractor[]>([]);
   readonly poForm = signal<any>(null); readonly conForm = signal<Partial<Contractor> | null>(null);
   readonly top = computed(() => isTop(this.session.me()));
   readonly years = computed(() => [...new Set(this.budget().map(h => h.year_end))].sort().reverse());
   readonly live = computed(() => this.year() === this.thisYear);
   readonly lines = computed(() => this.budget().filter(h => h.year_end === this.year()));
+  readonly schedules = signal<Schedule[]>([]);
+  readonly shares = signal<Apportionment[]>([]);
+  /** The year's budget, one group per schedule (or one plain list when the building has no schedules). */
+  readonly groups = computed(() => {
+    const L = this.lines(), S = this.schedules();
+    const G = S.map(sc => { const ls = L.filter(l => l.schedule_id === sc.id).sort((a, z) => +!!a.reserve - +!!z.reserve || (a.code ?? '').localeCompare(z.code ?? '') || a.heading.localeCompare(z.heading)); return { key: sc.id, s: sc as Schedule | null, lines: ls, bud: ls.reduce((n, l) => n + +l.budget, 0), act: ls.reduce((n, l) => n + +l.actual, 0) }; }).filter(g => g.lines.length);
+    const rest = L.filter(l => !l.schedule_id || !S.some(sc => sc.id === l.schedule_id));
+    if (rest.length) G.push({ key: 'none', s: null, lines: rest, bud: rest.reduce((n, l) => n + +l.budget, 0), act: rest.reduce((n, l) => n + +l.actual, 0) });
+    return G;
+  });
+  /** A line's name in the accounts download: "S2 Lifts" when the building has schedules. */
+  label(l: BudgetLine) { const sc = this.schedules().find(x => x.id === l.schedule_id); return sc ? `S${sc.no} ${l.heading}` : l.heading; }
+  /** The budget line an invoice part counts against: the same heading in the named schedule, or the first schedule with it. */
+  lineOf(heading: string, sched: string | null, L = this.lines()) {
+    const S = this.schedules(), no = (l: BudgetLine) => S.find(x => x.id === l.schedule_id)?.no ?? 0, nm = (l: BudgetLine) => S.find(x => x.id === l.schedule_id)?.name;
+    return L.filter(l => l.heading === heading).sort((a, z) => +(!!sched && nm(z) === sched) - +(!!sched && nm(a) === sched) || +!z.schedule_id - +!a.schedule_id || no(a) - no(z))[0];
+  }
   readonly heads = computed(() => [...new Set(this.budget().filter(h => h.year_end === this.thisYear).map(h => h.heading))]);
   readonly sel = computed(() => ({ bud: this.lines().reduce((s, h) => s + h.budget, 0), act: this.lines().reduce((s, h) => s + h.actual, 0) }));
   readonly cur = computed(() => { const L = this.budget().filter(h => h.year_end === this.thisYear); return { bud: L.reduce((s, h) => s + h.budget, 0), act: L.reduce((s, h) => s + h.actual, 0) }; });
-  readonly yInv = computed(() => this.invoices().filter(v => yearEndOf(v.date) === this.year()).sort((a, z) => z.date.localeCompare(a.date)));
-  readonly yPo = computed(() => this.pos().filter(p => yearEndOf(p.created_at.slice(0, 10)) === this.year()).sort((a, z) => z.created_at.localeCompare(a.created_at)));
+  readonly yInv = computed(() => this.invoices().filter(v => yearEndOf(v.date, yeMonth(this.b())) === this.year()).sort((a, z) => z.date.localeCompare(a.date)));
+  readonly yPo = computed(() => this.pos().filter(p => yearEndOf(p.created_at.slice(0, 10), yeMonth(this.b())) === this.year()).sort((a, z) => z.created_at.localeCompare(a.created_at)));
   readonly openPos = computed(() => this.pos().filter(p => p.status === 'Issued'));
   readonly committed = computed(() => this.pos().filter(p => p.status === 'Issued').reduce((s, p) => s + +p.amount, 0));
   readonly owing = computed(() => this.units().filter(u => u.balance > 0).sort((a, z) => z.balance - a.balance));
@@ -242,16 +265,17 @@ export class AccountsComponent implements OnDestroy {
   readonly check = signal<(AccCheck & { name: string; file: File }) | null>(null);
   /** Everything about one budget heading for the year chosen. */
   readonly hd = computed(() => {
-    const name = this.head(), h = this.lines().find(x => x.heading === name); if (!h) return null;
-    const inv = this.yInv().flatMap(v => { const P = invParts(v).filter(p => p.heading === h.heading); if (!P.length) return [];
+    const id = this.head(), h = this.lines().find(x => x.id === id); if (!h) return null;
+    const sc = this.schedules().find(x => x.id === h.schedule_id) ?? null;
+    const inv = this.yInv().flatMap(v => { const P = invParts(v).filter(p => p.heading === h.heading && this.lineOf(p.heading, p.schedule)?.id === h.id); if (!P.length) return [];
       const part = Math.round(P.reduce((n, p) => n + p.amount, 0) * 100) / 100, sched = [...new Set(P.map(p => p.schedule).filter(Boolean))].join(', ');
-      return [{ ...v, amount: part, whole: +v.amount, sched, split: !!v.splits?.length }]; }), po = this.yPo().filter(p => p.heading === h.heading);
+      return [{ ...v, amount: part, whole: +v.amount, sched, split: !!v.splits?.length }]; }), po = this.yPo().filter(p => p.heading === h.heading && (!sc || !p.schedule || p.schedule === sc.name || this.lineOf(p.heading, p.schedule)?.id === h.id));
     const committed = po.filter(p => p.status === 'Issued').reduce((s, p) => s + +p.amount, 0), wait = inv.filter(v => v.status === 'Awaiting approval');
     const approved = inv.filter(v => v.status === 'Approved' || v.status === 'Paid').reduce((s, v) => s + +v.amount, 0);
     const start = new Date(addDays(this.year(), -365) + 'T00:00:00Z').getTime(), frac = Math.min(1, Math.max(1 / 365, (Date.now() - start) / (365 * 864e5)));
     const flats = this.units().length || this.b().units_count || 1;
     const spent = inv.filter(v => v.status === 'Approved' || v.status === 'Paid').sort((a, z) => a.date.localeCompare(z.date));
-    return { h, inv, po, spent, wait, openPo: po.filter(p => p.status === 'Issued'), committed, waiting: wait.reduce((s, v) => s + +v.amount, 0), waitN: wait.length, after: h.budget - h.actual - committed,
+    return { h, s: sc, inv, po, spent, wait, openPo: po.filter(p => p.status === 'Issued'), committed, waiting: wait.reduce((s, v) => s + +v.amount, 0), waitN: wait.length, after: h.budget - h.actual - committed,
       forecast: Math.round(h.actual / frac), perFlat: h.budget / flats, spentFlat: h.actual / flats, before: Math.round((h.actual - approved) * 100) / 100,
       prev: this.budget().filter(x => x.heading === h.heading && x.year_end < this.year()).sort((a, z) => z.year_end.localeCompare(a.year_end)).slice(0, 3) };
   });
@@ -259,13 +283,14 @@ export class AccountsComponent implements OnDestroy {
   constructor() {
     effect(() => { this.b(); this.load(); });
     effect(() => { this.year(); this.head.set(null); });
+    effect(() => { yeMonth(this.b()); this.year.set(this.thisYear); });   // the building's year end changed
     effect(() => { const id = this.poFor(); if (id) { this.year.set(this.thisYear); setTimeout(() => this.raise(id)); } });
   }
   ngOnDestroy() { this.off(); }
   async load() {
     const id = this.b().id;
-    const [i, p, c] = await Promise.all([this.api.list<Invoice>('invoices', id), this.api.list<PurchaseOrder>('purchase_orders', id), this.api.contractors()]);
-    this.invoices.set(i); this.pos.set(p); this.contractors.set(c);
+    const [i, p, c, sc, ap] = await Promise.all([this.api.list<Invoice>('invoices', id), this.api.list<PurchaseOrder>('purchase_orders', id), this.api.contractors(), this.api.schedules(id), this.api.apportionments(id)]);
+    this.invoices.set(i); this.pos.set(p); this.contractors.set(c); this.schedules.set(sc); this.shares.set(ap);
     this.versions.set(await this.api.accountsVersions(id));
   }
   headExcel(d: NonNullable<ReturnType<typeof this.hd>>) {
@@ -280,7 +305,7 @@ export class AccountsComponent implements OnDestroy {
   }
   async upload(el: HTMLInputElement) {
     const f = el.files?.[0]; el.value = ''; if (!f) return;
-    const c = await checkAccounts(f, this.b(), this.budget().filter(h => h.year_end === this.thisYear), this.thisYear, this.versions());
+    const c = await checkAccounts(f, this.b(), this.budget().filter(h => h.year_end === this.thisYear), this.thisYear, this.versions(), l => this.label(l));
     this.check.set({ ...c, name: f.name, file: f });
   }
   async applyUpload() {
@@ -290,7 +315,7 @@ export class AccountsComponent implements OnDestroy {
     if (n) { this.check.set(null); this.load(); }
   }
   async restore(v: AccountsVersion) {
-    const cur: AccFigs = { reserve: this.b().reserve, budget: this.budget().filter(h => h.year_end === this.thisYear).map(h => ({ heading: h.heading, budget: +h.budget, actual: +h.actual })) };
+    const cur: AccFigs = { reserve: this.b().reserve, budget: this.budget().filter(h => h.year_end === this.thisYear).map(h => ({ id: h.id, heading: h.heading, budget: +h.budget, actual: +h.actual })) };
     const ch = diffFigs(cur, v.figs); if (!ch.length) return this.ui.say('Version ' + v.n + ' has the same figures as now.');
     if (!await this.ui.sure(`Restore version ${v.n}?`, [['Changes', ch.slice(0, 4).join('; ') + (ch.length > 4 ? `; and ${ch.length - 4} more` : '')], ['What happens', 'Saved as a new version, so nothing is lost']], 'Yes, restore')) return;
     if (await this.ui.run(() => this.api.applyAccounts(this.b().id, v.figs, ch, null, v.n), `Version ${v.n} restored`)) this.load();
@@ -377,7 +402,7 @@ export class AccountsComponent implements OnDestroy {
     const y = this.year(), yr = 'Year to ' + fmtDate(y), inv = this.yInv(), po = this.yPo();
     styledExcel(`Accounts_${fileSafe(this.b().name)}_${y}`, this.session.label(), [
       { name: 'Summary', title: `${this.b().name}, ${yr}`, head: ['Item', 'Amount'], money: [1], rows: [['Budget', this.sel().bud], [this.live() ? 'Spent to date' : 'Actual spend', this.sel().act], [this.live() ? 'Left to spend' : this.sel().bud >= this.sel().act ? 'Surplus' : 'Deficit', this.sel().bud - this.sel().act], ['Committed on orders', this.committed()], ['Arrears today', this.arrears()], ['Reserve fund', +this.b().reserve], ['Flats asking for Direct Debit', this.ddUnits().length]] },
-      { name: 'Budget', title: `Service charge budget, ${yr}`, head: ['Heading', 'Budget', 'Actual', 'Variance', 'Status'], money: [1, 2, 3], total: true, rows: this.lines().map(h => [h.heading, +h.budget, +h.actual, +h.budget - +h.actual, h.actual > h.budget ? 'Over budget' : 'Under budget']) },
+      { name: 'Budget', title: `Service charge budget, ${yr}`, head: ['Heading', 'Budget', 'Actual', 'Variance', 'Status'], money: [1, 2, 3], total: true, rows: this.groups().flatMap(g => g.lines).map(h => [this.label(h), +h.budget, +h.actual, +h.budget - +h.actual, h.actual > h.budget ? 'Over budget' : 'Under budget']) },
       { name: 'Invoices', title: `Supplier invoices, ${yr}`, head: ['Date', 'Supplier', 'Heading and schedule', 'Description', 'Amount', 'Status', 'Order', 'Entered by', 'Decided by', 'Paid on', 'Amended'], money: [4], total: true, rows: inv.map(v => [v.date, v.supplier, invParts(v).map(p => `${p.heading}${p.schedule ? ' (' + p.schedule + ')' : ''} ${m2(p.amount)}`).join('; '), v.description ?? '', +v.amount, v.status === 'Approved' ? 'Approved, not paid' : v.status, v.po_id ? this.poRef(v.po_id) : '', this.name(v.requested_by), v.decided_by ? this.name(v.decided_by) : '', v.paid_on ?? '', (v.amend_log ?? []).map(a => `${this.stamp(a.at)} ${this.name(a.by)}: ${a.note}`).join('; ')]) },
       { name: 'Purchase orders', title: `Purchase orders, ${yr}`, head: ['Order', 'Raised', 'Contractor', 'Scope', 'Heading', 'Amount (net)', 'Status', 'Raised by', 'Authorised by'], money: [5], total: true, rows: po.map(p => [p.ref, p.created_at.slice(0, 10), this.conName(p.contractor_id), p.scope, p.heading, +p.amount, p.status, this.name(p.raised_by), p.decided_by ? this.name(p.decided_by) : '']) },
       { name: 'Arrears', title: 'Arrears today', head: ['Flat', 'Leaseholder', 'Balance'], money: [2], total: true, rows: this.owing().map(u => [u.unit, u.leaseholder, +u.balance]) },

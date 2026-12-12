@@ -30,7 +30,7 @@ From 8 Dec 2026 every new feature goes into this app only. V13 (nai-jet.vercel.a
 | --- | --- |
 | `supabase/migrations` | The database: proper tables, row level security, an activity log written by the database itself |
 | `supabase/seed.sql` | The same fictional demo data as V13 |
-| `supabase/tests/rls.test.mjs` | 203 checks that each person sees only what they should (`npm run test:db`) |
+| `supabase/tests/rls.test.mjs` | 228 checks that each person sees only what they should (`npm run test:db`) |
 | `scripts/demo-users.mjs` | Creates the demo sign ins in a real Supabase project |
 | `src/app/core` | Session, access rules, and the data layer: `SupabaseApi` (real) and `DemoApi` (demo) |
 | `src/app/pages` | Login, menu, Portfolio, Building, My tasks |
@@ -104,7 +104,7 @@ For Outlook on the live site, add the site address with a trailing slash (for ex
 
 V14 adds its own tables beside V13's and never touches V13's `records` table or V13's storage.
 
-1. Easiest: add the repository secret `SUPABASE_DB_URL` (Session pooler connection string), then GitHub, Actions, Set up V14 database, Run workflow, type SETUP. Or in Supabase: SQL Editor, run the files in `supabase/install_parts` in order (01 to 15), each in a new query. Each is about 12,000 characters so it copies reliably on a phone, runs as one step, and ends by showing "Part N of 15 done". Together they create every table, rule and function, the demo data and the demo sign ins (kadri, dana, alex, naim, marc, password jfm2026). `supabase/install_v14.sql` is the same in one file, for a computer.
+1. Easiest: add the repository secret `SUPABASE_DB_URL` (Session pooler connection string), then GitHub, Actions, Set up V14 database, Run workflow, type SETUP. Or in Supabase: SQL Editor, run the files in `supabase/install_parts` in order (01 to 18), each in a new query. Each is about 12,000 characters so it copies reliably on a phone, runs as one step, and ends by showing "Part N of 18 done". Together they create every table, rule and function, the demo data and the demo sign ins (kadri, dana, alex, naim, marc, password jfm2026). `supabase/install_v14.sql` is the same in one file, for a computer.
 2. Optional, for email sending, Add employee, View as and AI drafting: deploy `supabase/functions` with the Supabase CLI and add the secret `ANTHROPIC_API_KEY`.
 3. The URL and anon key are in `src/environments/environment.ts`. `npx ng build --configuration demo` builds the demo with no database (Plan C).
 4. After changing a migration: `node scripts/build-install-sql.mjs` and `node scripts/build-install-parts.mjs`.
@@ -135,6 +135,24 @@ Before any real resident data: change the demo passwords, and tighten V13's open
 * `src/app/shared/invoice-edit.component.ts`: add or amend an invoice, split it, raise a retrospective works order. `src/app/shared/approval-detail.component.ts`: the full breakdown window in Invoice approvals.
 * `src/app/pages/contractors/contractors.page.ts` (Contractors page and the contractor account at `/contractor`, guarded by `contractorOnly`) and `src/app/core/demo-cx.ts` (demo data and rules), brought in from the preview build of 10 Dec 2026.
 * `invite-employee` also creates contractor sign ins tied to their company.
+
+## Added in V14.4
+
+* `supabase/migrations/20261211000016_schedules.sql`: building codes and unit codes unique per company (`units.unit_code`), `schedules`, `budget_lines.schedule_id`, `code`, `grp`, `reserve`, `apportionments` (each flat's percentage of each schedule, leaseholders read only their own), `unit_charge()` (a flat's share of each schedule), `import_budget()` (schedules, lines, shares and new flats in one step, keeping spend), `add_invoice_to_budget()` (each invoice part on its own schedule's line).
+* `src/app/shared/budget-import.ts`: reads the platform template, the development layout (schedules across, matrix sheet) and the site layout (schedules one under another).
+* `src/app/pages/building/schedules.component.ts` (panel and upload on Accounts) and `src/app/shared/charge-breakdown.component.ts` (the leaseholder's breakdown).
+* The Supabase data layer reads units and apportionments a thousand rows at a time, so large developments are never cut short.
+
+## Added in V14.5
+
+* `supabase/migrations/20261211000017_lease_schedules.sql`: `apportionments.method` (Percentage, Fixed, Equal), `fixed`, `frequency` (Yearly, Half yearly, Quarterly) and `charged`; `unit_charge()` returns the lease text inputs, yearly charge and Q1 to Q4; `save_unit_schedules()` for Edit unit lease schedules; `import_frequency()`.
+* `chargeLines()` and `quarters()` in `src/app/core/models.ts` work the same way as the database and drive statements.
+* `src/app/shared/charge-breakdown.component.ts`: the MyBlockman style table and the editor.
+
+## Added in V14.6
+
+* `supabase/migrations/20261211000018_year_end.sql`: `buildings.ye_month`, `year_end_m()`, `year_end_for()`, `set_year_end()` (moves budget years with it). Approvals, accounts uploads and leaseholder spend use the building's own year.
+* `yearEndOf(date, month)`, `yearStartOf()`, `quarterStart()` and `yeMonth()` in `src/app/core/models.ts`.
 
 ## Deploy
 

@@ -1,7 +1,7 @@
 import { emailDraft } from '../shared/email-draft';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { DataApi } from './api';
-import { Activity, BankAccount, Building, Client, Contractor, Invoice, Email, Notice, NoticeRead, StaffLink, BudgetLine, BuildingFacts, NewTask, Profile, Table, Task, TaskFile, TaskNote, TaskStep, Unit , AccFigs, AccountsVersion, LedgerCheck, Complaint, Spend } from './models';
+import { Apportionment, ChargeLine, Schedule, Activity, BankAccount, Building, Client, Contractor, Invoice, Email, Notice, NoticeRead, StaffLink, BudgetLine, BuildingFacts, NewTask, Profile, Table, Task, TaskFile, TaskNote, TaskStep, Unit , AccFigs, AccountsVersion, LedgerCheck, Complaint, Spend } from './models';
 
 /** The real thing: Supabase sign in, tables protected by row level security, live updates. */
 export class SupabaseApi extends DataApi {
@@ -67,7 +67,7 @@ export class SupabaseApi extends DataApi {
 
   people() { return this.must<Profile[]>(this.sb.from('profiles').select('*').order('short_name')); }
   buildings() { return this.must<Building[]>(this.sb.from('buildings').select('*').order('name')); }
-  units(b: string) { return this.must<Unit[]>(this.sb.from('units').select('*').eq('building_id', b)).then(u => u.sort((a, z) => +a.unit - +z.unit || a.unit.localeCompare(z.unit))); }
+  units(b: string) { return this.all<Unit>(q => q.from('units').select('*').eq('building_id', b).order('id')).then(u => u.sort((a, z) => +a.unit - +z.unit || a.unit.localeCompare(z.unit))); }
   updateUnit(id: string, patch: Partial<Unit>) { return this.must<Unit>(this.sb.from('units').update(patch).eq('id', id).select().single()); }
   budget(b: string) { return this.must<BudgetLine[]>(this.sb.from('budget_lines').select('*').eq('building_id', b).order('year_end', { ascending: false }).order('heading')); }
   tasks(o: { buildingId?: string; personal?: boolean; assigned?: boolean }) {
@@ -160,6 +160,20 @@ export class SupabaseApi extends DataApi {
     const ch = this.sb.channel('jfm-mine-' + id).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'activity', filter: `actor_id=eq.${id}` }, p => cb(p.new as Activity));
     ch.subscribe();
     return () => { this.sb.removeChannel(ch); };
+  }
+  /** Reads every row, a thousand at a time, so a development with 1,400 flats is never cut short. */
+  private async all<T>(make: (sb: any) => any): Promise<T[]> {
+    const out: T[] = [];
+    for (let from = 0; ; from += 1000) { const rows = await this.must<T[]>(make(this.sb).range(from, from + 999)); out.push(...rows); if (rows.length < 1000) return out; }
+  }
+  schedules(b: string) { return this.must<Schedule[]>(this.sb.from('schedules').select('*').eq('building_id', b).order('no')); }
+  apportionments(b: string) { return this.all<Apportionment>(q => q.from('apportionments').select('building_id,unit_id,schedule_id,pct').eq('building_id', b).order('unit_id').order('schedule_id')); }
+  unitCharge(u: string, ye: string) { return this.must<ChargeLine[]>(this.sb.rpc('unit_charge', { u, ye })).then(r => r.map(x => ({ ...x, pct: +x.pct, budget: +x.budget, reserve: +x.reserve, share: +x.share, fixed: x.fixed == null ? null : +x.fixed, q1: +x.q1, q2: +x.q2, q3: +x.q3, q4: +x.q4 }))); }
+  setYearEnd(b: string, m: number) { return this.must<string>(this.sb.rpc('set_year_end', { b, m })); }
+  saveUnitSchedules(u: string, rows: any[]) { return this.must<number>(this.sb.rpc('save_unit_schedules', { u, rows })); }
+  async importBudget(b: string, ye: string, sched: any[], lines: any[], apps: any[], newUnits: any[], frequency: string = 'Quarterly') {
+    const r = await this.must<any>(this.sb.rpc('import_budget', { b, ye, sched, lines, apps, new_units: newUnits }));
+    await this.must(this.sb.rpc('import_frequency', { b, freq: frequency })); return r;
   }
   /* V14.3: contractor records and the contractor's own account, all through database functions that check who is asking. */
   cxAll() { return this.must<any>(this.sb.rpc('cx_all')); }

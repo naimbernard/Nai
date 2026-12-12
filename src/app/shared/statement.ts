@@ -1,5 +1,5 @@
 import { DataApi } from '../core/api';
-import { BankAccount, BankTx, Building, BudgetLine, ManualPayment, Unit, yearEndOf } from '../core/models';
+import { Apportionment, BankAccount, BankTx, Building, BudgetLine, chargeLines, ManualPayment, quarterStart, Schedule, Unit, yearEndOf, yearStartOf, yeMonth } from '../core/models';
 import { payRef } from './bank';
 import { styledExcel } from './excel';
 import { fmtDate, today } from './format';
@@ -12,11 +12,20 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 /** A leaseholder's statement of account for the service charge year so far.
  *  Charges are the half yearly service charge demands; payments are the real ones (bank statement lines matched to the flat, and cheques or cash entered by hand).
  *  The balance brought forward is worked out so the closing balance always equals the flat's balance in the database. */
-export function buildStatement(b: Building, u: Unit, budget: BudgetLine[], tx: BankTx[], manual: ManualPayment[], bank: BankAccount | null): Statement {
-  const ye = yearEndOf(today()), y = +ye.slice(0, 4) - 1, from = `${y}-04-01`, to = today();
-  const annual = budget.filter(h => h.year_end === ye).reduce((s, h) => s + +h.budget, 0), half = r2(annual / Math.max(1, b.units_count) / 2);
+export function buildStatement(b: Building, u: Unit, budget: BudgetLine[], tx: BankTx[], manual: ManualPayment[], bank: BankAccount | null, shares: Apportionment[] = [], schedules: Schedule[] = []): Statement {
+  // V14.6: the building's own service charge year, from its lease
+  const ye = yearEndOf(today(), yeMonth(b)), from = yearStartOf(ye), to = today();
   const raw: Omit<StLine, 'balance'>[] = [];
-  [[`${y}-04-01`, 'first'], [`${y}-10-01`, 'second']].forEach(([d, h]) => { if (d <= to) raw.push({ date: d, detail: `Service charge demand, ${h} half of year to ${fmtDate(ye)}`, charge: half, paid: 0 }); });
+  const CL = chargeLines(u.id, schedules, budget, shares, ye).filter(l => l.charged && l.share > 0);
+  if (CL.length) {
+    // V14.5: the flat's lease schedules, demanded each quarter as each schedule's frequency says
+    const qd = [1, 2, 3, 4].map(n => quarterStart(ye, n));
+    qd.forEach((d, i) => { const amt = r2(CL.reduce((n, l) => n + (l as any)['q' + (i + 1)], 0)); if (d <= to && amt > 0) raw.push({ date: d, detail: `Service charge demand, quarter ${i + 1} of year to ${fmtDate(ye)}`, charge: amt, paid: 0 }); });
+  } else {
+    // no schedules set: an equal share, demanded in two halves
+    const unscheduled = budget.filter(h => h.year_end === ye && !h.schedule_id).reduce((s, h) => s + +h.budget, 0), half = r2(unscheduled / Math.max(1, b.units_count) / 2);
+    [[quarterStart(ye, 1), 'first'], [quarterStart(ye, 3), 'second']].forEach(([d, h]) => { if (d <= to && half > 0) raw.push({ date: d, detail: `Service charge demand, ${h} half of year to ${fmtDate(ye)}`, charge: half, paid: 0 }); });
+  }
   tx.filter(t => t.unit_id === u.id && t.status === 'Matched' && +t.amount > 0 && !t.manual_id && t.date >= from).forEach(t => raw.push({ date: t.date, detail: 'Payment received, bank transfer or standing order', charge: 0, paid: +t.amount }));
   manual.filter(m => m.unit_id === u.id && !m.reversed_at && m.received >= from).forEach(m => raw.push({ date: m.received, detail: `Payment received, ${m.method.toLowerCase()}${m.cheque_no ? ' ' + m.cheque_no : ''}`, charge: 0, paid: +m.amount }));
   // Whatever the platform cannot explain: arrears from earlier years (brought forward), or payments made before the account was kept here.
@@ -30,8 +39,8 @@ export function buildStatement(b: Building, u: Unit, budget: BudgetLine[], tx: B
 
 /** Loads what a statement needs for a building. Staff see every flat; a leaseholder sees only their own payments. */
 export async function statementData(api: DataApi, b: Building) {
-  const [tx, manual, bank, budget] = await Promise.all([api.list<BankTx>('bank_tx', b.id), api.list<ManualPayment>('manual_payments', b.id), api.bankAccount(b.id), api.budget(b.id)]);
-  return { tx, manual, bank, budget };
+  const [tx, manual, bank, budget, shares, schedules] = await Promise.all([api.list<BankTx>('bank_tx', b.id), api.list<ManualPayment>('manual_payments', b.id), api.bankAccount(b.id), api.budget(b.id), api.apportionments(b.id).catch(() => [] as Apportionment[]), api.schedules(b.id).catch(() => [] as Schedule[])]);
+  return { tx, manual, bank, budget, shares, schedules };
 }
 
 export function statementPdf(list: Statement[], by: string, file?: string) {

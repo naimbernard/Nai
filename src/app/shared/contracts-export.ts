@@ -1,5 +1,5 @@
 import { DataApi } from '../core/api';
-import { Building, ComplianceItem, Contract, contractState, Contractor, Invoice, yearEndOf } from '../core/models';
+import { Building, ComplianceItem, Contract, contractState, Contractor, Invoice, yearEndOf, yearStartOf, yeMonth } from '../core/models';
 import { addDays } from './dates';
 import { styledExcel, XSheet } from './excel';
 import { fmtDate, today } from './format';
@@ -12,8 +12,8 @@ const STATUS: Record<string, string> = { 'Live': 'Live', 'Give notice': 'Give no
 async function rows(api: DataApi, B: Building[]) {
   const [C, K, I, cons] = await Promise.all([Promise.all(B.map(b => api.list<Contract>('contracts', b.id).catch(() => []))), Promise.all(B.map(b => api.list<ComplianceItem>('compliance', b.id).catch(() => []))),
     Promise.all(B.map(b => api.list<Invoice>('invoices', b.id).catch(() => []))), api.contractors().catch(() => [] as Contractor[])]);
-  const t = today(), from = addDays(yearEndOf(t), -365);
-  return B.flatMap((b, i) => C[i].map(c => {
+  const t = today();
+  return B.flatMap((b, i) => C[i].map(c => { const from = addDays(yearStartOf(yearEndOf(t, yeMonth(b))), -1);
     const s = contractState(c, t), k = cons.find(x => x.id === c.contractor_id), paid = I[i].filter(v => v.contractor_id === c.contractor_id && (v.status === 'Approved' || v.status === 'Paid') && v.date > from && (!c.heading || v.heading === c.heading)).reduce((n, v) => n + +v.amount, 0);
     const ins = !k || /insur/i.test(k.trade ?? '') ? 'Not needed' : !k.insurance_expiry ? 'Not recorded' : k.insurance_expiry < t ? 'Expired' : k.insurance_expiry <= addDays(t, 30) ? 'Ends within 30 days' : 'In date';
     return { b, c, k, s, paid, ins, covers: K[i].filter(x => x.contract_id === c.id).map(x => x.item).join(', ') };

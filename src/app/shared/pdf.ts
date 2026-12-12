@@ -51,7 +51,7 @@ export async function statementsPdf(file: string, list: import('./statement').St
     doc.setTextColor(255); doc.setFontSize(16); doc.text('JFM Block Management', 40, 30); doc.setFontSize(11); doc.text('Statement of account, service charge', 40, 48);
     doc.setTextColor(30); doc.setFontSize(10); let y = 96;
     [s.u.leaseholder ?? 'Leaseholder', ...(s.u.details?.lh_addr ? s.u.details.lh_addr.split(/,\s*/) : [`Flat ${s.u.unit}`, s.b.name])].forEach(t => { doc.text(t, 40, y); y += 14; });
-    const right: [string, string][] = [['Statement date', d(s.to)], ['Property', `Flat ${s.u.unit}, ${s.b.name}`], ['Period', `${d(s.from)} to ${d(s.to)}`], ['Your reference', s.ref]];
+    const right: [string, string][] = [['Statement date', d(s.to)], ['Property', `Flat ${s.u.unit}, ${s.b.name}`], ...(s.u.unit_code ? [['Unit code', s.u.unit_code] as [string, string]] : []), ['Period', `${d(s.from)} to ${d(s.to)}`], ['Your reference', s.ref]];
     right.forEach(([a, b], i) => { doc.setTextColor(110); doc.text(a, 330, 96 + i * 14); doc.setTextColor(30); doc.text(b, 420, 96 + i * 14); });
     (doc as any).autoTable({
       startY: Math.max(y, 160) + 10, margin: { left: 40, right: 40 }, head: [['Date', 'Detail', 'Charges', 'Payments', 'Balance']],

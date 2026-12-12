@@ -8,7 +8,7 @@ create schema auth; create table auth.users(id uuid primary key, email text);
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true),'')::uuid $$;
 create role authenticated; create role anon;`;
 await db.exec(stub);
-for (const m of ['20261208000001_core.sql','20261209000001_operations.sql','20261209000002_people.sql','20261209000003_accounts.sql','20261209000004_client_account.sql','20261209000005_team.sql','20261209000006_comms.sql','20261209000007_tasks_more.sql','20261209000008_accounts_more.sql','20261209000009_reminders.sql','20261209000010_live_ledger.sql','20261209000011_contracts.sql','20261209000012_works_orders.sql','20261209000013_complaints.sql','20261210000014_invoice_amend.sql','20261210000015_contractor_portal.sql']) await db.exec(fs.readFileSync(new URL('../migrations/'+m, import.meta.url), 'utf8'));
+for (const m of ['20261208000001_core.sql','20261209000001_operations.sql','20261209000002_people.sql','20261209000003_accounts.sql','20261209000004_client_account.sql','20261209000005_team.sql','20261209000006_comms.sql','20261209000007_tasks_more.sql','20261209000008_accounts_more.sql','20261209000009_reminders.sql','20261209000010_live_ledger.sql','20261209000011_contracts.sql','20261209000012_works_orders.sql','20261209000013_complaints.sql','20261210000014_invoice_amend.sql','20261210000015_contractor_portal.sql','20261211000016_schedules.sql','20261211000017_lease_schedules.sql','20261211000018_year_end.sql']) await db.exec(fs.readFileSync(new URL('../migrations/'+m, import.meta.url), 'utf8'));
 await db.exec(fs.readFileSync(new URL('../seed.sql', import.meta.url), 'utf8'));
 const ORG='00000000-0000-0000-0000-00000000a001', S='00000000-0000-0000-0000-0000000b0000';
 const ids={dana:'10000000-0000-0000-0000-000000000001',kadri:'10000000-0000-0000-0000-000000000003',stella:'10000000-0000-0000-0000-000000000004',priya:'10000000-0000-0000-0000-000000000006',sam:'10000000-0000-0000-0000-000000000007',other:'10000000-0000-0000-0000-000000000009'};
@@ -317,4 +317,64 @@ r=await as('kadri',`select public.cx_staff_msg($1,'Please sign in with the conci
 r=await as('ravi',`select public.cx_msg('Will do') m`);ok(!r.error&&n(await as('ravi','select id from cx_msgs'))===2,'The contractor replies and sees the thread');
 ok(n(await as('priya','select id from cx_msgs'))===0,'Residents see no contractor messages');
 r=await as('ravi',`select public.cx_workers('[{"name":"Jon Pike","role":"Engineer","card":"CSCS 1"}]'::jsonb,'{"phone":"07700 900101"}'::jsonb) c`);ok(!r.error&&r[0].c.workers.length===1,'The contractor keeps their own workers list');
+
+// V14.4: unit codes, schedules and apportionments
+r=await db.query(`select count(*) c, count(distinct unit_code) d, count(*) filter (where unit_code is null) z from units where org_id=$1`,[ORG]);
+ok(+r.rows[0].c===+r.rows[0].d&&+r.rows[0].z===0,'Every flat has its own unit code');
+const c42=(await db.query(`select unit_code from units where id=$1`,[u42])).rows[0].unit_code;
+r=await as('kadri',`update units set unit_code=$2 where id=$1 returning id`,[u18,c42]);ok(r.error&&/already used/i.test(r.error),'A unit code cannot be used twice');
+const SCH=[{no:1,name:'Estate'},{no:2,name:'Block A residential'},{no:3,name:'Car park'}];
+const LN=[{no:1,heading:'Cleaning and grounds',code:'5290',grp:'Cleaning',budget:12000},{no:1,heading:'Reserve fund contribution',code:'5181',budget:3000,reserve:true},
+ {no:2,heading:'Lifts',code:'5240',budget:8000},{no:2,heading:'Cleaning and grounds',code:'5290',budget:4000},{no:3,heading:'Car park gates',code:'5184',budget:1350}];
+const AP=[{unit_code:c42,no:1,pct:2.5},{unit_code:c42,no:2,pct:5},{unit_code:c42,no:3,pct:10}];
+r=await as('priya',`select public.import_budget($1,year_end_of(current_date),$2,$3,$4,'[]')`,[S,JSON.stringify(SCH),JSON.stringify(LN),JSON.stringify(AP)]);ok(r.error,'A leaseholder cannot set up the budget');
+const sch0=n(await as('kadri',`select id from schedules where building_id=$1`,[S]));
+r=await as('kadri',`select public.import_budget($1,year_end_of(current_date),$2,$3,$4,'[]') x`,[S,JSON.stringify(SCH),JSON.stringify(LN),JSON.stringify([{unit_code:'NOPE-1',no:1,pct:1}])]);ok(r.error&&/not a flat/i.test(r.error),'An unknown unit code stops the whole upload');
+ok(n(await as('kadri',`select id from schedules where building_id=$1`,[S]))===sch0,'Nothing was changed by the failed upload');
+r=await as('kadri',`select public.import_budget($1,year_end_of(current_date),$2,$3,$4,'[{"unit_code":"SAF-NEW1","unit":"Commercial 1","unit_type":"Commercial unit"}]') x`,[S,JSON.stringify(SCH),JSON.stringify(LN),JSON.stringify([...AP,{unit_code:'SAF-NEW1',no:1,pct:4}])]);
+ok(!r.error&&r[0].x.schedules===3&&r[0].x.lines===5&&r[0].x.apportionments===4&&r[0].x.units===1,'Budget, schedules, flat shares and a new unit set up in one step');
+r=await as('priya',`select name, pct, budget, share from public.unit_charge($1,year_end_of(current_date)) order by no`,[u42]);
+ok(!r.error&&r.length===3&&+r[0].share===375&&+r[1].share===600&&+r[2].share===135,'The leaseholder sees each schedule, her percentage and her share');
+r=await as('priya',`select * from public.unit_charge($1,year_end_of(current_date))`,[u18]);ok(!r.error&&r.length===0,'She cannot see another flat\'s share');
+ok(n(await as('priya','select unit_id from apportionments'))===3,'She reads only her own flat\'s apportionments');
+ok(n(await as('sam','select unit_id from apportionments'))===0,'A tenant sees no apportionments');
+r=await as('kadri',`select id from purchase_orders where building_id=$1 and status in ('Issued','Invoiced') limit 1`,[S]);const spo=r[0].id;
+r=await as('kadri',`insert into invoices(building_id,supplier,heading,amount,inv_no,po_id,splits) values ($1,'Brightside Cleaning','Cleaning and grounds',500,'SCH-1',$2,'[{"heading":"Cleaning and grounds","schedule":"Block A residential","amount":300},{"heading":"Cleaning and grounds","amount":200}]'::jsonb) returning id`,[S,spo]);
+const sinv=r[0]?.id;
+const la=async no=>+(await db.query(`select l.actual from budget_lines l join schedules s on s.id=l.schedule_id where l.building_id=$1 and s.no=$2 and l.heading='Cleaning and grounds'`,[S,no])).rows[0].actual;
+const e1=await la(1),e2=await la(2);
+r=await as('kadri',`update invoices set status='Approved' where id=$1 returning id`,[sinv]);
+ok(!r.error&&await la(2)-e2===300&&await la(1)-e1===200,'Approval counts each part on its own schedule; a part with no schedule goes to the first schedule with that heading');
+r=await as('kadri',`select public.import_budget($1,year_end_of(current_date),$2,$3,$4,'[]') x`,[S,JSON.stringify(SCH),JSON.stringify(LN),JSON.stringify(AP)]);
+ok(!r.error&&await la(2)===e2+300,'Uploading the budget again keeps the spend already recorded');
+
+// V14.5: lease schedules as on MyBlockman: method, frequency, charged or not, Q1 to Q4
+const sids=(await db.query(`select id,no from schedules where building_id=$1 order by no`,[S])).rows;
+r=await as('priya',`select public.save_unit_schedules($1,$2)`,[u42,JSON.stringify([{schedule_id:sids[0].id,pct:3}])]);ok(r.error,'A leaseholder cannot change lease schedules');
+r=await as('kadri',`select public.save_unit_schedules($1,$2) n`,[u42,JSON.stringify([
+ {schedule_id:sids[0].id,method:'Percentage',pct:2.5,frequency:'Yearly',charged:true},
+ {schedule_id:sids[1].id,method:'Fixed',fixed:480,frequency:'Quarterly',charged:true},
+ {schedule_id:sids[2].id,method:'Percentage',pct:10,frequency:'Half yearly',charged:false}])]);
+ok(!r.error&&r[0].n===3,'Staff set a flat\'s lease schedules in one step');
+r=await as('priya',`select no, method, frequency, charged, share, q1, q2, q3, q4 from public.unit_charge($1,year_end_of(current_date)) order by no`,[u42]);
+ok(!r.error&&r.length===3&&+r[0].share===375&&+r[0].q1===375&&+r[0].q2===0,'Yearly: the whole charge falls in Q1');
+ok(+r[1].share===480&&+r[1].q1===120&&+r[1].q4===120,'Fixed and quarterly: £480 in four quarters of £120');
+ok(r[2].charged===false&&+r[2].share===0,'A schedule the flat belongs to but is not charged shows with no charge');
+r=await as('kadri',`select public.save_unit_schedules($1,$2)`,[u42,JSON.stringify([{schedule_id:sids[0].id,method:'Percentage',pct:0,charged:true}])]);ok(r.error,'A charged percentage schedule needs its percentage');
+ok(n(await db.query(`select id from activity where table_name='apportionments' and row_id=$1`,[u42]).then(x=>x.rows))>=1,'The change is kept in the history');
+
+// V14.6: each building's own year end
+r=await db.query(`select year_end_m('2027-01-15'::date,12) a, year_end_m('2026-12-31'::date,12) b, year_end_m('2026-04-01'::date,3) c, year_end_m('2026-03-31'::date,3) d, year_end_m('2026-07-01'::date,6) e`);
+ok(String(r.rows[0].a.toISOString()).startsWith('2027-12-31')&&r.rows[0].b.toISOString().startsWith('2026-12-31')&&r.rows[0].c.toISOString().startsWith('2027-03-31')&&r.rows[0].d.toISOString().startsWith('2026-03-31')&&r.rows[0].e.toISOString().startsWith('2027-06-30'),'Year ends work for December, March and June years');
+r=await as('priya',`select public.set_year_end($1,12)`,[S]);ok(r.error,'A leaseholder cannot change the year end');
+const y0=(await db.query(`select count(distinct year_end) n, max(year_end) mx from budget_lines where building_id=$1`,[S])).rows[0];
+r=await as('kadri',`select public.set_year_end($1,12) d`,[S]);ok(!r.error,'Staff set the building\'s year end to 31 December');
+const y1=(await db.query(`select count(distinct year_end) n, max(year_end) mx, (select ye_month from buildings where id=$1) m, (select year_end from buildings where id=$1) t from budget_lines where building_id=$1`,[S])).rows[0];
+ok(+y1.n===+y0.n&&y1.mx.toISOString().slice(5,10)==='12-31'&&y1.m===12&&y1.t==='31 December','Budget years move with it: same number of years, now ending 31 December');
+ok(n(await as('priya',`select * from public.unit_charge($1,year_end_for($2,current_date))`,[u42,S]))>=1,'The leaseholder\'s breakdown follows the new year');
+const la2=async()=>+(await db.query(`select coalesce(sum(actual),0) s from budget_lines where building_id=$1 and year_end=year_end_for($1,current_date)`,[S])).rows[0].s;
+const yeBefore=await la2();
+r=await as('kadri',`insert into invoices(building_id,supplier,heading,amount,inv_no,po_id) values ($1,'Brightside Cleaning','Cleaning and grounds',70,'YE-1',$2) returning id`,[S,spo]);
+await as('kadri',`update invoices set status='Approved' where id=$1`,[r[0].id]);
+ok(await la2()-yeBefore===70,'An approved invoice counts in the building\'s own year');
 console.log(fails?`\n${fails} FAILED`:'\nAll checks passed');process.exit(fails?1:0);
