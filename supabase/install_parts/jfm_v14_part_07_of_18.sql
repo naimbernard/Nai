@@ -154,6 +154,8 @@ end $do$;
 
 /* Leaseholders see the approved invoices behind their service charge: supplier, heading, what for, amount and date only.
    Nothing awaiting a decision, no approver, no reasons. */
+drop function if exists public.building_spend(uuid);
+
 create or replace function public.building_spend(b uuid)
 returns table (heading text, supplier text, description text, amount numeric, date date)
 language sql stable security definer set search_path = public as $$
@@ -174,12 +176,6 @@ begin
 end $$;
 
 grant execute on function public.want_direct_debit(boolean) to authenticated;
-
-do $do$ begin
-  if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
-    begin alter publication supabase_realtime add table public.accounts_versions; exception when duplicate_object then null; end;
-  end if;
-end $do$;
 
 commit;
 select 'Part 7 of 18 done' as result;

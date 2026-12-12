@@ -125,6 +125,7 @@ begin
 end $$;
 
 -- A flat's share of every schedule it pays towards, for one year.
+drop function if exists public.unit_charge(uuid, date);
 create or replace function public.unit_charge(u uuid, ye date)
 returns table (schedule_id uuid, no int, name text, pct numeric, budget numeric, reserve numeric, share numeric)
 language sql stable security definer set search_path = public as $$

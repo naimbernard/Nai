@@ -1328,6 +1328,7 @@ end $do$;
 
 /* Leaseholders see the approved invoices behind their service charge: supplier, heading, what for, amount and date only.
    Nothing awaiting a decision, no approver, no reasons. */
+drop function if exists public.building_spend(uuid);
 create or replace function public.building_spend(b uuid)
 returns table (heading text, supplier text, description text, amount numeric, date date)
 language sql stable security definer set search_path = public as $$
@@ -2207,6 +2208,7 @@ begin
 end $$;
 
 -- A flat's share of every schedule it pays towards, for one year.
+drop function if exists public.unit_charge(uuid, date);
 create or replace function public.unit_charge(u uuid, ye date)
 returns table (schedule_id uuid, no int, name text, pct numeric, budget numeric, reserve numeric, share numeric)
 language sql stable security definer set search_path = public as $$
@@ -2391,6 +2393,7 @@ begin
 end $$;
 
 -- What a leaseholder sees spent: this service charge year of their own building.
+drop function if exists public.building_spend(uuid);
 create or replace function public.building_spend(b uuid)
 returns table (heading text, supplier text, description text, amount numeric, date date, schedule text)
 language sql stable security definer set search_path = public as $$
@@ -2579,7 +2582,7 @@ select '00000000-0000-0000-0000-00000000a001', b.id, x.type, x.title, x.stage, c
 from public.buildings b join (values
   ('Saffron Square','Section 20','Lift replacement major works',1,21,'Two estimates received. Observation period running.'),
   ('Saffron Square','Arrears recovery','Flat 12 service charge arrears',1,10,'Letter before action sent. Solicitor instructed.'),
-  ('Spline Place','Insurance claim','Escape of water, flat 7 into flat 3',2,7,'Loss adjuster visited. Waiting for the report.')
+  ('Spline Place','Insurance claim','Escape of water, flat 7 leaking to flat 3',2,7,'Loss adjuster visited. Waiting for the report.')
 ) as x(bname, type, title, stage, plus, note) on b.name = x.bname;
 
 -- V14.1: live contracts for every building, linked to compliance, and this year's invoices with numbers (all fictional)

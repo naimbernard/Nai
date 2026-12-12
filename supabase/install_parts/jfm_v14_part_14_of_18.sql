@@ -2,6 +2,8 @@
 -- When it works, the result shows: Part 14 of 18 done
 begin;
 
+grant execute on function public.unit_charge(uuid, date) to authenticated;
+
 /* Sets up a year's schedules, budget and apportionments in one step, from the budget upload.
    sched: [{no, name}], lines: [{no, heading, code, grp, budget, reserve}], apps: [{unit_code, no, pct}],
    new_units: [{unit_code, unit, unit_type, area_sqft}] are created first when asked. Actual spend already recorded is kept.

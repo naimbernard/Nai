@@ -30,7 +30,7 @@ function seed4(s: Store) {
   s.legal_matters ??= [
     { id: 'L1', org_id: ORG, building_id: 'b0', unit_id: null, type: 'Section 20', title: 'Lift replacement major works', stage: 1, next_action: day(21), note: 'Two estimates received. Observation period running.', created_by: 'u-kadri', created_at: new Date(Date.now() - 40 * 864e5).toISOString() },
     { id: 'L2', org_id: ORG, building_id: 'b0', unit_id: null, type: 'Arrears recovery', title: 'Flat 12 service charge arrears', stage: 1, next_action: day(10), note: 'Letter before action sent. Solicitor instructed.', created_by: 'u-kadri', created_at: new Date(Date.now() - 20 * 864e5).toISOString() },
-    { id: 'L3', org_id: ORG, building_id: 'b1', unit_id: null, type: 'Insurance claim', title: 'Escape of water, flat 7 into flat 3', stage: 2, next_action: day(7), note: 'Loss adjuster visited. Waiting for the report.', created_by: 'u-dana', created_at: new Date(Date.now() - 15 * 864e5).toISOString() },
+    { id: 'L3', org_id: ORG, building_id: 'b1', unit_id: null, type: 'Insurance claim', title: 'Escape of water, flat 7 leaking to flat 3', stage: 2, next_action: day(7), note: 'Loss adjuster visited. Waiting for the report.', created_by: 'u-dana', created_at: new Date(Date.now() - 15 * 864e5).toISOString() },
   ];
   const cur = yearEndOf(day(0)), y = +cur.slice(0, 4);
   s.budget.forEach(h => { if (!h.year_end) h.year_end = cur; });

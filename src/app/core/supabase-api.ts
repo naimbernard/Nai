@@ -155,11 +155,17 @@ export class SupabaseApi extends DataApi {
     return this.must<Activity[]>(q);
   }
   raiseComplaint(c: Pick<Complaint, 'category' | 'subject' | 'details'>) { return this.must<Complaint>(this.sb.from('complaints').insert({ ...c, building_id: this.me?.building_id }).select().single()); }
+  private mineCbs = new Set<(a: Activity) => void>();
+  private mine: { id: string; ch: ReturnType<SupabaseClient['channel']> } | null = null;
   onMyActivity(cb: (a: Activity) => void) {
     const id = this.me?.id; if (!id) return () => undefined;
-    const ch = this.sb.channel('jfm-mine-' + id).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'activity', filter: `actor_id=eq.${id}` }, p => cb(p.new as Activity));
-    ch.subscribe();
-    return () => { this.sb.removeChannel(ch); };
+    this.mineCbs.add(cb);
+    if (this.mine?.id !== id) {
+      if (this.mine) this.sb.removeChannel(this.mine.ch);
+      const ch = this.sb.channel('jfm-mine-' + id).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'activity', filter: `actor_id=eq.${id}` }, p => this.mineCbs.forEach(f => f(p.new as Activity)));
+      ch.subscribe(); this.mine = { id, ch };
+    }
+    return () => { this.mineCbs.delete(cb); };
   }
   /** Reads every row, a thousand at a time, so a development with 1,400 flats is never cut short. */
   private async all<T>(make: (sb: any) => any): Promise<T[]> {
@@ -213,12 +219,19 @@ export class SupabaseApi extends DataApi {
   cxMsg(body: string) { return this.must<any>(this.sb.rpc('cx_msg', { body })); }
   cxWorkers(list: any[], contact?: any) { return this.must<Contractor>(this.sb.rpc('cx_workers', { list, contact: contact ?? {} })); }
   async verifyLedger() { const r = await this.must<LedgerCheck[]>(this.sb.rpc('verify_ledger')); return r[0] ?? { entries: 0, intact: true, broken_at: null, last_at: null }; }
+  /** One live channel for the whole app. Supabase returns the same channel for the same name, and a channel
+   * cannot take new listeners once it has started, so every page shares this one and gets told which table changed. */
+  private liveCbs = new Set<(table: string) => void>();
+  private live: ReturnType<SupabaseClient['channel']> | null = null;
   onChange(cb: (table: string) => void) {
-    const ch = this.sb.channel('jfm-live');
-    for (const table of ['tasks', 'task_steps', 'task_notes', 'buildings', 'building_staff', 'units', 'assets', 'key_dates', 'compliance', 'inspections', 'documents', 'letters', 'invoices', 'purchase_orders', 'contractors', 'budget_lines', 'accounts_versions', 'bank_accounts', 'bank_tx', 'manual_payments', 'reconciliations', 'notifications', 'profiles', 'clients', 'emails', 'notices', 'notice_reads']) {
-      ch.on('postgres_changes', { event: '*', schema: 'public', table }, () => cb(table));
+    this.liveCbs.add(cb);
+    if (!this.live) {
+      const ch = this.sb.channel('jfm-live');
+      for (const table of ['tasks', 'task_steps', 'task_notes', 'buildings', 'building_staff', 'units', 'assets', 'key_dates', 'compliance', 'inspections', 'documents', 'letters', 'invoices', 'purchase_orders', 'contractors', 'budget_lines', 'accounts_versions', 'bank_accounts', 'bank_tx', 'manual_payments', 'reconciliations', 'notifications', 'profiles', 'clients', 'emails', 'notices', 'notice_reads']) {
+        ch.on('postgres_changes', { event: '*', schema: 'public', table }, () => this.liveCbs.forEach(f => f(table)));
+      }
+      ch.subscribe(); this.live = ch;
     }
-    ch.subscribe();
-    return () => { this.sb.removeChannel(ch); };
+    return () => { this.liveCbs.delete(cb); };
   }
 }

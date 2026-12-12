@@ -1,0 +1,2779 @@
+-- JFM V14.6 clean setup: clears any half finished V14 setup, then sets V14 up from the start.
+-- Paste all of this into Supabase: SQL Editor, New query, Run, then choose "Run without RLS" (every table gets RLS from the script itself).
+-- It only removes V14's own tables, functions and schedules. It does not touch V13's records table, V13's storage, or anyone's sign in.
+-- When it works, the last result shows: V14.6 setup done
+begin;
+
+-- ===== clear a half finished V14 setup =====
+do $$ declare r record; begin
+  begin perform cron.unschedule(j) from unnest(array['jfm-assignment-reminders','jfm-task-reminders']) j where exists (select 1 from cron.job where jobname = j);
+  exception when others then null; end;
+  for r in select policyname from pg_policies where schemaname = 'storage' and tablename = 'objects' and policyname in ('accfiles_read','accfiles_write','cx_inv_read','cx_inv_upload','task_files_delete','task_files_read','task_files_write') loop
+    execute format('drop policy if exists %I on storage.objects', r.policyname);
+  end loop;
+  for r in select tablename from pg_tables where schemaname = 'public' and tablename in ('accounts_versions','activity','apportionments','assets','bank_accounts','bank_tx','budget_lines','building_staff','buildings','clients','complaints','compliance','contractors','contracts','cx_msgs','documents','emails','inspections','invoices','key_dates','legal_matters','letters','manual_payments','notice_reads','notices','notifications','organisations','profiles','purchase_orders','reconciliations','schedules','task_files','task_notes','task_steps','tasks','units') loop
+    execute format('drop table if exists public.%I cascade', r.tablename);
+  end loop;
+  drop sequence if exists public.works_order_no;
+  for r in select p.oid::regprocedure as fn from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname in ('add_invoice_to_budget','apply_accounts','approval_limit','assign_rules','assignment_reminders','bank_tx_delete','bank_tx_rules','budget_line_for','building_code_rules','building_spend','can_edit_building','can_see_building','check_splits','complaint_rules','contract_keep','contract_rules','cx_all','cx_invoice','cx_msg','cx_on_issue','cx_portal','cx_progress','cx_seen','cx_staff_msg','cx_tell_staff','cx_workers','email_rules','fill_org','import_budget','import_frequency','invoice_parts','invoice_rules','is_staff','is_top','ledger_hash','ledger_locked','log_activity','log_task_child','manual_delete','manual_rules','mentions_money','my_contractor','my_org','my_role','next_due','next_unit_code','no_future_done','no_future_service','no_money_to_tenants','notice_rules','platform_balance','po_rules','protect_roles','recon_rules','remind_reset','save_unit_schedules','seal_activity','set_building_info','set_year_end','spawn_repeat','task_reminders','touch_task','unit_charge','unit_code_rules','verify_ledger','want_direct_debit','year_end_for','year_end_m','year_end_of') loop
+    begin execute 'drop function ' || r.fn; exception when dependent_objects_still_exist then raise notice 'kept % (used elsewhere)', r.fn; end;
+  end loop;
+  begin drop type if exists public.app_role; exception when dependent_objects_still_exist then raise notice 'kept app_role'; end;
+end $$;
+
+do $$ begin create extension if not exists pg_cron; exception when others then raise notice 'pg_cron not available: reminders run when the app is open'; end $$;
+
+-- ===== 20261208000001_core.sql =====
+-- JFM Property Platform: core schema
+-- Built to scale from one company (JFM) to the whole group (PHM, 297 companies):
+-- every row belongs to an organisation, and row level security decides who sees what.
+
+-- gen_random_uuid() is built into Postgres 13 and later, no extension needed
+
+-- ---------- types ----------
+do $$ begin
+  create type public.app_role as enum ('admin','ceo','senior','kcm','staff','leaseholder','tenant','contractor');
+exception when duplicate_object then null; end $$;
+
+-- ---------- tables ----------
+create table if not exists public.organisations (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.profiles (
+  id uuid primary key references auth.users (id) on delete cascade,
+  org_id uuid not null references public.organisations (id),
+  full_name text not null,
+  short_name text not null,
+  role public.app_role not null default 'staff',
+  title text,                                  -- position shown to people, e.g. Accounts
+  sees_all boolean not null default false,     -- staff who see every building
+  away boolean not null default false,
+  cover_id uuid references public.profiles (id),
+  building_id uuid,                            -- residents only
+  unit_id uuid,                                -- residents only
+  phone text,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.clients (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null references public.organisations (id),
+  name text not null,
+  kind text,
+  contact text, email text, phone text, address text, company_no text,
+  client_since date, renewal date,
+  fee numeric(12,2),
+  manager_id uuid references public.profiles (id),
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.buildings (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null references public.organisations (id),
+  client_id uuid references public.clients (id),
+  name text not null,
+  address text,
+  units_count integer not null default 0,
+  lead_id uuid references public.profiles (id),  -- key client manager who leads it
+  year_end text not null default '31 March',
+  reserve numeric(12,2) not null default 0,
+  inbox_email text,
+  created_at timestamptz not null default now(),
+  unique (org_id, name)
+);
+
+alter table public.profiles drop constraint if exists profiles_building_fk;
+alter table public.profiles add constraint profiles_building_fk foreign key (building_id) references public.buildings (id);
+
+create table if not exists public.building_staff (
+  building_id uuid not null references public.buildings (id) on delete cascade,
+  profile_id uuid not null references public.profiles (id) on delete cascade,
+  added_at timestamptz not null default now(),
+  primary key (building_id, profile_id)
+);
+
+create table if not exists public.units (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null references public.organisations (id),
+  building_id uuid not null references public.buildings (id) on delete cascade,
+  unit text not null,
+  leaseholder text,
+  tenant text,
+  balance numeric(12,2) not null default 0,
+  lease_start date,
+  lease_term integer,
+  ground_rent numeric(10,2),
+  details jsonb not null default '{}'::jsonb,  -- contacts, occupants, fire help, emergency contact
+  unique (building_id, unit)
+);
+
+alter table public.profiles drop constraint if exists profiles_unit_fk;
+alter table public.profiles add constraint profiles_unit_fk foreign key (unit_id) references public.units (id);
+
+create table if not exists public.budget_lines (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null references public.organisations (id),
+  building_id uuid not null references public.buildings (id) on delete cascade,
+  year_end date not null,
+  heading text not null,
+  budget numeric(12,2) not null default 0,
+  actual numeric(12,2) not null default 0,
+  unique (building_id, year_end, heading)
+);
+
+create table if not exists public.tasks (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null references public.organisations (id),
+  building_id uuid references public.buildings (id) on delete cascade, -- null = personal task
+  ref text,
+  title text not null check (length(title) between 1 and 200),
+  category text not null default 'Maintenance',
+  priority text not null default 'Medium' check (priority in ('Low','Medium','High','Critical')),
+  stage smallint not null default 0 check (stage between 0 and 4),  -- 0 logged .. 4 completed
+  due date,
+  owner_id uuid references public.profiles (id),
+  visibility text not null default 'Internal' check (visibility in ('Internal','Residents')),
+  description text,
+  internal_note text,
+  repeat text check (repeat in ('week','month','quarter','year')),
+  prev_id uuid references public.tasks (id),
+  assign jsonb,
+  created_by uuid references public.profiles (id),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  updated_by uuid references public.profiles (id)
+);
+
+create table if not exists public.task_steps (
+  id uuid primary key default gen_random_uuid(),
+  task_id uuid not null references public.tasks (id) on delete cascade,
+  position integer not null default 0,
+  body text not null check (length(body) between 1 and 120),
+  done boolean not null default false,
+  done_by uuid references public.profiles (id),
+  done_at timestamptz
+);
+
+create table if not exists public.task_notes (
+  id uuid primary key default gen_random_uuid(),
+  task_id uuid not null references public.tasks (id) on delete cascade,
+  author_id uuid not null references public.profiles (id) default auth.uid(),
+  body text not null check (length(body) between 1 and 140),
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.task_files (
+  id uuid primary key default gen_random_uuid(),
+  task_id uuid not null references public.tasks (id) on delete cascade,
+  name text not null,
+  size_bytes bigint not null check (size_bytes <= 10485760),
+  storage_path text not null,
+  uploaded_by uuid not null references public.profiles (id) default auth.uid(),
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.notifications (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null references public.organisations (id),
+  to_id uuid not null references public.profiles (id) on delete cascade,
+  body text not null,
+  urgent boolean not null default false,
+  task_id uuid references public.tasks (id) on delete set null,
+  read_at timestamptz,
+  created_at timestamptz not null default now()
+);
+
+-- Every change, who made it and when. Written only by triggers.
+create table if not exists public.activity (
+  id bigint generated always as identity primary key,
+  org_id uuid not null,
+  building_id uuid,
+  table_name text not null,
+  row_id uuid,
+  action text not null,
+  actor_id uuid,
+  at timestamptz not null default now(),
+  before jsonb,
+  after jsonb
+);
+
+-- ---------- indexes ----------
+create index if not exists profiles_org_idx on public.profiles (org_id);
+create index if not exists buildings_org_idx on public.buildings (org_id);
+create index if not exists building_staff_profile_idx on public.building_staff (profile_id);
+create index if not exists units_building_idx on public.units (building_id);
+create index if not exists budget_building_idx on public.budget_lines (building_id);
+create index if not exists tasks_building_stage_idx on public.tasks (building_id, stage);
+create index if not exists tasks_owner_idx on public.tasks (owner_id);
+create index if not exists tasks_due_idx on public.tasks (due);
+create index if not exists task_steps_task_idx on public.task_steps (task_id, position);
+create index if not exists task_notes_task_idx on public.task_notes (task_id);
+create index if not exists task_files_task_idx on public.task_files (task_id);
+create index if not exists notifications_to_idx on public.notifications (to_id, read_at);
+create index if not exists activity_building_idx on public.activity (building_id, at desc);
+create index if not exists activity_row_idx on public.activity (row_id);
+
+-- ---------- who is asking ----------
+create or replace function public.my_org() returns uuid
+language sql stable security definer set search_path = public as
+$$ select org_id from public.profiles where id = auth.uid() $$;
+
+create or replace function public.my_role() returns public.app_role
+language sql stable security definer set search_path = public as
+$$ select role from public.profiles where id = auth.uid() $$;
+
+create or replace function public.is_staff() returns boolean
+language sql stable security definer set search_path = public as
+$$ select coalesce((select role not in ('leaseholder','tenant') from public.profiles where id = auth.uid()), false) $$;
+
+create or replace function public.is_top() returns boolean
+language sql stable security definer set search_path = public as
+$$ select coalesce((select role in ('admin','ceo','senior') or sees_all from public.profiles where id = auth.uid()), false) $$;
+
+create or replace function public.can_see_building(b uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from public.profiles p join public.buildings bl on bl.id = b and bl.org_id = p.org_id
+    where p.id = auth.uid() and (
+      (p.role not in ('leaseholder','tenant') and (
+         p.role in ('admin','ceo','senior') or p.sees_all or bl.lead_id = p.id
+         or exists (select 1 from public.building_staff s where s.building_id = b and s.profile_id = p.id)))
+      or (p.role in ('leaseholder','tenant') and p.building_id = b)))
+$$;
+
+create or replace function public.can_edit_building(b uuid) returns boolean
+language sql stable security definer set search_path = public as
+$$ select public.is_staff() and public.can_see_building(b) $$;
+
+-- ---------- triggers ----------
+create or replace function public.fill_org() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.org_id is null then new.org_id := public.my_org(); end if;
+  return new;
+end $$;
+
+create or replace function public.touch_task() returns trigger
+language plpgsql as $$
+begin
+  new.updated_at := now();
+  new.updated_by := coalesce(auth.uid(), new.updated_by);
+  if tg_op = 'INSERT' and new.created_by is null then new.created_by := auth.uid(); end if;
+  return new;
+end $$;
+
+create or replace function public.log_activity() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare r jsonb; o jsonb; b uuid; org uuid;
+begin
+  r := case when tg_op = 'DELETE' then null else to_jsonb(new) end;
+  o := case when tg_op = 'INSERT' then null else to_jsonb(old) end;
+  b := coalesce((r->>'building_id')::uuid, (o->>'building_id')::uuid,
+                case when tg_table_name = 'buildings' then coalesce((r->>'id')::uuid, (o->>'id')::uuid) end);
+  org := coalesce((r->>'org_id')::uuid, (o->>'org_id')::uuid, public.my_org());
+  if org is null and b is not null then select org_id into org from public.buildings where id = b; end if;
+  if org is null then return coalesce(new, old); end if;
+  insert into public.activity (org_id, building_id, table_name, row_id, action, actor_id, before, after)
+  values (org, b, tg_table_name, coalesce((r->>'id')::uuid, (o->>'id')::uuid), lower(tg_op), auth.uid(), o, r);
+  return coalesce(new, old);
+end $$;
+
+-- child tables log against their task's building
+create or replace function public.log_task_child() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare t record; r jsonb; o jsonb;
+begin
+  r := case when tg_op = 'DELETE' then null else to_jsonb(new) end;
+  o := case when tg_op = 'INSERT' then null else to_jsonb(old) end;
+  select org_id, building_id into t from public.tasks where id = coalesce((r->>'task_id')::uuid, (o->>'task_id')::uuid);
+  if t.org_id is not null then
+    insert into public.activity (org_id, building_id, table_name, row_id, action, actor_id, before, after)
+    values (t.org_id, t.building_id, tg_table_name, coalesce((r->>'task_id')::uuid, (o->>'task_id')::uuid), lower(tg_op), auth.uid(), o, r);
+  end if;
+  return coalesce(new, old);
+end $$;
+
+do $$ declare t text; begin
+  foreach t in array array['clients','buildings','units','budget_lines','tasks','notifications'] loop
+    execute format('drop trigger if exists fill_org on public.%I', t);
+    execute format('create trigger fill_org before insert on public.%I for each row execute function public.fill_org()', t);
+  end loop;
+  foreach t in array array['buildings','units','budget_lines','tasks','building_staff'] loop
+    execute format('drop trigger if exists log_activity on public.%I', t);
+    execute format('create trigger log_activity after insert or update or delete on public.%I for each row execute function public.log_activity()', t);
+  end loop;
+  foreach t in array array['task_steps','task_notes','task_files'] loop
+    execute format('drop trigger if exists log_activity on public.%I', t);
+    execute format('create trigger log_activity after insert or update or delete on public.%I for each row execute function public.log_task_child()', t);
+  end loop;
+end $$;
+
+drop trigger if exists touch_task on public.tasks;
+create trigger touch_task before insert or update on public.tasks for each row execute function public.touch_task();
+
+-- ---------- row level security ----------
+alter table public.organisations enable row level security;
+alter table public.profiles enable row level security;
+alter table public.clients enable row level security;
+alter table public.buildings enable row level security;
+alter table public.building_staff enable row level security;
+alter table public.units enable row level security;
+alter table public.budget_lines enable row level security;
+alter table public.tasks enable row level security;
+alter table public.task_steps enable row level security;
+alter table public.task_notes enable row level security;
+alter table public.task_files enable row level security;
+alter table public.notifications enable row level security;
+alter table public.activity enable row level security;
+
+-- organisations
+drop policy if exists org_read on public.organisations;
+create policy org_read on public.organisations for select to authenticated using (id = public.my_org());
+
+-- profiles: everyone in the company can see names and positions; only top level or yourself can change
+drop policy if exists profiles_read on public.profiles;
+create policy profiles_read on public.profiles for select to authenticated using (org_id = public.my_org());
+drop policy if exists profiles_update_self on public.profiles;
+create policy profiles_update_self on public.profiles for update to authenticated
+  using (id = auth.uid() or (public.is_top() and org_id = public.my_org()))
+  with check (org_id = public.my_org() and (public.is_top() or (role = public.my_role() and sees_all = (select sees_all from public.profiles where id = auth.uid()))));
+drop policy if exists profiles_insert_top on public.profiles;
+create policy profiles_insert_top on public.profiles for insert to authenticated with check (public.is_top() and org_id = public.my_org());
+
+-- clients: top level only
+drop policy if exists clients_read on public.clients;
+create policy clients_read on public.clients for select to authenticated using (org_id = public.my_org() and public.is_staff());
+drop policy if exists clients_write on public.clients;
+create policy clients_write on public.clients for all to authenticated using (org_id = public.my_org() and public.is_top()) with check (org_id = public.my_org() and public.is_top());
+
+-- buildings
+drop policy if exists buildings_read on public.buildings;
+create policy buildings_read on public.buildings for select to authenticated using (public.can_see_building(id));
+drop policy if exists buildings_write on public.buildings;
+create policy buildings_write on public.buildings for all to authenticated using (org_id = public.my_org() and public.is_top()) with check (org_id = public.my_org() and public.is_top());
+
+-- who works on which building
+drop policy if exists staff_read on public.building_staff;
+create policy staff_read on public.building_staff for select to authenticated using (public.is_staff() and public.can_see_building(building_id));
+drop policy if exists staff_write on public.building_staff;
+create policy staff_write on public.building_staff for all to authenticated
+  using (public.is_top() and exists (select 1 from public.buildings b where b.id = building_id and b.org_id = public.my_org()))
+  with check (public.is_top() and exists (select 1 from public.buildings b where b.id = building_id and b.org_id = public.my_org()));
+
+-- units: staff on the building; a leaseholder only their own flat; tenants never (balances are money)
+drop policy if exists units_read on public.units;
+create policy units_read on public.units for select to authenticated using (
+  (public.is_staff() and public.can_see_building(building_id))
+  or (public.my_role() = 'leaseholder' and id = (select unit_id from public.profiles where id = auth.uid())));
+drop policy if exists units_write on public.units;
+create policy units_write on public.units for all to authenticated using (public.can_edit_building(building_id)) with check (public.can_edit_building(building_id));
+
+-- budget: staff on the building and that building's leaseholders; never tenants
+drop policy if exists budget_read on public.budget_lines;
+create policy budget_read on public.budget_lines for select to authenticated using (
+  public.can_see_building(building_id) and public.my_role() <> 'tenant');
+drop policy if exists budget_write on public.budget_lines;
+create policy budget_write on public.budget_lines for all to authenticated using (public.can_edit_building(building_id)) with check (public.can_edit_building(building_id));
+
+-- tasks: staff on the building, personal tasks for their owner, residents only tasks shared with them
+drop policy if exists tasks_read on public.tasks;
+create policy tasks_read on public.tasks for select to authenticated using (
+  (building_id is null and owner_id = auth.uid())
+  or (building_id is not null and public.is_staff() and public.can_see_building(building_id))
+  or (building_id is not null and not public.is_staff() and visibility = 'Residents' and public.can_see_building(building_id))
+  or (assign->>'to')::uuid = auth.uid());
+drop policy if exists tasks_insert on public.tasks;
+create policy tasks_insert on public.tasks for insert to authenticated with check (
+  public.is_staff() and org_id = public.my_org() and
+  ((building_id is null and owner_id = auth.uid()) or public.can_edit_building(building_id)));
+drop policy if exists tasks_update on public.tasks;
+create policy tasks_update on public.tasks for update to authenticated using (
+  (building_id is null and owner_id = auth.uid()) or public.can_edit_building(building_id) or (assign->>'to')::uuid = auth.uid())
+  with check (org_id = public.my_org());
+drop policy if exists tasks_delete on public.tasks;
+create policy tasks_delete on public.tasks for delete to authenticated using (
+  (building_id is null and owner_id = auth.uid()) or (public.is_top() and public.can_see_building(building_id)));
+
+-- task children follow the task
+drop policy if exists steps_read on public.task_steps;
+create policy steps_read on public.task_steps for select to authenticated using (exists (select 1 from public.tasks t where t.id = task_id));
+drop policy if exists steps_write on public.task_steps;
+create policy steps_write on public.task_steps for all to authenticated
+  using (public.is_staff() and exists (select 1 from public.tasks t where t.id = task_id))
+  with check (public.is_staff() and exists (select 1 from public.tasks t where t.id = task_id));
+
+drop policy if exists notes_read on public.task_notes;
+create policy notes_read on public.task_notes for select to authenticated using (exists (select 1 from public.tasks t where t.id = task_id));
+drop policy if exists notes_insert on public.task_notes;
+create policy notes_insert on public.task_notes for insert to authenticated
+  with check (public.is_staff() and author_id = auth.uid() and exists (select 1 from public.tasks t where t.id = task_id));
+
+drop policy if exists files_read on public.task_files;
+create policy files_read on public.task_files for select to authenticated using (exists (select 1 from public.tasks t where t.id = task_id));
+drop policy if exists files_write on public.task_files;
+create policy files_write on public.task_files for all to authenticated
+  using (public.is_staff() and exists (select 1 from public.tasks t where t.id = task_id))
+  with check (public.is_staff() and exists (select 1 from public.tasks t where t.id = task_id));
+
+-- notifications: your own; staff can send to anyone in the company
+drop policy if exists notes_own on public.notifications;
+create policy notes_own on public.notifications for select to authenticated using (to_id = auth.uid());
+drop policy if exists notes_mark on public.notifications;
+create policy notes_mark on public.notifications for update to authenticated using (to_id = auth.uid()) with check (to_id = auth.uid());
+drop policy if exists notes_send on public.notifications;
+create policy notes_send on public.notifications for insert to authenticated with check (public.is_staff() and org_id = public.my_org());
+
+-- activity: read only, staff on the building or top level
+drop policy if exists activity_read on public.activity;
+create policy activity_read on public.activity for select to authenticated using (
+  org_id = public.my_org() and public.is_staff() and (public.is_top() or (building_id is not null and public.can_see_building(building_id))));
+
+-- ---------- grants ----------
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on all tables in schema public to authenticated;
+revoke insert, update, delete on public.activity from authenticated;
+grant execute on all functions in schema public to authenticated;
+
+-- ---------- live updates ----------
+do $$ begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+    begin alter publication supabase_realtime add table public.tasks, public.task_steps, public.task_notes, public.notifications, public.buildings, public.building_staff, public.units;
+    exception when duplicate_object then null; end;
+  end if;
+end $$;
+
+
+-- ===== 20261208000002_storage.sql =====
+-- Private store for task files (quotes, photos, certificates). Path: <org_id>/<task_id>/<file>
+insert into storage.buckets (id, name, public, file_size_limit)
+values ('task-files', 'task-files', false, 10485760)
+on conflict (id) do nothing;
+
+drop policy if exists task_files_read on storage.objects;
+create policy task_files_read on storage.objects for select to authenticated using (
+  bucket_id = 'task-files'
+  and exists (select 1 from public.tasks t where t.id::text = (storage.foldername(name))[2]));
+
+drop policy if exists task_files_write on storage.objects;
+create policy task_files_write on storage.objects for insert to authenticated with check (
+  bucket_id = 'task-files' and public.is_staff()
+  and (storage.foldername(name))[1] = public.my_org()::text
+  and exists (select 1 from public.tasks t where t.id::text = (storage.foldername(name))[2]));
+
+drop policy if exists task_files_delete on storage.objects;
+create policy task_files_delete on storage.objects for delete to authenticated using (
+  bucket_id = 'task-files' and public.is_staff()
+  and exists (select 1 from public.tasks t where t.id::text = (storage.foldername(name))[2]));
+
+
+-- ===== 20261209000001_operations.sql =====
+-- JFM Property Platform V14 alpha 2: site, assets, key dates, compliance, inspections, documents.
+-- Every table belongs to a company and a building. Staff on the building read and write;
+-- residents only see what is meant for them.
+
+alter table public.buildings add column if not exists site jsonb not null default '{}'::jsonb;   -- access, bins, meters, contacts
+alter table public.buildings add column if not exists facts jsonb not null default '{}'::jsonb;  -- last accounts issued, last H&S, last FRA
+
+alter table public.tasks add column if not exists source text;     -- where it came from, e.g. "Raised from Fire risk assessment: FRA 2026.pdf"
+alter table public.tasks add column if not exists insp_key text;   -- which inspection check raised it
+alter table public.tasks add column if not exists insp_id uuid;
+
+alter table public.task_steps add column if not exists owner_id uuid references public.profiles (id);
+alter table public.task_steps add column if not exists due date;
+alter table public.task_notes add column if not exists file_id uuid references public.task_files (id) on delete set null;
+
+create table if not exists public.assets (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null references public.organisations (id),
+  building_id uuid not null references public.buildings (id) on delete cascade,
+  name text not null check (length(name) between 1 and 80),
+  category text not null default 'Other',
+  location text, make text,
+  installed date,
+  last_service date,
+  interval_months integer not null default 12 check (interval_months between 1 and 120),
+  contractor text,
+  warranty_end date,
+  condition text not null default 'Good' check (condition in ('Good','Fair','Poor','Out of use')),
+  notes text,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.key_dates (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null references public.organisations (id),
+  building_id uuid not null references public.buildings (id) on delete cascade,
+  what text not null check (length(what) between 1 and 80),
+  date date not null,
+  every text check (every in ('year')),
+  kind text not null default 'Key date' check (kind in ('Key date','Planned maintenance')),
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.compliance (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null references public.organisations (id),
+  building_id uuid not null references public.buildings (id) on delete cascade,
+  item text not null,
+  due date,
+  last_done date,
+  interval_months integer not null default 12,
+  unique (building_id, item)
+);
+
+create table if not exists public.inspections (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null references public.organisations (id),
+  building_id uuid not null references public.buildings (id) on delete cascade,
+  sop text not null default 'Standard site inspection SOP, version 1',
+  status text not null default 'In progress' check (status in ('In progress','Completed')),
+  items jsonb not null default '{}'::jsonb,     -- check key -> { st: ok|issue|na, note, by, at, media: [] }
+  result jsonb,                                  -- { raised: [], updated: [], closed: [] }
+  started_by uuid references public.profiles (id) default auth.uid(),
+  started_at timestamptz not null default now(),
+  completed_by uuid references public.profiles (id),
+  completed_at timestamptz
+);
+create unique index if not exists inspections_one_open on public.inspections (building_id) where status = 'In progress';
+
+create table if not exists public.documents (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null references public.organisations (id),
+  building_id uuid not null references public.buildings (id) on delete cascade,
+  name text not null,
+  category text not null default 'General',
+  visibility text not null default 'Staff' check (visibility in ('Staff','Leaseholders','All residents')),
+  date date not null default current_date,
+  storage_path text,
+  created_by uuid references public.profiles (id) default auth.uid(),
+  created_at timestamptz not null default now()
+);
+
+create index if not exists assets_building_idx on public.assets (building_id);
+create index if not exists key_dates_building_idx on public.key_dates (building_id, date);
+create index if not exists compliance_building_idx on public.compliance (building_id, due);
+create index if not exists inspections_building_idx on public.inspections (building_id, completed_at desc);
+create index if not exists documents_building_idx on public.documents (building_id, date desc);
+
+-- company filled in, every change logged, and the standard staff rules on every new table
+do $$ declare t text; begin
+  foreach t in array array['assets','key_dates','compliance','inspections','documents'] loop
+    execute format('alter table public.%I enable row level security', t);
+    execute format('drop trigger if exists fill_org on public.%I', t);
+    execute format('create trigger fill_org before insert on public.%I for each row execute function public.fill_org()', t);
+    execute format('drop trigger if exists log_activity on public.%I', t);
+    execute format('create trigger log_activity after insert or update or delete on public.%I for each row execute function public.log_activity()', t);
+    execute format('drop policy if exists %I on public.%I', t || '_write', t);
+    execute format('create policy %I on public.%I for all to authenticated using (public.can_edit_building(building_id)) with check (public.can_edit_building(building_id) and org_id = public.my_org())', t || '_write', t);
+    if t <> 'documents' then
+      execute format('drop policy if exists %I on public.%I', t || '_read', t);
+      execute format('create policy %I on public.%I for select to authenticated using (public.is_staff() and public.can_see_building(building_id))', t || '_read', t);
+    end if;
+  end loop;
+end $$;
+
+-- documents: staff see all; leaseholders see Leaseholders and All residents; tenants only All residents
+drop policy if exists documents_read on public.documents;
+create policy documents_read on public.documents for select to authenticated using (
+  public.can_see_building(building_id) and (
+    public.is_staff()
+    or (public.my_role() = 'leaseholder' and visibility in ('Leaseholders','All residents'))
+    or (public.my_role() = 'tenant' and visibility = 'All residents')));
+
+-- Service and completion dates cannot be in the future
+create or replace function public.no_future_service() returns trigger language plpgsql as $$
+begin
+  if new.last_service > current_date then raise exception 'The last service date cannot be in the future.'; end if;
+  return new;
+end $$;
+create or replace function public.no_future_done() returns trigger language plpgsql as $$
+begin
+  if new.last_done > current_date then raise exception 'The date done cannot be in the future.'; end if;
+  return new;
+end $$;
+drop trigger if exists no_future on public.assets;
+create trigger no_future before insert or update on public.assets for each row execute function public.no_future_service();
+drop trigger if exists no_future on public.compliance;
+create trigger no_future before insert or update on public.compliance for each row execute function public.no_future_done();
+
+-- Staff on a building may change its site information and facts, but nothing else about the building
+-- (changing the lead, client or name stays with the CEO and senior managers).
+create or replace function public.set_building_info(b uuid, new_site jsonb default null, new_facts jsonb default null)
+returns public.buildings language plpgsql security definer set search_path = public as $$
+declare r public.buildings; f text;
+begin
+  if not public.can_edit_building(b) then raise exception 'You are not on this building.'; end if;
+  if new_facts is not null then
+    foreach f in array array['acc_issued','hs','fra'] loop
+      if (new_facts->>f) is not null and (new_facts->>f)::date > current_date then raise exception 'Dates cannot be in the future.'; end if;
+    end loop;
+  end if;
+  update public.buildings set site = coalesce(new_site, site), facts = coalesce(new_facts, facts) where id = b returning * into r;
+  return r;
+end $$;
+grant execute on function public.set_building_info(uuid, jsonb, jsonb) to authenticated;
+
+grant select, insert, update, delete on public.assets, public.key_dates, public.compliance, public.inspections, public.documents to authenticated;
+
+do $$ begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+    begin alter publication supabase_realtime add table public.assets, public.key_dates, public.compliance, public.inspections, public.documents;
+    exception when duplicate_object then null; end;
+  end if;
+end $$;
+
+
+-- ===== 20261209000002_people.sql =====
+-- JFM Property Platform V14 alpha 3: people, leaseholder record, mail merge letters.
+-- units.details (from the core schema) holds contact details, who lives there, fire help and emergency contact.
+
+create table if not exists public.letters (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null references public.organisations (id),
+  building_id uuid not null references public.buildings (id) on delete cascade,
+  unit_id uuid not null references public.units (id) on delete cascade,
+  kind text not null check (kind in ('leaseholder','tenant')),
+  to_name text not null,
+  address text,
+  subject text not null check (length(subject) between 1 and 200),
+  body text not null,
+  template text,
+  batch uuid,
+  emailed boolean not null default false,
+  date date not null default current_date,
+  created_by uuid references public.profiles (id) default auth.uid(),
+  created_at timestamptz not null default now()
+);
+create index if not exists letters_unit_idx on public.letters (unit_id, date desc);
+create index if not exists letters_building_idx on public.letters (building_id, date desc);
+
+alter table public.letters enable row level security;
+drop trigger if exists fill_org on public.letters;
+create trigger fill_org before insert on public.letters for each row execute function public.fill_org();
+drop trigger if exists log_activity on public.letters;
+create trigger log_activity after insert or update or delete on public.letters for each row execute function public.log_activity();
+
+-- Staff on the building see and write every letter. A resident sees only letters addressed to them:
+-- the leaseholder of the flat for leaseholder letters, the tenant of the flat for tenant letters.
+drop policy if exists letters_read on public.letters;
+create policy letters_read on public.letters for select to authenticated using (
+  (public.is_staff() and public.can_see_building(building_id))
+  or (unit_id = (select unit_id from public.profiles where id = auth.uid()) and kind::text = public.my_role()::text));
+drop policy if exists letters_write on public.letters;
+create policy letters_write on public.letters for all to authenticated
+  using (public.can_edit_building(building_id)) with check (public.can_edit_building(building_id) and org_id = public.my_org());
+
+-- Letters that mention money can never go to a tenant.
+create or replace function public.no_money_to_tenants() returns trigger language plpgsql as $$
+begin
+  if new.kind = 'tenant' and (new.subject || ' ' || new.body) ~* '(£|\mservice charge\M|\mbalance\M|\marrears\M|\minvoice\M|\mpayment\M|\mbudget\M)' then
+    raise exception 'Tenants cannot be sent letters about money.';
+  end if;
+  return new;
+end $$;
+drop trigger if exists no_money on public.letters;
+create trigger no_money before insert or update on public.letters for each row execute function public.no_money_to_tenants();
+
+grant select, insert, update, delete on public.letters to authenticated;
+do $$ begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+    begin alter publication supabase_realtime add table public.letters; exception when duplicate_object then null; end;
+  end if;
+end $$;
+
+
+-- ===== 20261209000003_accounts.sql =====
+-- JFM Property Platform V14 alpha 4: contractors, supplier invoices with approvals, purchase orders, previous years.
+-- Managers approve up to £5,000. Anything above goes to the CEO or a senior manager. The database enforces it.
+
+create table if not exists public.contractors (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null references public.organisations (id),
+  name text not null check (length(name) between 1 and 120),
+  trade text, email text, phone text,
+  insurance_expiry date,
+  created_at timestamptz not null default now(),
+  unique (org_id, name)
+);
+
+create table if not exists public.purchase_orders (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null references public.organisations (id),
+  building_id uuid not null references public.buildings (id) on delete cascade,
+  ref text,
+  task_id uuid references public.tasks (id) on delete set null,
+  contractor_id uuid not null references public.contractors (id),
+  scope text not null check (length(scope) between 1 and 500),
+  heading text not null,
+  amount numeric(12,2) not null check (amount > 0),     -- excluding VAT
+  needed_by date,
+  status text not null default 'Awaiting approval' check (status in ('Awaiting approval','Issued','Rejected','Invoiced','Cancelled')),
+  raised_by uuid references public.profiles (id) default auth.uid(),
+  decided_by uuid references public.profiles (id),
+  decided_at timestamptz,
+  reason text,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.invoices (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null references public.organisations (id),
+  building_id uuid not null references public.buildings (id) on delete cascade,
+  supplier text not null,
+  contractor_id uuid references public.contractors (id),
+  po_id uuid references public.purchase_orders (id),
+  heading text not null,
+  description text,
+  amount numeric(12,2) not null check (amount > 0),
+  date date not null default current_date,
+  status text not null default 'Awaiting approval' check (status in ('Awaiting approval','Approved','Rejected','Paid')),
+  approver_id uuid references public.profiles (id),      -- named approver for anything over the limit
+  requested_by uuid references public.profiles (id) default auth.uid(),
+  decided_by uuid references public.profiles (id),
+  decided_at timestamptz,
+  reason text,
+  paid_on date,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists po_building_idx on public.purchase_orders (building_id, created_at desc);
+create index if not exists invoices_building_idx on public.invoices (building_id, date desc);
+create index if not exists invoices_approver_idx on public.invoices (approver_id, status);
+
+create or replace function public.approval_limit() returns numeric language sql immutable as $$ select 5000::numeric $$;
+create or replace function public.year_end_of(d date) returns date language sql immutable as $$
+  select make_date(extract(year from d)::int + case when extract(month from d) >= 4 then 1 else 0 end, 3, 31) $$;
+
+-- Purchase orders: issued straight away up to the limit, otherwise sent for approval. Expired insurance blocks the order.
+create or replace function public.po_rules() returns trigger language plpgsql security definer set search_path = public as $$
+declare ins date;
+begin
+  if tg_op = 'INSERT' then
+    select insurance_expiry into ins from public.contractors where id = new.contractor_id;
+    if ins is not null and ins < current_date then raise exception 'This contractor''s insurance expired on %. Update it before raising an order.', ins; end if;
+    new.status := case when new.amount <= public.approval_limit() then 'Issued' else 'Awaiting approval' end;
+    new.raised_by := coalesce(auth.uid(), new.raised_by);
+    if new.status = 'Issued' then new.decided_by := new.raised_by; new.decided_at := now(); end if;
+    if new.ref is null then new.ref := 'PO' || to_char(now(), 'YYMMDD') || '-' || upper(substr(new.id::text, 1, 4)); end if;
+    return new;
+  end if;
+  if new.amount <> old.amount and old.status <> 'Awaiting approval' then raise exception 'An issued order cannot change its amount. Cancel it and raise a new one.'; end if;
+  if old.status = 'Awaiting approval' and new.status in ('Issued','Rejected') then
+    if not public.is_top() then raise exception 'Only the CEO or a senior manager can decide orders over £5,000.'; end if;
+    if new.status = 'Rejected' and coalesce(trim(new.reason), '') = '' then raise exception 'Give a reason for rejecting.'; end if;
+    new.decided_by := auth.uid(); new.decided_at := now();
+  end if;
+  return new;
+end $$;
+drop trigger if exists po_rules on public.purchase_orders;
+create trigger po_rules before insert or update on public.purchase_orders for each row execute function public.po_rules();
+
+-- Invoices: over the limit needs a named approver who is the CEO or a senior manager.
+-- Approving adds the amount to that heading's actual spend for the year, once. Paid dates cannot be in the future.
+create or replace function public.invoice_rules() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if tg_op = 'INSERT' then
+    if new.date > current_date then raise exception 'The invoice date cannot be in the future.'; end if;
+    new.status := 'Awaiting approval'; new.requested_by := coalesce(auth.uid(), new.requested_by);
+    if new.amount > public.approval_limit() and (new.approver_id is null or not exists
+      (select 1 from public.profiles p where p.id = new.approver_id and (p.role in ('ceo','senior') or (p.role = 'admin')))) then
+      raise exception 'Invoices over £5,000 need a named approver: the CEO or a senior manager.';
+    end if;
+    if new.po_id is not null then update public.purchase_orders set status = 'Invoiced' where id = new.po_id and status = 'Issued'; end if;
+    return new;
+  end if;
+  if new.amount <> old.amount and old.status <> 'Awaiting approval' then raise exception 'A decided invoice cannot change its amount.'; end if;
+  if old.status = 'Awaiting approval' and new.status in ('Approved','Rejected') then
+    if old.amount > public.approval_limit() and not public.is_top() then raise exception 'Only the CEO or a senior manager can decide invoices over £5,000.'; end if;
+    if new.status = 'Rejected' and coalesce(trim(new.reason), '') = '' then raise exception 'Give a reason for rejecting.'; end if;
+    new.decided_by := auth.uid(); new.decided_at := now();
+    if new.status = 'Approved' then
+      update public.budget_lines set actual = actual + new.amount
+       where building_id = new.building_id and heading = new.heading and year_end = public.year_end_of(new.date);
+    end if;
+  end if;
+  if new.status = 'Paid' and old.status <> 'Paid' then
+    if old.status <> 'Approved' then raise exception 'Only approved invoices can be paid.'; end if;
+    if new.paid_on is null then new.paid_on := current_date; end if;
+    if new.paid_on > current_date then raise exception 'The paid date cannot be in the future.'; end if;
+  end if;
+  return new;
+end $$;
+drop trigger if exists invoice_rules on public.invoices;
+create trigger invoice_rules before insert or update on public.invoices for each row execute function public.invoice_rules();
+
+do $$ declare t text; begin
+  foreach t in array array['contractors','purchase_orders','invoices'] loop
+    execute format('alter table public.%I enable row level security', t);
+    execute format('drop trigger if exists fill_org on public.%I', t);
+    execute format('create trigger fill_org before insert on public.%I for each row execute function public.fill_org()', t);
+    execute format('drop trigger if exists log_activity on public.%I', t);
+    execute format('create trigger log_activity after insert or update or delete on public.%I for each row execute function public.log_activity()', t);
+  end loop;
+end $$;
+
+-- contractors: every staff member in the company can see and add them
+drop policy if exists contractors_read on public.contractors;
+create policy contractors_read on public.contractors for select to authenticated using (org_id = public.my_org() and public.is_staff());
+drop policy if exists contractors_write on public.contractors;
+create policy contractors_write on public.contractors for all to authenticated using (org_id = public.my_org() and public.is_staff()) with check (org_id = public.my_org() and public.is_staff());
+
+-- orders and invoices: staff on the building; the named approver can see and decide theirs. Never residents.
+drop policy if exists po_read on public.purchase_orders;
+create policy po_read on public.purchase_orders for select to authenticated using (public.is_staff() and public.can_see_building(building_id));
+drop policy if exists po_write on public.purchase_orders;
+create policy po_write on public.purchase_orders for all to authenticated using (public.can_edit_building(building_id)) with check (public.can_edit_building(building_id) and org_id = public.my_org());
+
+drop policy if exists invoices_read on public.invoices;
+create policy invoices_read on public.invoices for select to authenticated using (
+  (public.is_staff() and public.can_see_building(building_id)) or approver_id = auth.uid());
+drop policy if exists invoices_write on public.invoices;
+create policy invoices_write on public.invoices for all to authenticated
+  using (public.can_edit_building(building_id) or approver_id = auth.uid())
+  with check ((public.can_edit_building(building_id) or approver_id = auth.uid()) and org_id = public.my_org());
+
+grant select, insert, update, delete on public.contractors, public.purchase_orders, public.invoices to authenticated;
+grant execute on function public.approval_limit(), public.year_end_of(date) to authenticated;
+do $$ begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+    begin alter publication supabase_realtime add table public.contractors, public.purchase_orders, public.invoices; exception when duplicate_object then null; end;
+  end if;
+end $$;
+
+
+-- ===== 20261209000004_client_account.sql =====
+-- JFM Property Platform V14 alpha 5: client money account per building, bank statement import and matching,
+-- cheques and cash entered by hand (checked by a second person), and bank reconciliation.
+-- Leaseholder balances change only through the database, so a payment can never be counted twice.
+
+create table if not exists public.bank_accounts (
+  building_id uuid primary key references public.buildings (id) on delete cascade,
+  org_id uuid not null references public.organisations (id),
+  bank text, account_name text, sort_code text, account_no text,
+  opening_balance numeric(12,2) not null default 0,
+  opening_date date not null default date_trunc('year', current_date)::date,
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists public.manual_payments (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null references public.organisations (id),
+  building_id uuid not null references public.buildings (id) on delete cascade,
+  unit_id uuid not null references public.units (id),
+  amount numeric(12,2) not null check (amount > 0),
+  received date not null,
+  method text not null check (method in ('Cheque','Cash','Other')),
+  cheque_no text,
+  note text,
+  entered_by uuid references public.profiles (id) default auth.uid(),
+  entered_at timestamptz not null default now(),
+  checked_by uuid references public.profiles (id),
+  checked_at timestamptz,
+  reversed_by uuid references public.profiles (id),
+  reversed_at timestamptz,
+  reversed_reason text,
+  bank_tx_id uuid,                                      -- set when it appears on an imported statement (cleared)
+  check (method <> 'Cheque' or coalesce(trim(cheque_no), '') <> '')
+);
+
+create table if not exists public.bank_tx (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null references public.organisations (id),
+  building_id uuid not null references public.buildings (id) on delete cascade,
+  date date not null,
+  description text not null,
+  amount numeric(12,2) not null check (amount <> 0),
+  fingerprint text not null,                            -- date|amount|description, so the same line is never imported twice
+  batch uuid, file_name text,
+  status text not null default 'Needs review' check (status in ('Matched','Suggested','Needs review','Not leaseholder','Bank charge')),
+  how text,                                             -- Reference, Name, By hand, Invoice, Cheque entered by hand
+  unit_id uuid references public.units (id),
+  invoice_id uuid references public.invoices (id),
+  manual_id uuid references public.manual_payments (id),
+  imported_by uuid references public.profiles (id) default auth.uid(),
+  imported_at timestamptz not null default now(),
+  matched_by uuid references public.profiles (id),
+  matched_at timestamptz,
+  unique (building_id, fingerprint)
+);
+alter table public.manual_payments drop constraint if exists manual_payments_bank_tx_fk;
+alter table public.manual_payments add constraint manual_payments_bank_tx_fk foreign key (bank_tx_id) references public.bank_tx (id) on delete set null deferrable initially deferred;
+
+create table if not exists public.reconciliations (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null references public.organisations (id),
+  building_id uuid not null references public.buildings (id) on delete cascade,
+  statement_date date not null,
+  bank_balance numeric(12,2) not null,
+  platform_balance numeric(12,2) not null,
+  difference numeric(12,2) generated always as (bank_balance - platform_balance) stored,
+  done_by uuid references public.profiles (id) default auth.uid(),
+  done_at timestamptz not null default now()
+);
+
+create index if not exists bank_tx_building_idx on public.bank_tx (building_id, date desc);
+create index if not exists manual_building_idx on public.manual_payments (building_id, received desc);
+create index if not exists recon_building_idx on public.reconciliations (building_id, statement_date desc);
+
+/* What the platform says the account holds on a date: opening balance plus every imported line up to that date. */
+create or replace function public.platform_balance(b uuid, d date) returns numeric language sql stable security definer set search_path = public as $$
+  select coalesce((select opening_balance from public.bank_accounts where building_id = b), 0)
+       + coalesce((select sum(amount) from public.bank_tx where building_id = b and date <= d), 0)
+$$;
+
+/* Bank lines: a money in line matched to a flat (and not already counted as a hand entry) reduces that flat's balance. */
+create or replace function public.bank_tx_rules() returns trigger language plpgsql security definer set search_path = public as $$
+declare was boolean := false; now_ boolean;
+begin
+  if tg_op = 'UPDATE' then
+    was := old.status = 'Matched' and old.unit_id is not null and old.manual_id is null and old.amount > 0;
+    if new.date <> old.date or new.amount <> old.amount or new.description <> old.description then raise exception 'Imported bank lines cannot be edited.'; end if;
+  end if;
+  if new.date > current_date then raise exception 'Bank lines cannot be dated in the future.'; end if;
+  now_ := new.status = 'Matched' and new.unit_id is not null and new.manual_id is null and new.amount > 0;
+  if new.status = 'Matched' and (tg_op = 'INSERT' or old.status is distinct from 'Matched') then new.matched_by := auth.uid(); new.matched_at := now(); end if;
+  if new.status <> 'Matched' then new.matched_by := null; new.matched_at := null; end if;
+  if was and (not now_ or new.unit_id <> old.unit_id) then update public.units set balance = balance + old.amount where id = old.unit_id; end if;
+  if now_ and (not was or new.unit_id <> old.unit_id) then update public.units set balance = balance - new.amount where id = new.unit_id; end if;
+  if new.invoice_id is not null and new.status = 'Matched' and (tg_op = 'INSERT' or old.invoice_id is distinct from new.invoice_id) then
+    update public.invoices set status = 'Paid', paid_on = new.date where id = new.invoice_id and status = 'Approved';
+  end if;
+  if new.manual_id is not null and (tg_op = 'INSERT' or old.manual_id is distinct from new.manual_id) then
+    update public.manual_payments set bank_tx_id = new.id where id = new.manual_id;
+  end if;
+  if tg_op = 'UPDATE' and old.manual_id is not null and new.manual_id is distinct from old.manual_id then
+    update public.manual_payments set bank_tx_id = null where id = old.manual_id;
+  end if;
+  return new;
+end $$;
+drop trigger if exists bank_tx_rules on public.bank_tx;
+create trigger bank_tx_rules before insert or update on public.bank_tx for each row execute function public.bank_tx_rules();
+create or replace function public.bank_tx_delete() returns trigger language plpgsql security definer set search_path = public as $$
+begin raise exception 'Imported bank lines are never deleted. Mark them instead.'; end $$;
+drop trigger if exists bank_tx_delete on public.bank_tx;
+create trigger bank_tx_delete before delete on public.bank_tx for each row execute function public.bank_tx_delete();
+
+/* Hand entries: reduce the balance when entered, a different colleague checks, reversals put it back. Never deleted. */
+create or replace function public.manual_rules() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if tg_op = 'INSERT' then
+    if new.received > current_date then raise exception 'The date received cannot be in the future.'; end if;
+    new.entered_by := coalesce(auth.uid(), new.entered_by); new.entered_at := now(); new.checked_by := null; new.checked_at := null; new.reversed_by := null; new.reversed_at := null; new.bank_tx_id := null;
+    update public.units set balance = balance - new.amount where id = new.unit_id;
+    return new;
+  end if;
+  if new.amount <> old.amount or new.unit_id <> old.unit_id or new.received <> old.received or new.entered_by <> old.entered_by then
+    raise exception 'A hand entry cannot be changed. Reverse it with a reason and enter it again.';
+  end if;
+  if new.checked_by is not null and old.checked_by is null then
+    if old.reversed_at is not null then raise exception 'This entry was reversed.'; end if;
+    if auth.uid() = old.entered_by then raise exception 'A different colleague must check this entry.'; end if;
+    new.checked_by := auth.uid(); new.checked_at := now();
+  end if;
+  if new.reversed_at is not null and old.reversed_at is null then
+    if coalesce(trim(new.reversed_reason), '') = '' then raise exception 'Give a reason for reversing.'; end if;
+    if old.bank_tx_id is not null then raise exception 'This payment has cleared on the bank statement. Unmatch the bank line first.'; end if;
+    new.reversed_by := auth.uid(); new.reversed_at := now();
+    update public.units set balance = balance + old.amount where id = old.unit_id;
+  end if;
+  return new;
+end $$;
+drop trigger if exists manual_rules on public.manual_payments;
+create trigger manual_rules before insert or update on public.manual_payments for each row execute function public.manual_rules();
+create or replace function public.manual_delete() returns trigger language plpgsql as $$
+begin raise exception 'Hand entries are never deleted. Reverse them with a reason.'; end $$;
+drop trigger if exists manual_delete on public.manual_payments;
+create trigger manual_delete before delete on public.manual_payments for each row execute function public.manual_delete();
+
+/* Reconciliation: the platform balance is worked out by the database, never typed in. */
+create or replace function public.recon_rules() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.statement_date > current_date then raise exception 'The statement date cannot be in the future.'; end if;
+  new.platform_balance := public.platform_balance(new.building_id, new.statement_date);
+  new.done_by := coalesce(auth.uid(), new.done_by); new.done_at := now();
+  return new;
+end $$;
+drop trigger if exists recon_rules on public.reconciliations;
+create trigger recon_rules before insert on public.reconciliations for each row execute function public.recon_rules();
+
+do $$ declare t text; begin
+  foreach t in array array['bank_accounts','bank_tx','manual_payments','reconciliations'] loop
+    execute format('alter table public.%I enable row level security', t);
+    execute format('drop trigger if exists fill_org on public.%I', t);
+    execute format('create trigger fill_org before insert on public.%I for each row execute function public.fill_org()', t);
+    execute format('drop trigger if exists log_activity on public.%I', t);
+    execute format('create trigger log_activity after insert or update or delete on public.%I for each row execute function public.log_activity()', t);
+    execute format('drop policy if exists %I on public.%I', t || '_read', t);
+    execute format('create policy %I on public.%I for select to authenticated using (public.is_staff() and public.can_see_building(building_id))', t || '_read', t);
+    execute format('drop policy if exists %I on public.%I', t || '_write', t);
+    execute format('create policy %I on public.%I for all to authenticated using (public.can_edit_building(building_id)) with check (public.can_edit_building(building_id) and org_id = public.my_org())', t || '_write', t);
+  end loop;
+end $$;
+
+-- Leaseholders see their own flat's payments (for their statement), and the account details to pay into.
+drop policy if exists bank_tx_mine on public.bank_tx;
+create policy bank_tx_mine on public.bank_tx for select to authenticated using (public.my_role() = 'leaseholder' and unit_id = (select unit_id from public.profiles where id = auth.uid()) and status = 'Matched');
+drop policy if exists manual_mine on public.manual_payments;
+create policy manual_mine on public.manual_payments for select to authenticated using (public.my_role() = 'leaseholder' and unit_id = (select unit_id from public.profiles where id = auth.uid()) and reversed_at is null);
+drop policy if exists bank_accounts_lh on public.bank_accounts;
+create policy bank_accounts_lh on public.bank_accounts for select to authenticated using (public.my_role() = 'leaseholder' and public.can_see_building(building_id));
+
+grant select, insert, update, delete on public.bank_accounts, public.bank_tx, public.manual_payments, public.reconciliations to authenticated;
+grant execute on function public.platform_balance(uuid, date) to authenticated;
+do $$ begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+    begin alter publication supabase_realtime add table public.bank_accounts, public.bank_tx, public.manual_payments, public.reconciliations; exception when duplicate_object then null; end;
+  end if;
+end $$;
+
+
+-- ===== 20261209000005_team.sql =====
+-- JFM Property Platform V14 alpha 6: team management, task assignment between colleagues, notifications, clients.
+
+alter table public.profiles add column if not exists active boolean not null default true;
+alter table public.profiles add column if not exists email text;
+alter table public.clients add column if not exists notes text;
+
+-- The CEO and senior managers already manage the team through profiles_update_self (core). Extra rules below.
+
+-- Nobody makes themselves or anyone else a master admin unless they already are one, and nobody changes their own role.
+create or replace function public.protect_roles() returns trigger language plpgsql as $$
+begin
+  if new.role is distinct from old.role then
+    if old.id = auth.uid() then raise exception 'You cannot change your own role.'; end if;
+    if (new.role = 'admin' or old.role = 'admin') and public.my_role() <> 'admin' then raise exception 'Only a master admin can change a master admin.'; end if;
+    if new.role in ('leaseholder','tenant') <> (old.role in ('leaseholder','tenant')) then raise exception 'Staff and residents cannot be swapped.'; end if;
+  end if;
+  if new.sees_all is distinct from old.sees_all and not public.is_top() then raise exception 'Only the CEO or a senior manager can change who sees every building.'; end if;
+  return new;
+end $$;
+drop trigger if exists protect_roles on public.profiles;
+create trigger protect_roles before update on public.profiles for each row execute function public.protect_roles();
+
+-- Task assignment lives on tasks.assign:
+--   { status: Sent | Accepted | Declined | Escalated, from, to, note, at, seen_at, reason, new_due, escalated_to }
+-- Who may move it on is checked here, so the rules hold whatever app is used.
+create or replace function public.assign_rules() returns trigger language plpgsql security definer set search_path = public as $$
+declare a jsonb := new.assign; o jsonb := old.assign; st text; ost text; me uuid := auth.uid(); target public.profiles;
+begin
+  if a is not distinct from o or a is null then return new; end if;
+  st := a->>'status'; ost := o->>'status';
+  if st = 'Sent' and (ost is distinct from 'Sent' or (a->>'to') is distinct from (o->>'to')) then
+    if not (public.can_edit_building(new.building_id) or public.is_top() or (o->>'to')::uuid = me) then raise exception 'You cannot assign this work.'; end if;
+    select * into target from public.profiles where id = (a->>'to')::uuid;
+    if target.id is null or target.role in ('leaseholder','tenant') or not target.active then raise exception 'Choose a colleague.'; end if;
+    if target.away then raise exception '% is away. Send it to their cover instead.', target.short_name; end if;
+    if target.id = me then raise exception 'You cannot assign work to yourself. Make yourself responsible instead.'; end if;
+    if ost = 'Escalated' and coalesce(trim(a->>'note'), '') = '' then raise exception 'Write a note when you choose who takes it.'; end if;
+    new.assign := a || jsonb_build_object('from', me, 'at', now(), 'seen_at', null);
+  elsif st in ('Accepted','Declined') and ost = 'Sent' then
+    if (o->>'to')::uuid is distinct from me then raise exception 'Only the person it was sent to can answer.'; end if;
+    if st = 'Declined' and coalesce(trim(a->>'reason'), '') = '' then raise exception 'Say why you are declining.'; end if;
+    new.assign := a || jsonb_build_object('answered_at', now());
+    if st = 'Accepted' then new.owner_id := me; end if;
+  elsif st = 'Escalated' then
+    if (o->>'from')::uuid is distinct from me and not public.is_top() then raise exception 'Only the sender can send this to a manager.'; end if;
+    new.assign := a || jsonb_build_object('escalated_at', now());
+  elsif st = 'Taken back' then
+    if (o->>'from')::uuid is distinct from me and not public.is_top() then raise exception 'Only the sender can take this back.'; end if;
+    new.owner_id := me;
+  elsif st = 'Handed back' and ost = 'Accepted' then
+    if (o->>'to')::uuid is distinct from me then raise exception 'Only the person doing the work can hand it back.'; end if;
+    if coalesce(trim(a->>'reason'), '') = '' then raise exception 'Say why you are handing it back.'; end if;
+    new.owner_id := (o->>'from')::uuid;
+  elsif st = ost and (a->>'seen_at') is not null and (o->>'seen_at') is null then
+    null; -- marking a pop up as seen
+  elsif st = ost and (a->>'new_due_ok') is not null then
+    if (o->>'from')::uuid is distinct from me then raise exception 'Only the sender can agree a new date.'; end if;
+    if (a->>'new_due_ok')::boolean then new.due := (o->>'new_due')::date; end if;
+  else
+    raise exception 'That change to the assignment is not allowed.';
+  end if;
+  return new;
+end $$;
+drop trigger if exists assign_rules on public.tasks;
+create trigger assign_rules before update on public.tasks for each row execute function public.assign_rules();
+
+grant select, update on public.profiles to authenticated;
+
+
+-- ===== 20261209000006_comms.sql =====
+-- JFM Property Platform V14 alpha 7: building and personal inboxes, notices, residents reporting issues, personal settings.
+
+alter table public.profiles add column if not exists prefs jsonb not null default '{}'::jsonb;  -- theme, reduce motion, phone alerts
+
+create table if not exists public.emails (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null references public.organisations (id),
+  building_id uuid references public.buildings (id) on delete cascade,   -- building inbox
+  owner_id uuid references public.profiles (id) on delete cascade,       -- personal inbox
+  dir text not null check (dir in ('in','out')),
+  from_name text, from_email text,
+  to_text text,
+  rcpts jsonb not null default '[]'::jsonb,                               -- [{ name, email, kind: leaseholder | tenant | other, unit }]
+  subject text not null default '(no subject)',
+  body text not null default '',
+  status text not null default 'Received' check (status in ('Received','Draft','Queued','Sent','Failed')),
+  sent_by uuid references public.profiles (id),
+  read_at timestamptz,
+  task_ids uuid[] not null default '{}',
+  reply_to uuid references public.emails (id),
+  created_at timestamptz not null default now(),
+  check ((building_id is null) <> (owner_id is null))
+);
+create index if not exists emails_building_idx on public.emails (building_id, created_at desc);
+create index if not exists emails_owner_idx on public.emails (owner_id, created_at desc);
+
+create table if not exists public.notices (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null references public.organisations (id),
+  building_id uuid not null references public.buildings (id) on delete cascade,
+  title text not null check (length(title) between 1 and 120),
+  body text not null,
+  audience text not null default 'All residents' check (audience in ('All residents','Leaseholders')),
+  pinned boolean not null default false,
+  ends date,
+  emailed boolean not null default false,
+  created_by uuid references public.profiles (id) default auth.uid(),
+  created_at timestamptz not null default now()
+);
+create table if not exists public.notice_reads (
+  notice_id uuid not null references public.notices (id) on delete cascade,
+  profile_id uuid not null references public.profiles (id) on delete cascade default auth.uid(),
+  read_at timestamptz not null default now(),
+  primary key (notice_id, profile_id)
+);
+
+/* Money never goes to tenants: an email with a tenant on it, or a notice for all residents, cannot mention money. */
+create or replace function public.mentions_money(t text) returns boolean language sql immutable as $$
+  select t ~* '(£|\mservice charge\M|\mbalance\M|\marrears\M|\minvoice\M|\mpayment\M|\mbudget\M)' $$;
+create or replace function public.email_rules() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.dir = 'out' then
+    if exists (select 1 from jsonb_array_elements(new.rcpts) r where r->>'kind' = 'tenant') and public.mentions_money(new.subject || ' ' || new.body) then
+      raise exception 'This email mentions money and has tenants on it. Send it to leaseholders only.';
+    end if;
+    if tg_op = 'INSERT' then new.sent_by := auth.uid(); end if;
+  end if;
+  if tg_op = 'INSERT' and new.dir = 'in' and auth.uid() is not null and not public.is_staff() then
+    -- a resident reporting an issue: always to their own building's inbox, from themselves
+    if new.building_id is distinct from (select building_id from public.profiles where id = auth.uid()) then raise exception 'You can only write to your own building.'; end if;
+    new.from_name := (select full_name from public.profiles where id = auth.uid()); new.status := 'Received'; new.owner_id := null;
+  end if;
+  return new;
+end $$;
+drop trigger if exists email_rules on public.emails;
+create trigger email_rules before insert or update on public.emails for each row execute function public.email_rules();
+
+create or replace function public.notice_rules() returns trigger language plpgsql as $$
+begin
+  if new.audience = 'All residents' and public.mentions_money(new.title || ' ' || new.body) then
+    raise exception 'Notices for all residents cannot mention money, because tenants see them. Choose Leaseholders only.';
+  end if;
+  return new;
+end $$;
+drop trigger if exists notice_rules on public.notices;
+create trigger notice_rules before insert or update on public.notices for each row execute function public.notice_rules();
+
+do $$ declare t text; begin
+  foreach t in array array['emails','notices'] loop
+    execute format('alter table public.%I enable row level security', t);
+    execute format('drop trigger if exists fill_org on public.%I', t);
+    execute format('create trigger fill_org before insert on public.%I for each row execute function public.fill_org()', t);
+    execute format('drop trigger if exists log_activity on public.%I', t);
+    execute format('create trigger log_activity after insert or update or delete on public.%I for each row execute function public.log_activity()', t);
+  end loop;
+end $$;
+alter table public.notice_reads enable row level security;
+
+drop policy if exists emails_read on public.emails;
+create policy emails_read on public.emails for select to authenticated using (
+  (building_id is not null and public.is_staff() and public.can_see_building(building_id)) or owner_id = auth.uid());
+drop policy if exists emails_write on public.emails;
+create policy emails_write on public.emails for all to authenticated
+  using ((building_id is not null and public.can_edit_building(building_id)) or owner_id = auth.uid())
+  with check (org_id = public.my_org() and ((building_id is not null and public.can_edit_building(building_id)) or owner_id = auth.uid()));
+drop policy if exists emails_report on public.emails;
+create policy emails_report on public.emails for insert to authenticated with check (
+  not public.is_staff() and dir = 'in' and org_id = public.my_org() and building_id = (select building_id from public.profiles where id = auth.uid()));
+
+drop policy if exists notices_read on public.notices;
+create policy notices_read on public.notices for select to authenticated using (
+  public.can_see_building(building_id) and (public.is_staff()
+    or ((ends is null or ends >= current_date) and (audience = 'All residents' or public.my_role() = 'leaseholder'))));
+drop policy if exists notices_write on public.notices;
+create policy notices_write on public.notices for all to authenticated using (public.can_edit_building(building_id)) with check (public.can_edit_building(building_id) and org_id = public.my_org());
+
+drop policy if exists reads_own on public.notice_reads;
+create policy reads_own on public.notice_reads for all to authenticated using (profile_id = auth.uid()) with check (profile_id = auth.uid());
+drop policy if exists reads_staff on public.notice_reads;
+create policy reads_staff on public.notice_reads for select to authenticated using (
+  public.is_staff() and exists (select 1 from public.notices n where n.id = notice_id and public.can_see_building(n.building_id)));
+
+grant select, insert, update, delete on public.emails, public.notices, public.notice_reads to authenticated;
+do $$ begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+    begin alter publication supabase_realtime add table public.emails, public.notices, public.notice_reads; exception when duplicate_object then null; end;
+  end if;
+end $$;
+
+
+-- ===== 20261209000007_tasks_more.sql =====
+-- JFM Property Platform V14 alpha 10: repeating works, reminders for unanswered assignments, mentions.
+
+alter table public.tasks add column if not exists next_id uuid references public.tasks (id) on delete set null;
+alter table public.task_notes add column if not exists mentions uuid[] not null default '{}';
+
+/* Repeating works: when one is completed, the next is created with the due date moved on and the checklist reset. Only once per work. */
+create or replace function public.next_due(d date, every text) returns date language sql immutable as $$
+  select (case every when 'week' then d + 7 when 'month' then (d + interval '1 month')::date when 'quarter' then (d + interval '3 months')::date when 'year' then (d + interval '1 year')::date end)
+$$;
+create or replace function public.spawn_repeat() returns trigger language plpgsql security definer set search_path = public as $$
+declare nid uuid := gen_random_uuid();
+begin
+  if new.repeat is null or new.stage <> 4 or old.stage = 4 or new.next_id is not null then return new; end if;
+  insert into public.tasks (id, org_id, building_id, ref, title, category, priority, stage, due, owner_id, visibility, description, internal_note, repeat, created_by, source)
+  values (nid, new.org_id, new.building_id, new.ref, new.title, new.category, new.priority, 0, public.next_due(coalesce(new.due, current_date), new.repeat), new.owner_id, new.visibility, new.description, new.internal_note, new.repeat, auth.uid(), 'Repeats every ' || new.repeat);
+  insert into public.task_steps (task_id, position, body) select nid, position, body from public.task_steps where task_id = new.id;
+  new.next_id := nid;
+  return new;
+end $$;
+drop trigger if exists spawn_repeat on public.tasks;
+create trigger spawn_repeat before update on public.tasks for each row execute function public.spawn_repeat();
+
+/* Assignment reminders, run every 15 minutes by pg_cron:
+   24 hours unanswered: remind the colleague. 48 hours: flag urgent to the managers.
+   Sent to a manager and not reassigned within 4 hours: remind the managers and tell the sender. */
+create or replace function public.assignment_reminders() returns integer language plpgsql security definer set search_path = public as $$
+declare t record; n integer := 0; tops uuid[];
+begin
+  for t in select * from public.tasks where stage < 4 and assign->>'status' in ('Sent','Escalated') loop
+    select array_agg(id) into tops from public.profiles where org_id = t.org_id and role in ('ceo','senior') and not away and active;
+    if t.assign->>'status' = 'Sent' and (t.assign->>'at')::timestamptz < now() - interval '24 hours' and (t.assign->>'r24') is null then
+      insert into public.notifications (org_id, to_id, body, task_id) values (t.org_id, (t.assign->>'to')::uuid, 'Reminder: ' || t.title || ' is waiting for you to accept or decline.', t.id);
+      update public.tasks set assign = assign || jsonb_build_object('r24', now()) where id = t.id; n := n + 1;
+    end if;
+    if t.assign->>'status' = 'Sent' and (t.assign->>'at')::timestamptz < now() - interval '48 hours' and (t.assign->>'r48') is null then
+      insert into public.notifications (org_id, to_id, body, task_id, urgent) select t.org_id, x, 'Urgent: ' || t.title || ' has had no answer for 48 hours.', t.id, true from unnest(tops) x;
+      update public.tasks set assign = assign || jsonb_build_object('r48', now()) where id = t.id; n := n + 1;
+    end if;
+    if t.assign->>'status' = 'Escalated' and (t.assign->>'escalated_at')::timestamptz < now() - interval '4 hours' and (t.assign->>'r4') is null then
+      insert into public.notifications (org_id, to_id, body, task_id, urgent) select t.org_id, x, 'Still waiting: choose who takes ' || t.title || '.', t.id, true from unnest(tops) x;
+      insert into public.notifications (org_id, to_id, body, task_id) values (t.org_id, (t.assign->>'from')::uuid, t.title || ' is still waiting for a manager. They have been reminded.', t.id);
+      update public.tasks set assign = assign || jsonb_build_object('r4', now()) where id = t.id; n := n + 1;
+    end if;
+  end loop;
+  return n;
+end $$;
+revoke execute on function public.assignment_reminders() from public, authenticated;
+
+/* The reminder job marks tasks with no signed in user, so the assignment rules apply to people only. */
+drop trigger if exists assign_rules on public.tasks;
+create trigger assign_rules before update on public.tasks for each row when (auth.uid() is not null) execute function public.assign_rules();
+
+do $$ begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+    perform cron.schedule('jfm-assignment-reminders', '*/15 * * * *', 'select public.assignment_reminders()');
+  end if;
+end $$;
+
+
+-- ===== 20261209000008_accounts_more.sql =====
+-- JFM Property Platform V14 alpha 11: accounts upload with versions, leaseholders seeing what their money pays for, Direct Debit interest.
+
+create table if not exists public.accounts_versions (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null references public.organisations (id),
+  building_id uuid not null references public.buildings (id) on delete cascade,
+  n integer not null,
+  year_end date not null,
+  figs jsonb not null,               -- { reserve, budget: [{ heading, budget, actual }] }
+  changes text[] not null default '{}',
+  file_name text, file_path text,
+  restored_from integer,
+  by_id uuid references public.profiles (id),
+  at timestamptz not null default now(),
+  unique (building_id, n)
+);
+alter table public.accounts_versions enable row level security;
+drop policy if exists accver_read on public.accounts_versions;
+create policy accver_read on public.accounts_versions for select to authenticated using (public.is_staff() and public.can_see_building(building_id));
+grant select on public.accounts_versions to authenticated;
+
+/* Applies new budget figures for this year in one step, keeping a version of each. Version 1 is the figures before the first upload.
+   Leaseholder balances are not changed here: they only move through payments and the client account. */
+create or replace function public.apply_accounts(b uuid, new_figs jsonb, change_list text[], file_name text default null, file_path text default null, restored_from integer default null)
+returns integer language plpgsql security definer set search_path = public as $$
+declare ye date := public.year_end_for(b, current_date); n_ integer; cur jsonb; h jsonb; o uuid := (select org_id from public.buildings where id = b);
+begin
+  if not public.can_edit_building(b) then raise exception 'You are not on this building.'; end if;
+  select jsonb_build_object('reserve', (select reserve from public.buildings where id = b),
+    'budget', coalesce(jsonb_agg(jsonb_build_object('id', id, 'heading', heading, 'budget', budget, 'actual', actual) order by heading), '[]'::jsonb))
+    into cur from public.budget_lines where building_id = b and year_end = ye;
+  if not exists (select 1 from public.accounts_versions where building_id = b) then
+    insert into public.accounts_versions (org_id, building_id, n, year_end, figs, changes, by_id) values (o, b, 1, ye, cur, '{}', null);
+  end if;
+  for h in select * from jsonb_array_elements(new_figs->'budget') loop
+    if (h->>'budget')::numeric < 0 or (h->>'actual')::numeric < 0 then raise exception 'Budget and actual must be 0 or more.'; end if;
+    update public.budget_lines set budget = (h->>'budget')::numeric, actual = (h->>'actual')::numeric
+     where building_id = b and year_end = ye and (case when h ? 'id' then id = (h->>'id')::uuid else heading = h->>'heading' end);
+    if not found then raise exception '"%" is not a budget heading for this building.', h->>'heading'; end if;
+  end loop;
+  if new_figs ? 'reserve' then
+    if (new_figs->>'reserve')::numeric < 0 then raise exception 'The reserve fund must be 0 or more.'; end if;
+    update public.buildings set reserve = (new_figs->>'reserve')::numeric where id = b;
+  end if;
+  select coalesce(max(n), 0) + 1 into n_ from public.accounts_versions where building_id = b;
+  insert into public.accounts_versions (org_id, building_id, n, year_end, figs, changes, file_name, file_path, restored_from, by_id)
+  values (o, b, n_, ye, new_figs, change_list, file_name, file_path, restored_from, auth.uid());
+  return n_;
+end $$;
+grant execute on function public.apply_accounts(uuid, jsonb, text[], text, text, integer) to authenticated;
+
+-- accounts files kept alongside each version (skipped where there is no storage, as in the local test database)
+do $do$ begin
+  if exists (select 1 from information_schema.schemata where schema_name = 'storage') then
+    insert into storage.buckets (id, name, public) values ('v14-accounts-files', 'v14-accounts-files', false) on conflict do nothing;
+    drop policy if exists accfiles_read on storage.objects;
+    create policy accfiles_read on storage.objects for select to authenticated using (bucket_id = 'v14-accounts-files' and public.can_edit_building(((storage.foldername(name))[2])::uuid));
+    drop policy if exists accfiles_write on storage.objects;
+    create policy accfiles_write on storage.objects for insert to authenticated with check (bucket_id = 'v14-accounts-files' and (storage.foldername(name))[1] = public.my_org()::text and public.can_edit_building(((storage.foldername(name))[2])::uuid));
+  end if;
+end $do$;
+
+/* Leaseholders see the approved invoices behind their service charge: supplier, heading, what for, amount and date only.
+   Nothing awaiting a decision, no approver, no reasons. */
+drop function if exists public.building_spend(uuid);
+create or replace function public.building_spend(b uuid)
+returns table (heading text, supplier text, description text, amount numeric, date date)
+language sql stable security definer set search_path = public as $$
+  select i.heading, i.supplier, i.description, i.amount, i.date from public.invoices i
+   where i.building_id = b and i.status in ('Approved','Paid') and i.date > public.year_end_of(current_date) - interval '1 year'
+     and public.my_role() = 'leaseholder' and public.can_see_building(b)
+   order by i.date desc $$;
+grant execute on function public.building_spend(uuid) to authenticated;
+
+-- Direct Debit interest: a leaseholder can say they would like Direct Debit; staff count how many asked.
+alter table public.units add column if not exists wants_dd timestamptz;
+create or replace function public.want_direct_debit(yes boolean default true) returns void language plpgsql security definer set search_path = public as $$
+begin
+  if public.my_role() <> 'leaseholder' then raise exception 'Only leaseholders can ask for Direct Debit.'; end if;
+  update public.units set wants_dd = case when yes then now() else null end where id = (select unit_id from public.profiles where id = auth.uid());
+end $$;
+grant execute on function public.want_direct_debit(boolean) to authenticated;
+
+do $do$ begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+    begin alter publication supabase_realtime add table public.accounts_versions; exception when duplicate_object then null; end;
+  end if;
+end $do$;
+
+
+-- ===== 20261209000009_reminders.sql =====
+-- JFM Property Platform V14 alpha 13: reminders on personal tasks.
+
+alter table public.tasks add column if not exists remind timestamptz, add column if not exists reminded boolean not null default false;
+
+-- A new reminder time fires once more.
+create or replace function public.remind_reset() returns trigger language plpgsql as $$
+begin
+  if new.remind is distinct from old.remind then new.reminded := false; end if;
+  return new;
+end $$;
+drop trigger if exists remind_reset on public.tasks;
+create trigger remind_reset before update of remind on public.tasks for each row execute function public.remind_reset();
+
+/* Sends each due reminder once, to the bell of the person whose task it is. Run every minute by pg_cron where it is available. */
+create or replace function public.task_reminders() returns integer language plpgsql security definer set search_path = public as $$
+declare t record; n integer := 0;
+begin
+  for t in select * from public.tasks where remind is not null and not reminded and remind <= now() and stage < 4 loop
+    insert into public.notifications (org_id, to_id, body, task_id)
+    values (t.org_id, coalesce(t.owner_id, t.created_by), 'Reminder: ' || t.title || coalesce(', due ' || to_char(t.due, 'FMDD Mon YYYY'), ''), t.id);
+    update public.tasks set reminded = true where id = t.id; n := n + 1;
+  end loop;
+  return n;
+end $$;
+revoke execute on function public.task_reminders() from public, authenticated;
+
+do $$ begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+    perform cron.schedule('jfm-task-reminders', '* * * * *', 'select public.task_reminders()');
+  end if;
+end $$;
+
+-- Legal matters: Section 20 consultations, arrears recovery, insurance claims, lease queries, disputes. Staff only.
+create table if not exists public.legal_matters (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null references public.organisations (id),
+  building_id uuid not null references public.buildings (id) on delete cascade,
+  unit_id uuid references public.units (id) on delete set null,
+  type text not null check (type in ('Section 20','Arrears recovery','Insurance claim','Lease query','Dispute')),
+  title text not null check (length(title) between 1 and 140),
+  stage smallint not null default 0 check (stage between 0 and 3),
+  next_action date,
+  note text,
+  created_by uuid references public.profiles (id) default auth.uid(),
+  created_at timestamptz not null default now()
+);
+create index if not exists legal_building_idx on public.legal_matters (building_id);
+do $$ begin
+  alter table public.legal_matters enable row level security;
+  drop trigger if exists fill_org on public.legal_matters;
+  create trigger fill_org before insert on public.legal_matters for each row execute function public.fill_org();
+  drop trigger if exists log_activity on public.legal_matters;
+  create trigger log_activity after insert or update or delete on public.legal_matters for each row execute function public.log_activity();
+end $$;
+drop policy if exists legal_read on public.legal_matters;
+create policy legal_read on public.legal_matters for select to authenticated using (public.is_staff() and public.can_see_building(building_id));
+drop policy if exists legal_write on public.legal_matters;
+create policy legal_write on public.legal_matters for all to authenticated using (public.can_edit_building(building_id)) with check (public.can_edit_building(building_id) and org_id = public.my_org());
+grant select, insert, update, delete on public.legal_matters to authenticated;
+do $$ begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+    begin alter publication supabase_realtime add table public.legal_matters; exception when duplicate_object then null; end;
+  end if;
+end $$;
+
+-- A resident's report keeps who sent it (sent_by), so they can be told when it is being handled.
+create or replace function public.email_rules() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.dir = 'out' then
+    if exists (select 1 from jsonb_array_elements(new.rcpts) r where r->>'kind' = 'tenant') and public.mentions_money(new.subject || ' ' || new.body) then
+      raise exception 'This email mentions money and has tenants on it. Send it to leaseholders only.';
+    end if;
+    if tg_op = 'INSERT' then new.sent_by := auth.uid(); end if;
+  end if;
+  if tg_op = 'INSERT' and new.dir = 'in' and auth.uid() is not null and not public.is_staff() then
+    if new.building_id is distinct from (select building_id from public.profiles where id = auth.uid()) then raise exception 'You can only write to your own building.'; end if;
+    new.from_name := (select full_name from public.profiles where id = auth.uid()); new.status := 'Received'; new.owner_id := null; new.sent_by := auth.uid();
+  end if;
+  return new;
+end $$;
+
+
+-- ===== 20261209000010_live_ledger.sql =====
+-- V14 alpha 15: the platform is now the task manager (instead of Asana) and the finance system (instead of Blockman).
+-- Every change to accounts and works is sealed into a tamper evident ledger, confirmed back live to the person who
+-- made it, and stamped with the exact date and time from the database clock.
+
+-- 1. Seal: each activity entry carries a hash of the previous entry for the same company plus its own content.
+--    Changing or removing any past entry breaks every hash after it, which verify_ledger() reports.
+alter table public.activity add column if not exists seq bigint;
+alter table public.activity add column if not exists hash text;
+create index if not exists activity_org_seq_idx on public.activity (org_id, seq desc);
+create index if not exists activity_actor_idx on public.activity (actor_id, at desc);
+
+create or replace function public.ledger_hash(prev text, a public.activity) returns text
+language sql immutable as $$
+  select encode(sha256(convert_to(concat_ws('|', coalesce(prev, 'start'), a.seq::text, a.org_id::text, coalesce(a.building_id::text, ''),
+    a.table_name, coalesce(a.row_id::text, ''), a.action, coalesce(a.actor_id::text, ''),
+    to_char(a.at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US'), coalesce(a.before::text, ''), coalesce(a.after::text, '')), 'UTF8')), 'hex')
+$$;
+
+create or replace function public.seal_activity() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare last record;
+begin
+  perform pg_advisory_xact_lock(hashtext('ledger:' || new.org_id::text));
+  select seq, hash into last from public.activity where org_id = new.org_id and seq is not null order by seq desc limit 1;
+  new.at := clock_timestamp();
+  new.seq := coalesce(last.seq, 0) + 1;
+  new.hash := public.ledger_hash(last.hash, new);
+  return new;
+end $$;
+drop trigger if exists seal_activity on public.activity;
+create trigger seal_activity before insert on public.activity for each row execute function public.seal_activity();
+
+-- Nothing, not even the database owner by accident, may rewrite or remove the record.
+create or replace function public.ledger_locked() returns trigger language plpgsql as $$
+begin raise exception 'The change record cannot be edited or deleted.'; end $$;
+drop trigger if exists ledger_locked on public.activity;
+create trigger ledger_locked before update or delete on public.activity for each row execute function public.ledger_locked();
+
+-- Seal any entries written before this migration, oldest first.
+do $$ declare r public.activity; prev text; n bigint; o uuid; begin
+  alter table public.activity disable trigger ledger_locked;
+  for r in select * from public.activity where seq is null order by org_id, at, id loop
+    if o is distinct from r.org_id then o := r.org_id; prev := null; n := 0; end if;
+    n := n + 1; r.seq := n;
+    update public.activity set seq = n, hash = public.ledger_hash(prev, r) where id = r.id;
+    prev := public.ledger_hash(prev, r);
+  end loop;
+  alter table public.activity enable trigger ledger_locked;
+end $$;
+
+-- Checks the whole chain for your company. Top level only.
+create or replace function public.verify_ledger() returns table (entries bigint, intact boolean, broken_at bigint, last_at timestamptz)
+language plpgsql stable security definer set search_path = public as $$
+declare r public.activity; prev text; n bigint := 0; bad bigint; expect bigint := 1; lst timestamptz;
+begin
+  if not public.is_top() then raise exception 'Only the CEO and senior managers can check the change record.'; end if;
+  for r in select * from public.activity where org_id = public.my_org() order by seq loop
+    n := n + 1; lst := r.at;
+    if bad is null and (r.seq <> expect or r.hash is distinct from public.ledger_hash(prev, r)) then bad := r.seq; end if;
+    prev := r.hash; expect := r.seq + 1;
+  end loop;
+  return query select n, bad is null, bad, lst;
+end $$;
+
+-- 2. More finance records are logged: published accounts versions.
+drop trigger if exists log_activity on public.accounts_versions;
+create trigger log_activity after insert or update or delete on public.accounts_versions for each row execute function public.log_activity();
+
+-- 3. Who can read the record. You always see your own changes (so they can be confirmed back to you);
+--    building changes go to staff on that building and top level; personal tasks stay private to their author.
+drop policy if exists activity_read on public.activity;
+create policy activity_read on public.activity for select to authenticated using (
+  org_id = public.my_org() and (
+    actor_id = auth.uid()
+    or (public.is_staff() and building_id is not null and (public.is_top() or public.can_see_building(building_id)))
+    or (public.is_top() and building_id is null and table_name not in ('tasks','task_steps','task_notes','task_files'))));
+
+-- 4. Live: the record itself is streamed, so the person who saved sees the database confirm it.
+do $$ begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+    begin alter publication supabase_realtime add table public.activity; exception when duplicate_object then null; end;
+  end if;
+end $$;
+
+
+-- ===== 20261209000011_contracts.sql =====
+-- V14.1: invoice numbers on every invoice, and live contracts for each building, linked to compliance.
+
+-- 1. The supplier's own invoice number. The same number from the same supplier on the same building is refused,
+--    so an invoice can never be entered (and paid) twice.
+alter table public.invoices add column if not exists inv_no text check (inv_no is null or length(inv_no) between 1 and 40);
+create unique index if not exists invoices_no_once on public.invoices (building_id, lower(coalesce(contractor_id::text, supplier)), lower(inv_no)) where inv_no is not null;
+
+-- 2. Contracts: who holds each service contract for the building, for how long, and what it is worth.
+create table if not exists public.contracts (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null references public.organisations (id),
+  building_id uuid not null references public.buildings (id) on delete cascade,
+  contractor_id uuid not null references public.contractors (id),
+  service text not null check (length(service) between 1 and 120),
+  ref text check (ref is null or length(ref) <= 40),
+  heading text,                                        -- budget heading the contract is paid from
+  start_date date not null,
+  end_date date,                                       -- null: rolling with no fixed end
+  renewal text not null default 'Fixed term' check (renewal in ('Fixed term', 'Rolls yearly', 'Rolls monthly')),
+  notice_days integer not null default 90 check (notice_days between 0 and 365),
+  annual_value numeric(12,2) check (annual_value is null or annual_value >= 0),
+  contact_name text, contact_phone text, contact_email text,
+  notes text check (notes is null or length(notes) <= 500),
+  ended_on date, ended_reason text,
+  created_by uuid references public.profiles (id) default auth.uid(),
+  created_at timestamptz not null default now(),
+  check (end_date is null or end_date >= start_date)
+);
+create index if not exists contracts_building_idx on public.contracts (building_id, end_date);
+
+alter table public.compliance add column if not exists contract_id uuid references public.contracts (id) on delete set null;
+
+-- Staff on the building see and manage contracts. Residents never see them (they carry values).
+alter table public.contracts enable row level security;
+drop policy if exists contracts_read on public.contracts;
+create policy contracts_read on public.contracts for select to authenticated using (public.is_staff() and public.can_see_building(building_id));
+drop policy if exists contracts_write on public.contracts;
+create policy contracts_write on public.contracts for all to authenticated using (public.can_edit_building(building_id)) with check (public.can_edit_building(building_id) and org_id = public.my_org());
+grant select, insert, update, delete on public.contracts to authenticated;
+
+create or replace function public.contract_rules() returns trigger language plpgsql as $$
+begin
+  if new.ended_on is not null and (new.ended_reason is null or length(trim(new.ended_reason)) = 0) then
+    raise exception 'Give a reason for ending the contract.';
+  end if;
+  if new.ended_on is not null and new.ended_on > current_date then raise exception 'The end date cannot be in the future.'; end if;
+  return new;
+end $$;
+drop trigger if exists contract_rules on public.contracts;
+create trigger contract_rules before insert or update on public.contracts for each row execute function public.contract_rules();
+-- A contract is ended with a reason, never deleted, so its history stays.
+create or replace function public.contract_keep() returns trigger language plpgsql as $$
+begin raise exception 'Contracts are never deleted. End the contract with a reason instead.'; end $$;
+drop trigger if exists contract_keep on public.contracts;
+create trigger contract_keep before delete on public.contracts for each row execute function public.contract_keep();
+
+drop trigger if exists fill_org on public.contracts;
+create trigger fill_org before insert on public.contracts for each row execute function public.fill_org();
+drop trigger if exists log_activity on public.contracts;
+create trigger log_activity after insert or update or delete on public.contracts for each row execute function public.log_activity();
+
+do $$ begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+    begin alter publication supabase_realtime add table public.contracts; exception when duplicate_object then null; end;
+  end if;
+end $$;
+
+
+-- ===== 20261209000012_works_orders.sql =====
+-- V14.2: works orders in the JFM format. Raised from an email, a site inspection issue, a work or Accounts.
+-- Line items with quantity and price, the contractor's quote reference, a deadline, special terms, the expense account
+-- (budget heading) and who the invoice goes to. Numbered like JFM's works orders (23408 and so on).
+
+alter table public.purchase_orders add column if not exists lines jsonb not null default '[]'::jsonb;
+alter table public.purchase_orders add column if not exists quote_ref text check (quote_ref is null or length(quote_ref) <= 40);
+alter table public.purchase_orders add column if not exists terms text check (terms is null or length(terms) <= 500);
+alter table public.purchase_orders add column if not exists invoice_to text check (invoice_to is null or length(invoice_to) <= 120);
+alter table public.purchase_orders add column if not exists email_id uuid references public.emails (id) on delete set null;
+alter table public.purchase_orders add column if not exists insp_id uuid references public.inspections (id) on delete set null;
+alter table public.purchase_orders add column if not exists insp_key text;
+
+create sequence if not exists public.works_order_no start 23501;
+grant usage on sequence public.works_order_no to authenticated;
+
+create or replace function public.po_rules() returns trigger language plpgsql security definer set search_path = public as $$
+declare ins date; total numeric; bad int;
+begin
+  -- Line items decide the amount, so the order and its lines always agree.
+  if jsonb_typeof(new.lines) = 'array' and jsonb_array_length(new.lines) > 0 then
+    select count(*) into bad from jsonb_array_elements(new.lines) l
+      where coalesce(trim(l->>'d'), '') = '' or (l->>'qty')::numeric <= 0 or (l->>'price')::numeric < 0;
+    if bad > 0 then raise exception 'Every line needs a description, a quantity above 0 and a price.'; end if;
+    select round(sum((l->>'qty')::numeric * (l->>'price')::numeric), 2) into total from jsonb_array_elements(new.lines) l;
+    if total <= 0 then raise exception 'The order total must be above £0.'; end if;
+    if tg_op = 'INSERT' or new.lines is distinct from old.lines then new.amount := total; end if;
+  end if;
+  if tg_op = 'INSERT' then
+    select insurance_expiry into ins from public.contractors where id = new.contractor_id;
+    if ins is not null and ins < current_date then raise exception 'This contractor''s insurance expired on %. Update it before raising an order.', ins; end if;
+    new.status := case when new.amount <= public.approval_limit() then 'Issued' else 'Awaiting approval' end;
+    new.raised_by := coalesce(auth.uid(), new.raised_by);
+    if new.status = 'Issued' then new.decided_by := new.raised_by; new.decided_at := now(); end if;
+    if new.ref is null then new.ref := nextval('public.works_order_no')::text; end if;
+    return new;
+  end if;
+  if new.amount <> old.amount and old.status <> 'Awaiting approval' then raise exception 'An issued order cannot change its amount. Cancel it and raise a new one.'; end if;
+  if old.status = 'Awaiting approval' and new.status in ('Issued','Rejected') then
+    if not public.is_top() then raise exception 'Only the CEO or a senior manager can decide orders over £5,000.'; end if;
+    if new.status = 'Rejected' and coalesce(trim(new.reason), '') = '' then raise exception 'Give a reason for rejecting.'; end if;
+    new.decided_by := auth.uid(); new.decided_at := now();
+  end if;
+  return new;
+end $$;
+
+
+-- ===== 20261209000013_complaints.sql =====
+-- V14.2: complaints. Residents raise them from their building's notice board and follow their progress;
+-- only the JFM team moves them on. Every step is kept, with who and when, for the resident to see.
+
+create table if not exists public.complaints (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null references public.organisations (id),
+  building_id uuid not null references public.buildings (id) on delete cascade,
+  unit_id uuid references public.units (id) on delete set null,
+  raised_by uuid not null references public.profiles (id) default auth.uid(),
+  category text not null default 'Other' check (category in ('Repairs','Cleaning','Noise','Security','Parking','Bins and rubbish','Lifts','Staff or service','Other')),
+  subject text not null check (length(trim(subject)) between 3 and 120),
+  details text not null check (length(trim(details)) between 3 and 2000),
+  status text not null default 'Received' check (status in ('Received','Acknowledged','In progress','Resolved','Closed')),
+  response text check (response is null or length(response) <= 1000),
+  task_id uuid references public.tasks (id) on delete set null,
+  history jsonb not null default '[]'::jsonb,   -- [{at, status, note, by}] shown to the resident
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists complaints_building_idx on public.complaints (building_id, created_at desc);
+
+alter table public.complaints enable row level security;
+-- Residents see their own; staff on the building see all of that building's.
+drop policy if exists complaints_read on public.complaints;
+create policy complaints_read on public.complaints for select to authenticated using (
+  org_id = public.my_org() and (raised_by = auth.uid() or (public.is_staff() and public.can_see_building(building_id))));
+-- Residents raise them for their own building only.
+drop policy if exists complaints_raise on public.complaints;
+create policy complaints_raise on public.complaints for insert to authenticated with check (
+  raised_by = auth.uid() and building_id = (select building_id from public.profiles where id = auth.uid()));
+-- Only staff on the building move them on.
+drop policy if exists complaints_staff on public.complaints;
+create policy complaints_staff on public.complaints for update to authenticated using (public.can_edit_building(building_id)) with check (public.can_edit_building(building_id));
+grant select, insert, update on public.complaints to authenticated;
+
+create or replace function public.complaint_rules() returns trigger language plpgsql security definer set search_path = public as $$
+declare me record; lead uuid; who text;
+begin
+  select * into me from public.profiles where id = auth.uid();
+  who := coalesce(me.short_name || coalesce(' (' || me.title || ')', ''), 'JFM');
+  if tg_op = 'INSERT' then
+    new.org_id := coalesce(new.org_id, me.org_id); new.unit_id := coalesce(new.unit_id, me.unit_id);
+    new.status := 'Received'; new.response := null; new.task_id := null;
+    new.history := jsonb_build_array(jsonb_build_object('at', now(), 'status', 'Received', 'note', 'Complaint received', 'by', coalesce(me.short_name, 'Resident')));
+    new.created_at := now(); new.updated_at := now();
+    select lead_id into lead from public.buildings where id = new.building_id;
+    if lead is not null then
+      insert into public.notifications (org_id, to_id, body, urgent) values (new.org_id, lead, 'New complaint at ' || (select name from public.buildings where id = new.building_id) || ': ' || new.subject, false);
+    end if;
+    return new;
+  end if;
+  -- Residents cannot change a complaint after raising it; staff cannot change what the resident wrote.
+  if new.subject <> old.subject or new.details <> old.details or new.raised_by <> old.raised_by or new.building_id <> old.building_id then
+    raise exception 'What the resident wrote cannot be changed.';
+  end if;
+  if new.status in ('Resolved','Closed') and new.status <> old.status and coalesce(trim(new.response), '') = '' then
+    raise exception 'Say what was done before marking it %.', lower(new.status);
+  end if;
+  if new.status is distinct from old.status or new.response is distinct from old.response or new.task_id is distinct from old.task_id then
+    new.history := old.history || jsonb_build_array(jsonb_build_object('at', now(), 'status', new.status,
+      'note', coalesce(nullif(trim(new.response), ''), case when new.task_id is distinct from old.task_id and new.task_id is not null then 'Linked to a work' else 'Status changed' end), 'by', who));
+    new.updated_at := now();
+    if new.raised_by <> auth.uid() then
+      insert into public.notifications (org_id, to_id, body, urgent) values (new.org_id, new.raised_by, 'Your complaint "' || new.subject || '" is now ' || lower(new.status) || coalesce(': ' || nullif(trim(new.response), ''), ''), false);
+    end if;
+  end if;
+  return new;
+end $$;
+drop trigger if exists complaint_rules on public.complaints;
+create trigger complaint_rules before insert or update on public.complaints for each row execute function public.complaint_rules();
+drop trigger if exists log_activity on public.complaints;
+create trigger log_activity after insert or update or delete on public.complaints for each row execute function public.log_activity();
+
+do $$ begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+    begin alter publication supabase_realtime add table public.complaints; exception when duplicate_object then null; end;
+  end if;
+end $$;
+
+
+-- ===== 20261210000014_invoice_amend.sql =====
+-- V14.3: invoices can be amended while they wait for approval, split across budget headings and service charge schedules,
+-- and every invoice is against a works order. Where there was no order, one is raised retrospectively from the invoice.
+-- Every amendment is kept with who, when, why and what changed (amend_log), on top of the sealed activity record.
+
+alter table public.invoices add column if not exists splits jsonb;
+alter table public.invoices add column if not exists amend_note text check (amend_note is null or length(amend_note) <= 300);
+alter table public.invoices add column if not exists amended_by uuid references public.profiles (id);
+alter table public.invoices add column if not exists amended_at timestamptz;
+alter table public.invoices add column if not exists amend_log jsonb not null default '[]'::jsonb;
+
+alter table public.purchase_orders add column if not exists retro boolean not null default false;
+alter table public.purchase_orders add column if not exists retro_inv text check (retro_inv is null or length(retro_inv) <= 60);
+
+/* The parts of an invoice: its split lines, or the whole amount on its one heading. */
+create or replace function public.invoice_parts(i public.invoices)
+returns table (heading text, schedule text, amount numeric) language sql immutable as $$
+  select coalesce(x->>'heading', i.heading), nullif(trim(coalesce(x->>'schedule', '')), ''), coalesce((x->>'amount')::numeric, i.amount)
+    from (select i.splits sp) t left join lateral jsonb_array_elements(case when jsonb_typeof(t.sp) = 'array' then t.sp else '[]'::jsonb end) x on true $$;
+
+create or replace function public.check_splits(s jsonb, total numeric) returns text language plpgsql immutable as $$
+declare n int; bad int; sm numeric;
+begin
+  if s is null or jsonb_typeof(s) <> 'array' or jsonb_array_length(s) = 0 then return null; end if;
+  n := jsonb_array_length(s);
+  if n > 12 then raise exception 'An invoice can be split into 12 parts at most.'; end if;
+  select count(*) into bad from jsonb_array_elements(s) x
+   where coalesce(trim(x->>'heading'), '') = '' or coalesce((x->>'amount')::numeric, 0) <= 0 or length(coalesce(x->>'schedule', '')) > 60;
+  if bad > 0 then raise exception 'Every part of the split needs a budget heading and an amount above £0.'; end if;
+  select round(sum((x->>'amount')::numeric), 2) into sm from jsonb_array_elements(s) x;
+  if sm <> round(total, 2) then raise exception 'The split adds up to £% but the invoice is £%. Make them match.', sm, round(total, 2); end if;
+  -- the heading kept on the invoice itself is its largest part
+  return (select x->>'heading' from jsonb_array_elements(s) x order by (x->>'amount')::numeric desc limit 1);
+end $$;
+
+-- Retrospective orders: the work is already done, so an expired insurance is recorded rather than blocking the order.
+create or replace function public.po_rules() returns trigger language plpgsql security definer set search_path = public as $$
+declare ins date; total numeric; bad int;
+begin
+  if jsonb_typeof(new.lines) = 'array' and jsonb_array_length(new.lines) > 0 then
+    select count(*) into bad from jsonb_array_elements(new.lines) l
+      where coalesce(trim(l->>'d'), '') = '' or (l->>'qty')::numeric <= 0 or (l->>'price')::numeric < 0;
+    if bad > 0 then raise exception 'Every line needs a description, a quantity above 0 and a price.'; end if;
+    select round(sum((l->>'qty')::numeric * (l->>'price')::numeric), 2) into total from jsonb_array_elements(new.lines) l;
+    if total <= 0 then raise exception 'The order total must be above £0.'; end if;
+    if tg_op = 'INSERT' or new.lines is distinct from old.lines then new.amount := total; end if;
+  end if;
+  if tg_op = 'INSERT' then
+    select insurance_expiry into ins from public.contractors where id = new.contractor_id;
+    if ins is not null and ins < current_date and not new.retro then raise exception 'This contractor''s insurance expired on %. Update it before raising an order.', ins; end if;
+    if new.retro and coalesce(trim(new.retro_inv), '') = '' then raise exception 'A retrospective order must name the invoice it covers.'; end if;
+    new.status := case when new.amount <= public.approval_limit() then 'Issued' else 'Awaiting approval' end;
+    new.raised_by := coalesce(auth.uid(), new.raised_by);
+    if new.status = 'Issued' then new.decided_by := new.raised_by; new.decided_at := now(); end if;
+    if new.ref is null then new.ref := nextval('public.works_order_no')::text; end if;
+    return new;
+  end if;
+  if new.retro is distinct from old.retro or new.retro_inv is distinct from old.retro_inv then raise exception 'Whether an order was raised retrospectively cannot be changed.'; end if;
+  if new.amount <> old.amount and old.status <> 'Awaiting approval' then raise exception 'An issued order cannot change its amount. Cancel it and raise a new one.'; end if;
+  if old.status = 'Awaiting approval' and new.status in ('Issued','Rejected') then
+    if not public.is_top() then raise exception 'Only the CEO or a senior manager can decide orders over £5,000.'; end if;
+    if new.status = 'Rejected' and coalesce(trim(new.reason), '') = '' then raise exception 'Give a reason for rejecting.'; end if;
+    new.decided_by := auth.uid(); new.decided_at := now();
+  end if;
+  return new;
+end $$;
+
+create or replace function public.invoice_rules() returns trigger language plpgsql security definer set search_path = public as $$
+declare top_heading text; changed text[] := '{}'; p record; po_status text;
+begin
+  if tg_op = 'INSERT' then
+    if new.date > current_date then raise exception 'The invoice date cannot be in the future.'; end if;
+    if new.po_id is null then raise exception 'Every invoice must be against a works order. If there was none, raise one retrospectively from the invoice.'; end if;
+    top_heading := public.check_splits(new.splits, new.amount);
+    if top_heading is not null then new.heading := top_heading; else new.splits := null; end if;
+    new.status := 'Awaiting approval'; new.requested_by := coalesce(auth.uid(), new.requested_by);
+    new.amended_by := null; new.amended_at := null; new.amend_note := null; new.amend_log := '[]'::jsonb;
+    if new.amount > public.approval_limit() and (new.approver_id is null or not exists
+      (select 1 from public.profiles pr where pr.id = new.approver_id and pr.role in ('ceo','senior','admin'))) then
+      raise exception 'Invoices over £5,000 need a named approver: the CEO or a senior manager.';
+    end if;
+    update public.purchase_orders set status = 'Invoiced' where id = new.po_id and status = 'Issued';
+    return new;
+  end if;
+
+  if new.amend_log is distinct from old.amend_log then raise exception 'The amendment record cannot be edited.'; end if;
+  if new.supplier is distinct from old.supplier then changed := array_append(changed, 'supplier'); end if;
+  if new.contractor_id is distinct from old.contractor_id then changed := array_append(changed, 'contractor'); end if;
+  if new.inv_no is distinct from old.inv_no then changed := array_append(changed, 'invoice number'); end if;
+  if new.date is distinct from old.date then changed := array_append(changed, 'invoice date'); end if;
+  if new.description is distinct from old.description then changed := array_append(changed, 'description'); end if;
+  if new.amount is distinct from old.amount then changed := array_append(changed, 'amount'); end if;
+  if new.heading is distinct from old.heading then changed := array_append(changed, 'heading'); end if;
+  if new.splits is distinct from old.splits then changed := array_append(changed, 'split'); end if;
+  if new.po_id is distinct from old.po_id then changed := array_append(changed, 'works order'); end if;
+  if new.approver_id is distinct from old.approver_id then changed := array_append(changed, 'approver'); end if;
+
+  if array_length(changed, 1) > 0 then
+    if old.status <> 'Awaiting approval' then raise exception 'Only invoices waiting for approval can be amended. This one is %.', lower(old.status); end if;
+    if new.status <> old.status then raise exception 'Amend the invoice first, then approve or reject it.'; end if;
+    if coalesce(trim(new.amend_note), '') = '' then raise exception 'Say why the invoice is being amended.'; end if;
+    if new.date > current_date then raise exception 'The invoice date cannot be in the future.'; end if;
+    if new.po_id is null then raise exception 'Every invoice must be against a works order.'; end if;
+    if new.amount <= 0 then raise exception 'The amount must be above £0.'; end if;
+    top_heading := public.check_splits(new.splits, new.amount);
+    if top_heading is not null then new.heading := top_heading; else new.splits := null; end if;
+    if new.amount > public.approval_limit() and (new.approver_id is null or not exists
+      (select 1 from public.profiles pr where pr.id = new.approver_id and pr.role in ('ceo','senior','admin'))) then
+      raise exception 'Over £5,000 it needs a named approver: the CEO or a senior manager.';
+    end if;
+    new.amended_by := auth.uid(); new.amended_at := now();
+    new.amend_log := old.amend_log || jsonb_build_array(jsonb_build_object('at', now(), 'by', auth.uid(), 'note', trim(new.amend_note), 'changed', to_jsonb(changed),
+      'before', jsonb_build_object('supplier', old.supplier, 'inv_no', old.inv_no, 'date', old.date, 'amount', old.amount, 'heading', old.heading, 'splits', old.splits, 'po_id', old.po_id, 'description', old.description)));
+    if new.po_id is distinct from old.po_id then update public.purchase_orders set status = 'Invoiced' where id = new.po_id and status = 'Issued'; end if;
+  elsif new.amend_note is distinct from old.amend_note or new.amended_by is distinct from old.amended_by or new.amended_at is distinct from old.amended_at then
+    raise exception 'The amendment details are set by the database.';
+  end if;
+
+  if old.status = 'Awaiting approval' and new.status in ('Approved','Rejected') then
+    if old.amount > public.approval_limit() and not public.is_top() then raise exception 'Only the CEO or a senior manager can decide invoices over £5,000.'; end if;
+    if new.status = 'Rejected' and coalesce(trim(new.reason), '') = '' then raise exception 'Give a reason for rejecting.'; end if;
+    if new.status = 'Approved' then
+      if new.po_id is null then raise exception 'This invoice has no works order. Amend it and link one, or raise one retrospectively, before approving.'; end if;
+      select status into po_status from public.purchase_orders where id = new.po_id;
+      if po_status = 'Awaiting approval' then raise exception 'Its works order is still waiting for approval. Decide the order first.'; end if;
+      if po_status in ('Rejected','Cancelled') then raise exception 'Its works order was %. Link a valid order before approving.', lower(po_status); end if;
+    end if;
+    new.decided_by := auth.uid(); new.decided_at := now();
+    if new.status = 'Approved' then
+      perform public.add_invoice_to_budget(new);   -- each part on its own schedule's line (V14.4, schedules migration)
+    end if;
+  end if;
+  if new.status = 'Paid' and old.status <> 'Paid' then
+    if old.status <> 'Approved' then raise exception 'Only approved invoices can be paid.'; end if;
+    if new.paid_on is null then new.paid_on := current_date; end if;
+    if new.paid_on > current_date then raise exception 'The paid date cannot be in the future.'; end if;
+  end if;
+  return new;
+end $$;
+
+/* Leaseholders see each part of a split invoice under its own heading and schedule. */
+drop function if exists public.building_spend(uuid);
+create or replace function public.building_spend(b uuid)
+returns table (heading text, supplier text, description text, amount numeric, date date, schedule text)
+language sql stable security definer set search_path = public as $$
+  select coalesce(x->>'heading', i.heading), i.supplier, i.description, coalesce((x->>'amount')::numeric, i.amount), i.date, nullif(trim(coalesce(x->>'schedule', '')), '')
+    from public.invoices i left join lateral jsonb_array_elements(case when jsonb_typeof(i.splits) = 'array' then i.splits else '[]'::jsonb end) x on true
+   where i.building_id = b and i.status in ('Approved','Paid') and i.date > public.year_end_of(current_date) - interval '1 year'
+     and public.my_role() = 'leaseholder' and public.can_see_building(b)
+   order by i.date desc $$;
+grant execute on function public.building_spend(uuid) to authenticated;
+grant execute on function public.invoice_parts(public.invoices) to authenticated;
+
+
+-- ===== 20261210000015_contractor_portal.sql =====
+-- V14.3: contractor records for JFM staff and the contractor's own account.
+-- Staff keep each contractor's details, insurance, health and safety, certificates and workers, and message them.
+-- A contractor signs in to see only their own works orders, post progress, upload their invoice (which closes the order
+-- and goes to Invoice approvals), keep their workers list and message JFM. They never see any other contractor or building data.
+-- Works orders also carry a service charge schedule.
+
+alter table public.profiles add column if not exists contractor_id uuid references public.contractors (id);
+alter table public.contractors add column if not exists details jsonb not null default '{}'::jsonb;
+alter table public.contractors add column if not exists workers jsonb not null default '[]'::jsonb;
+alter table public.purchase_orders add column if not exists schedule text check (schedule is null or length(schedule) <= 60);
+alter table public.purchase_orders add column if not exists cx_sent timestamptz;
+alter table public.purchase_orders add column if not exists cx_status text;
+alter table public.purchase_orders add column if not exists cx_pct int check (cx_pct is null or cx_pct between 0 and 100);
+alter table public.purchase_orders add column if not exists cx_updates jsonb not null default '[]'::jsonb;
+alter table public.purchase_orders add column if not exists cx_closed timestamptz;
+alter table public.invoices add column if not exists file_name text;
+alter table public.invoices add column if not exists file_path text;
+alter table public.invoices add column if not exists from_contractor boolean not null default false;
+
+create table if not exists public.cx_msgs (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null references public.organisations (id),
+  contractor_id uuid not null references public.contractors (id) on delete cascade,
+  from_id uuid references public.profiles (id),
+  from_name text not null,
+  side text not null check (side in ('jfm','contractor')),
+  body text not null check (length(body) between 1 and 2000),
+  at timestamptz not null default now()
+);
+create index if not exists cx_msgs_con_idx on public.cx_msgs (contractor_id, at);
+alter table public.cx_msgs enable row level security;
+
+-- Contractors are not staff, and see no building.
+create or replace function public.is_staff() returns boolean language sql stable security definer set search_path = public as
+$$ select coalesce((select role::text not in ('leaseholder','tenant','contractor') from public.profiles where id = auth.uid()), false) $$;
+create or replace function public.my_contractor() returns uuid language sql stable security definer set search_path = public as
+$$ select contractor_id from public.profiles where id = auth.uid() and role::text = 'contractor' $$;
+
+drop policy if exists contractors_self on public.contractors;
+create policy contractors_self on public.contractors for select to authenticated using (id = public.my_contractor());
+drop policy if exists po_contractor on public.purchase_orders;
+create policy po_contractor on public.purchase_orders for select to authenticated using (contractor_id = public.my_contractor() and (cx_sent is not null or status in ('Issued','Invoiced')));
+drop policy if exists invoices_contractor on public.invoices;
+create policy invoices_contractor on public.invoices for select to authenticated using (contractor_id = public.my_contractor() and from_contractor);
+drop policy if exists cx_msgs_read on public.cx_msgs;
+create policy cx_msgs_read on public.cx_msgs for select to authenticated using ((public.is_staff() and org_id = public.my_org()) or contractor_id = public.my_contractor());
+grant select on public.cx_msgs to authenticated;
+
+-- Issuing an order shows it in the contractor's account straight away and tells them.
+create or replace function public.cx_on_issue() returns trigger language plpgsql security definer set search_path = public as $$
+declare b text;
+begin
+  if new.status = 'Issued' and new.cx_sent is null and not new.retro then
+    new.cx_sent := now(); new.cx_status := coalesce(new.cx_status, 'New');
+    new.cx_updates := coalesce(new.cx_updates, '[]'::jsonb) || jsonb_build_array(jsonb_build_object('at', now(), 'by', 'JFM', 'status', 'New', 'note', 'Works order issued to you'));
+    select name into b from public.buildings where id = new.building_id;
+    insert into public.notifications (org_id, to_id, body)
+      select p.org_id, p.id, format('New works order %s at %s: %s. %s + VAT%s.', new.ref, coalesce(b, 'a building'), new.scope, to_char(new.amount, 'FM£999,999,990.00'),
+        case when new.needed_by is not null then ', needed by ' || to_char(new.needed_by, 'FMDD Mon YYYY') else '' end)
+        from public.profiles p where p.contractor_id = new.contractor_id and p.role::text = 'contractor';
+  end if;
+  return new;
+end $$;
+drop trigger if exists zz_cx_on_issue on public.purchase_orders;
+create trigger zz_cx_on_issue before insert or update on public.purchase_orders for each row execute function public.cx_on_issue();
+
+-- Tell JFM: the building lead, staff on the building, the CEO and senior managers.
+create or replace function public.cx_tell_staff(b uuid, msg text) returns void language sql security definer set search_path = public as $$
+  insert into public.notifications (org_id, to_id, body)
+  select distinct p.org_id, p.id, msg from public.profiles p
+   where p.org_id = public.my_org() and p.id <> coalesce(auth.uid(), '00000000-0000-0000-0000-000000000000'::uuid)
+     and (p.role::text in ('ceo','senior') or p.id = (select lead_id from public.buildings where id = b)
+          or p.id in (select profile_id from public.building_staff where building_id = b)) $$;
+
+/* The contractor's own account in one read. */
+create or replace function public.cx_portal() returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare c uuid := public.my_contractor();
+begin
+  if c is null then raise exception 'Only contractor accounts can do this.'; end if;
+  return jsonb_build_object(
+    'c', (select to_jsonb(x) from public.contractors x where x.id = c),
+    'me', (select to_jsonb(p) from public.profiles p where p.id = auth.uid()),
+    'orders', coalesce((select jsonb_agg(to_jsonb(o) || jsonb_build_object('b_name', b.name, 'b_addr', coalesce(b.site->>'address', b.address, '')) order by o.created_at desc)
+       from public.purchase_orders o join public.buildings b on b.id = o.building_id where o.contractor_id = c and (o.cx_sent is not null or o.status in ('Issued','Invoiced'))), '[]'::jsonb),
+    'invoices', coalesce((select jsonb_agg(to_jsonb(v)) from public.invoices v where v.contractor_id = c and v.from_contractor), '[]'::jsonb),
+    'msgs', coalesce((select jsonb_agg(to_jsonb(m) order by m.at) from public.cx_msgs m where m.contractor_id = c), '[]'::jsonb),
+    'notes', coalesce((select jsonb_agg(to_jsonb(n) order by n.created_at desc) from (select * from public.notifications where to_id = auth.uid() order by created_at desc limit 30) n), '[]'::jsonb));
+end $$;
+
+create or replace function public.cx_seen() returns void language sql security definer set search_path = public as $$
+  update public.notifications set read_at = now() where to_id = auth.uid() and read_at is null $$;
+
+create or replace function public.cx_progress(po uuid, st text, note text, pct int) returns jsonb language plpgsql security definer set search_path = public as $$
+declare c uuid := public.my_contractor(); o public.purchase_orders; cn text; me text;
+begin
+  select * into o from public.purchase_orders where id = po and contractor_id = c;
+  if not found then raise exception 'Works order not found.'; end if;
+  if o.status <> 'Issued' then raise exception 'This works order is closed.'; end if;
+  if st not in ('Accepted','Scheduled','On site','In progress','Waiting for parts','Completed') then raise exception 'Choose a status.'; end if;
+  select name into cn from public.contractors where id = c; select short_name into me from public.profiles where id = auth.uid();
+  update public.purchase_orders set cx_status = st, cx_pct = greatest(0, least(100, coalesce(pct, 0))),
+    cx_updates = cx_updates || jsonb_build_array(jsonb_build_object('at', now(), 'by', me || ', ' || cn, 'status', st, 'note', left(trim(coalesce(note, '')), 500), 'pct', greatest(0, least(100, coalesce(pct, 0)))))
+   where id = po returning * into o;
+  perform public.cx_tell_staff(o.building_id, format('%s updated works order %s: %s%s', cn, o.ref, st, case when coalesce(trim(note), '') <> '' then ' · ' || left(trim(note), 80) else '' end));
+  return to_jsonb(o);
+end $$;
+
+-- The contractor's invoice: always against their own open order, closes the order, and waits in Invoice approvals.
+create or replace function public.cx_invoice(po uuid, no text, d date, amt numeric, note text, fname text, fpath text) returns jsonb language plpgsql security definer set search_path = public as $$
+declare c uuid := public.my_contractor(); o public.purchase_orders; cn text; me text; v public.invoices; ceo uuid;
+begin
+  select * into o from public.purchase_orders where id = po and contractor_id = c;
+  if not found then raise exception 'Works order not found.'; end if;
+  if o.status <> 'Issued' then raise exception 'This works order is closed.'; end if;
+  if coalesce(trim(no), '') = '' then raise exception 'Enter your invoice number.'; end if;
+  if coalesce(amt, 0) <= 0 then raise exception 'Enter the invoice amount.'; end if;
+  if d is null or d > current_date then raise exception 'The invoice date cannot be in the future.'; end if;
+  if coalesce(trim(fname), '') = '' then raise exception 'Attach the invoice as a PDF.'; end if;
+  select name into cn from public.contractors where id = c; select short_name into me from public.profiles where id = auth.uid();
+  select id into ceo from public.profiles where org_id = o.org_id and role = 'ceo' limit 1;
+  insert into public.invoices (org_id, building_id, supplier, contractor_id, po_id, heading, splits, description, amount, date, inv_no, approver_id, file_name, file_path, from_contractor)
+  values (o.org_id, o.building_id, cn, c, o.id, o.heading,
+    case when o.schedule is not null then jsonb_build_array(jsonb_build_object('heading', o.heading, 'schedule', o.schedule, 'amount', round(amt, 2))) end,
+    coalesce(nullif(left(trim(coalesce(note, '')), 200), ''), 'Uploaded by ' || cn || ' from their contractor account'), round(amt, 2), d, trim(no),
+    case when amt > public.approval_limit() then ceo end, trim(fname), fpath, true)
+  returning * into v;
+  update public.purchase_orders set status = 'Invoiced', cx_status = 'Completed', cx_pct = 100, cx_closed = now(),
+    cx_updates = cx_updates || jsonb_build_array(jsonb_build_object('at', now(), 'by', me || ', ' || cn, 'status', 'Completed', 'note', 'Job complete. Invoice ' || trim(no) || ' uploaded, works order closed.', 'pct', 100))
+   where id = po;
+  perform public.cx_tell_staff(o.building_id, format('%s finished works order %s and uploaded invoice %s. It is waiting in Invoice approvals.', cn, o.ref, trim(no)));
+  return to_jsonb(v);
+end $$;
+
+create or replace function public.cx_msg(body text) returns jsonb language plpgsql security definer set search_path = public as $$
+declare c uuid := public.my_contractor(); cn text; me text; m public.cx_msgs;
+begin
+  if c is null then raise exception 'Only contractor accounts can do this.'; end if;
+  if coalesce(trim(body), '') = '' then raise exception 'Write a message.'; end if;
+  select name into cn from public.contractors where id = c; select short_name into me from public.profiles where id = auth.uid();
+  insert into public.cx_msgs (org_id, contractor_id, from_id, from_name, side, body) values (public.my_org(), c, auth.uid(), me || ', ' || cn, 'contractor', left(trim(body), 2000)) returning * into m;
+  perform public.cx_tell_staff(null, format('Message from %s: %s', cn, left(trim(body), 90)));
+  return to_jsonb(m);
+end $$;
+
+create or replace function public.cx_staff_msg(cid uuid, body text) returns jsonb language plpgsql security definer set search_path = public as $$
+declare me text; m public.cx_msgs;
+begin
+  if not public.is_staff() then raise exception 'Only JFM staff can do this.'; end if;
+  if not exists (select 1 from public.contractors where id = cid and org_id = public.my_org()) then raise exception 'Contractor not found.'; end if;
+  if coalesce(trim(body), '') = '' then raise exception 'Write a message.'; end if;
+  select short_name into me from public.profiles where id = auth.uid();
+  insert into public.cx_msgs (org_id, contractor_id, from_id, from_name, side, body) values (public.my_org(), cid, auth.uid(), me || ' (JFM)', 'jfm', left(trim(body), 2000)) returning * into m;
+  insert into public.notifications (org_id, to_id, body) select org_id, id, format('Message from %s at JFM: %s', me, left(trim(body), 90)) from public.profiles where contractor_id = cid and role::text = 'contractor';
+  return to_jsonb(m);
+end $$;
+
+create or replace function public.cx_workers(list jsonb, contact jsonb) returns jsonb language plpgsql security definer set search_path = public as $$
+declare c uuid := public.my_contractor(); r public.contractors;
+begin
+  if c is null then raise exception 'Only contractor accounts can do this.'; end if;
+  update public.contractors set
+    workers = coalesce((select jsonb_agg(jsonb_build_object('name', left(trim(w->>'name'), 80), 'role', left(trim(coalesce(w->>'role', '')), 60), 'phone', left(trim(coalesce(w->>'phone', '')), 30),
+      'card', left(trim(coalesce(w->>'card', '')), 40), 'card_expiry', nullif(w->>'card_expiry', ''))) from jsonb_array_elements(coalesce(list, '[]'::jsonb)) w where coalesce(trim(w->>'name'), '') <> ''), '[]'::jsonb),
+    phone = case when contact ? 'phone' then left(trim(contact->>'phone'), 30) else phone end,
+    email = case when contact ? 'email' then left(trim(contact->>'email'), 120) else email end,
+    details = case when contact ? 'contact' then details || jsonb_build_object('contact', left(trim(contact->>'contact'), 80)) else details end
+   where id = c returning * into r;
+  return to_jsonb(r);
+end $$;
+
+/* Everything about contractors for JFM staff in one read. Usernames are the sign in names. */
+create or replace function public.cx_all() returns jsonb language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_staff() then raise exception 'Only JFM staff can do this.'; end if;
+  return jsonb_build_object(
+    'cons', coalesce((select jsonb_agg(to_jsonb(c) order by c.name) from public.contractors c where c.org_id = public.my_org()), '[]'::jsonb),
+    'people', coalesce((select jsonb_agg(to_jsonb(p)) from public.profiles p where p.org_id = public.my_org() and p.role::text = 'contractor'), '[]'::jsonb),
+    'logins', coalesce((select jsonb_agg(jsonb_build_array(split_part(coalesce(p.email, ''), '@', 1), p.id)) from public.profiles p where p.org_id = public.my_org() and p.role::text = 'contractor'), '[]'::jsonb),
+    'orders', coalesce((select jsonb_agg(to_jsonb(o) || jsonb_build_object('b_name', b.name)) from public.purchase_orders o join public.buildings b on b.id = o.building_id where public.can_see_building(o.building_id)), '[]'::jsonb),
+    'invoices', coalesce((select jsonb_agg(to_jsonb(v)) from public.invoices v where v.contractor_id is not null and public.can_see_building(v.building_id)), '[]'::jsonb),
+    'msgs', coalesce((select jsonb_agg(to_jsonb(m) order by m.at) from public.cx_msgs m where m.org_id = public.my_org()), '[]'::jsonb));
+end $$;
+
+grant execute on function public.my_contractor(), public.cx_portal(), public.cx_seen(), public.cx_progress(uuid, text, text, int), public.cx_invoice(uuid, text, date, numeric, text, text, text),
+  public.cx_msg(text), public.cx_staff_msg(uuid, text), public.cx_workers(jsonb, jsonb), public.cx_all() to authenticated;
+revoke execute on function public.cx_tell_staff(uuid, text) from public, anon, authenticated;
+
+do $$ begin
+  execute 'drop trigger if exists fill_org on public.cx_msgs';
+  execute 'create trigger fill_org before insert on public.cx_msgs for each row execute function public.fill_org()';
+  begin alter publication supabase_realtime add table public.cx_msgs; exception when others then null; end;
+end $$;
+
+-- Contractors upload their invoice PDF to their own folder; staff can read them.
+do $$ begin
+  if exists (select 1 from pg_namespace where nspname = 'storage') then
+    insert into storage.buckets (id, name, public) values ('v14-contractor-invoices', 'v14-contractor-invoices', false) on conflict (id) do nothing;
+    execute $p$drop policy if exists cx_inv_upload on storage.objects$p$;
+    execute $p$create policy cx_inv_upload on storage.objects for insert to authenticated with check (bucket_id = 'v14-contractor-invoices' and (storage.foldername(name))[1] = public.my_contractor()::text)$p$;
+    execute $p$drop policy if exists cx_inv_read on storage.objects$p$;
+    execute $p$create policy cx_inv_read on storage.objects for select to authenticated using (bucket_id = 'v14-contractor-invoices' and (public.is_staff() or (storage.foldername(name))[1] = public.my_contractor()::text))$p$;
+  end if;
+end $$;
+
+
+-- ===== 20261211000016_schedules.sql =====
+-- V14.4: service charge schedules, apportionments and unique unit codes (from Kadri's notes, 11 Dec 2026).
+-- A building (or a whole development, such as Battersea Reach with 65 schedules and 1,400 units) has numbered schedules.
+-- Each schedule has its own budget headings with expense codes, including its reserve fund contribution.
+-- Each flat pays a percentage of every schedule it contributes to. The leaseholder sees exactly which schedules,
+-- the percentage and the amount. Every flat has a unit code that is unique across the whole company.
+
+-- Unit codes ------------------------------------------------------------------------------------------------------
+alter table public.buildings add column if not exists code text check (code is null or code ~ '^[A-Z0-9]{2,8}$');
+alter table public.units add column if not exists unit_code text check (unit_code is null or length(unit_code) between 1 and 40);
+alter table public.units add column if not exists unit_type text check (unit_type is null or length(unit_type) <= 60);
+alter table public.units add column if not exists area_sqft numeric(10,2);
+
+update public.buildings b set code = upper(left(regexp_replace(b.name, '[^A-Za-z]', '', 'g'), 3)) where b.code is null;
+-- keep building codes unique within the company
+do $$ declare r record; n int;
+begin
+  for r in select id, org_id, code from public.buildings order by created_at nulls last, id loop
+    n := 1;
+    while exists (select 1 from public.buildings x where x.org_id = r.org_id and x.code = (select code from public.buildings where id = r.id) and x.id <> r.id) loop
+      n := n + 1; update public.buildings set code = left(r.code, 3) || n where id = r.id;
+    end loop;
+  end loop;
+end $$;
+create unique index if not exists buildings_code_once on public.buildings (org_id, code);
+
+-- a new building gets a short code from its name (SAF, SPL, BAT…), numbered if the letters are taken
+create or replace function public.building_code_rules() returns trigger language plpgsql security definer set search_path = public as $$
+declare base text; n int := 1;
+begin
+  if new.code is null or trim(new.code) = '' then
+    base := upper(left(regexp_replace(coalesce(new.name, 'JFM'), '[^A-Za-z]', '', 'g') || 'XXX', 3)); new.code := base;
+    while exists (select 1 from public.buildings x where x.org_id = new.org_id and x.code = new.code and x.id <> new.id) loop n := n + 1; new.code := base || n; end loop;
+  end if;
+  new.code := upper(new.code);
+  return new;
+end $$;
+drop trigger if exists zb_building_code on public.buildings;
+create trigger zb_building_code before insert or update of code on public.buildings for each row execute function public.building_code_rules();
+
+create or replace function public.next_unit_code(b uuid, u text) returns text language sql stable security definer set search_path = public as $$
+  select coalesce((select code from public.buildings where id = b), 'JFM') || '-' ||
+         case when u ~ '^[0-9]+$' then lpad(u, 4, '0') else upper(regexp_replace(u, '[^A-Za-z0-9]+', '', 'g')) end $$;
+update public.units set unit_code = public.next_unit_code(building_id, unit) where unit_code is null;
+create unique index if not exists units_code_once on public.units (org_id, lower(unit_code));
+
+create or replace function public.unit_code_rules() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.unit_code is null or trim(new.unit_code) = '' then new.unit_code := public.next_unit_code(new.building_id, new.unit); end if;
+  new.unit_code := upper(trim(new.unit_code));
+  if exists (select 1 from public.units x where x.org_id = new.org_id and lower(x.unit_code) = lower(new.unit_code) and x.id <> new.id) then
+    raise exception 'Unit code % is already used by another flat. Every flat needs its own code.', new.unit_code;
+  end if;
+  return new;
+end $$;
+drop trigger if exists unit_code_rules on public.units;
+create trigger unit_code_rules before insert or update of unit_code, unit on public.units for each row execute function public.unit_code_rules();
+
+-- Schedules ---------------------------------------------------------------------------------------------------------
+create table if not exists public.schedules (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null references public.organisations (id),
+  building_id uuid not null references public.buildings (id) on delete cascade,
+  no int not null check (no between 1 and 200),
+  name text not null check (length(name) between 1 and 80),
+  created_at timestamptz not null default now(),
+  unique (building_id, no)
+);
+alter table public.schedules enable row level security;
+
+alter table public.budget_lines add column if not exists schedule_id uuid references public.schedules (id) on delete cascade;
+alter table public.budget_lines add column if not exists code text check (code is null or length(code) <= 20);
+alter table public.budget_lines add column if not exists grp text check (grp is null or length(grp) <= 60);
+alter table public.budget_lines add column if not exists reserve boolean not null default false;
+alter table public.budget_lines drop constraint if exists budget_lines_building_id_year_end_heading_key;
+create unique index if not exists budget_lines_once on public.budget_lines (building_id, year_end, coalesce(schedule_id, '00000000-0000-0000-0000-000000000000'::uuid), heading);
+
+create table if not exists public.apportionments (
+  org_id uuid not null references public.organisations (id),
+  building_id uuid not null references public.buildings (id) on delete cascade,
+  unit_id uuid not null references public.units (id) on delete cascade,
+  schedule_id uuid not null references public.schedules (id) on delete cascade,
+  pct numeric(12,8) not null check (pct > 0 and pct <= 100),
+  primary key (unit_id, schedule_id)
+);
+create index if not exists apportionments_building_idx on public.apportionments (building_id, schedule_id);
+alter table public.apportionments enable row level security;
+
+drop policy if exists schedules_read on public.schedules;
+create policy schedules_read on public.schedules for select to authenticated using (public.can_see_building(building_id));
+drop policy if exists schedules_write on public.schedules;
+create policy schedules_write on public.schedules for all to authenticated using (public.can_edit_building(building_id)) with check (public.can_edit_building(building_id));
+-- Staff see every flat's share; a leaseholder sees only their own flat's. Tenants never see money.
+drop policy if exists apportionments_read on public.apportionments;
+create policy apportionments_read on public.apportionments for select to authenticated using (
+  (public.is_staff() and public.can_see_building(building_id))
+  or (public.my_role() = 'leaseholder' and unit_id = (select unit_id from public.profiles where id = auth.uid())));
+drop policy if exists apportionments_write on public.apportionments;
+create policy apportionments_write on public.apportionments for all to authenticated using (public.can_edit_building(building_id)) with check (public.can_edit_building(building_id));
+grant select, insert, update, delete on public.schedules, public.apportionments to authenticated;
+
+do $$ begin
+  execute 'drop trigger if exists fill_org on public.schedules';
+  execute 'create trigger fill_org before insert on public.schedules for each row execute function public.fill_org()';
+  execute 'drop trigger if exists fill_org on public.apportionments';
+  execute 'create trigger fill_org before insert on public.apportionments for each row execute function public.fill_org()';
+  execute 'drop trigger if exists log_activity on public.schedules';
+  execute 'create trigger log_activity after insert or update or delete on public.schedules for each row execute function public.log_activity()';
+end $$;
+
+-- Which budget line an invoice part counts against: the same heading in the named schedule, or with no schedule
+-- named, the first schedule that has that heading.
+create or replace function public.budget_line_for(b uuid, ye date, h text, sched text) returns uuid language sql stable security definer set search_path = public as $$
+  select l.id from public.budget_lines l left join public.schedules s on s.id = l.schedule_id
+   where l.building_id = b and l.year_end = ye and l.heading = h
+   order by (sched is not null and s.name = sched) desc, (l.schedule_id is null) desc, s.no nulls first limit 1 $$;
+
+-- Approving an invoice adds each part to its own schedule's line (redefines the approval step of invoice_rules).
+create or replace function public.add_invoice_to_budget(v public.invoices) returns void language plpgsql security definer set search_path = public as $$
+declare p record; lid uuid;
+begin
+  for p in select x.heading, x.schedule, sum(x.amount) amount from public.invoice_parts(v) x group by x.heading, x.schedule loop
+    lid := public.budget_line_for(v.building_id, public.year_end_of(v.date), p.heading, p.schedule);
+    if lid is not null then update public.budget_lines set actual = actual + p.amount where id = lid; end if;
+  end loop;
+end $$;
+
+-- A flat's share of every schedule it pays towards, for one year.
+drop function if exists public.unit_charge(uuid, date);
+create or replace function public.unit_charge(u uuid, ye date)
+returns table (schedule_id uuid, no int, name text, pct numeric, budget numeric, reserve numeric, share numeric)
+language sql stable security definer set search_path = public as $$
+  select s.id, s.no, s.name, a.pct,
+         coalesce((select sum(l.budget) from public.budget_lines l where l.schedule_id = s.id and l.year_end = ye), 0),
+         coalesce((select sum(l.budget) from public.budget_lines l where l.schedule_id = s.id and l.year_end = ye and l.reserve), 0),
+         round(coalesce((select sum(l.budget) from public.budget_lines l where l.schedule_id = s.id and l.year_end = ye), 0) * a.pct / 100, 2)
+    from public.apportionments a join public.schedules s on s.id = a.schedule_id join public.units un on un.id = a.unit_id
+   where a.unit_id = u
+     and ((public.is_staff() and public.can_see_building(un.building_id))
+          or (public.my_role() = 'leaseholder' and u = (select unit_id from public.profiles where id = auth.uid())))
+   order by s.no $$;
+grant execute on function public.unit_charge(uuid, date) to authenticated;
+
+/* Sets up a year's schedules, budget and apportionments in one step, from the budget upload.
+   sched: [{no, name}], lines: [{no, heading, code, grp, budget, reserve}], apps: [{unit_code, no, pct}],
+   new_units: [{unit_code, unit, unit_type, area_sqft}] are created first when asked. Actual spend already recorded is kept.
+   Nothing changes unless every row is valid. */
+create or replace function public.import_budget(b uuid, ye date, sched jsonb, lines jsonb, apps jsonb, new_units jsonb)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare s jsonb; sid uuid; l jsonb; a jsonb; uid uuid; n_l int := 0; n_a int := 0; n_u int := 0; o uuid; old_actual numeric; keep jsonb;
+begin
+  if not public.can_edit_building(b) then raise exception 'Only staff on this building can change its budget.'; end if;
+  select org_id into o from public.buildings where id = b;
+  if jsonb_array_length(coalesce(sched, '[]')) = 0 then raise exception 'The upload has no schedules.'; end if;
+  if jsonb_array_length(coalesce(sched, '[]')) > 200 then raise exception 'A building can have 200 schedules at most.'; end if;
+
+  for a in select * from jsonb_array_elements(coalesce(new_units, '[]')) loop
+    insert into public.units (org_id, building_id, unit, unit_code, unit_type, area_sqft)
+    values (o, b, left(coalesce(nullif(trim(a->>'unit'), ''), a->>'unit_code'), 80), a->>'unit_code', left(a->>'unit_type', 60), nullif(a->>'area_sqft', '')::numeric);
+    n_u := n_u + 1;
+  end loop;
+
+  -- actual spend so far this year, by schedule number and heading, so it survives the new budget
+  select coalesce(jsonb_object_agg(coalesce(sc.no::text, '0') || '|' || l2.heading, l2.actual), '{}'::jsonb) into keep
+    from public.budget_lines l2 left join public.schedules sc on sc.id = l2.schedule_id where l2.building_id = b and l2.year_end = ye;
+  delete from public.budget_lines where building_id = b and year_end = ye;
+  delete from public.apportionments where building_id = b;
+
+  for s in select * from jsonb_array_elements(sched) loop
+    insert into public.schedules (org_id, building_id, no, name) values (o, b, (s->>'no')::int, left(trim(s->>'name'), 80))
+    on conflict (building_id, no) do update set name = excluded.name returning id into sid;
+  end loop;
+  delete from public.schedules where building_id = b and no not in (select (x->>'no')::int from jsonb_array_elements(sched) x)
+    and not exists (select 1 from public.budget_lines l3 where l3.schedule_id = schedules.id);
+
+  for l in select * from jsonb_array_elements(coalesce(lines, '[]')) loop
+    select id into sid from public.schedules where building_id = b and no = (l->>'no')::int;
+    if sid is null then raise exception 'Budget line "%" is for schedule %, which is not in the upload.', l->>'heading', l->>'no'; end if;
+    old_actual := coalesce((keep->>((l->>'no') || '|' || (l->>'heading')))::numeric, 0);
+    insert into public.budget_lines (org_id, building_id, year_end, schedule_id, heading, code, grp, budget, actual, reserve)
+    values (o, b, ye, sid, left(trim(l->>'heading'), 120), nullif(left(trim(coalesce(l->>'code', '')), 20), ''), nullif(left(trim(coalesce(l->>'grp', '')), 60), ''),
+            round(coalesce((l->>'budget')::numeric, 0), 2), old_actual, coalesce((l->>'reserve')::boolean, false))
+    on conflict (building_id, year_end, coalesce(schedule_id, '00000000-0000-0000-0000-000000000000'::uuid), heading)
+    do update set budget = public.budget_lines.budget + excluded.budget;
+    n_l := n_l + 1;
+  end loop;
+
+  for a in select * from jsonb_array_elements(coalesce(apps, '[]')) loop
+    select id into uid from public.units where org_id = o and building_id = b and lower(unit_code) = lower(a->>'unit_code');
+    if uid is null then raise exception 'Unit code % is not a flat in this building.', a->>'unit_code'; end if;
+    select id into sid from public.schedules where building_id = b and no = (a->>'no')::int;
+    if sid is null then raise exception 'Schedule % is not in the upload.', a->>'no'; end if;
+    insert into public.apportionments (org_id, building_id, unit_id, schedule_id, pct) values (o, b, uid, sid, (a->>'pct')::numeric)
+    on conflict (unit_id, schedule_id) do update set pct = excluded.pct;
+    n_a := n_a + 1;
+  end loop;
+
+  insert into public.activity (org_id, building_id, table_name, row_id, action, actor_id, before, after)
+  values (o, b, 'budget_lines', null, 'IMPORT', auth.uid(), null, jsonb_build_object('summary',
+    format('Budget and apportionments set up for the year ending %s: %s schedules, %s budget lines, %s flat shares%s', to_char(ye, 'FMDD Mon YYYY'), jsonb_array_length(sched), n_l, n_a,
+      case when n_u > 0 then format(', %s flats added', n_u) else '' end)));
+  return jsonb_build_object('schedules', jsonb_array_length(sched), 'lines', n_l, 'apportionments', n_a, 'units', n_u);
+end $$;
+grant execute on function public.import_budget(uuid, date, jsonb, jsonb, jsonb, jsonb) to authenticated;
+
+
+-- ===== 20261211000017_lease_schedules.sql =====
+-- V14.5: a flat's lease schedules as MyBlockman shows them (from Kadri's screenshot, 11 Dec 2026).
+-- For every schedule a flat belongs to: the method (a percentage, a fixed amount or an equal share), how often it is
+-- charged (yearly, half yearly or quarterly), and whether it is charged at all ("Unit not charged" is kept and shown).
+-- The yearly charge is split into Q1 to Q4 of the service charge year.
+
+alter table public.apportionments drop constraint if exists apportionments_pct_check;
+alter table public.apportionments add constraint apportionments_pct_check check (pct >= 0 and pct <= 100);
+alter table public.apportionments add column if not exists method text not null default 'Percentage' check (method in ('Percentage','Fixed','Equal'));
+alter table public.apportionments add column if not exists fixed numeric(12,2) check (fixed is null or fixed >= 0);
+alter table public.apportionments add column if not exists frequency text not null default 'Quarterly' check (frequency in ('Yearly','Half yearly','Quarterly'));
+alter table public.apportionments add column if not exists charged boolean not null default true;
+
+/* A flat's lease schedules for one year: method, frequency, whether charged, the lease text, the yearly charge and Q1 to Q4. */
+drop function if exists public.unit_charge(uuid, date);
+create or replace function public.unit_charge(u uuid, ye date)
+returns table (schedule_id uuid, no int, name text, method text, frequency text, charged boolean, pct numeric, fixed numeric,
+               budget numeric, reserve numeric, share numeric, q1 numeric, q2 numeric, q3 numeric, q4 numeric)
+language plpgsql stable security definer set search_path = public as $$
+declare r record; bud numeric; res numeric; sh numeric; n int; q numeric;
+begin
+  if not exists (select 1 from public.units un where un.id = u and ((public.is_staff() and public.can_see_building(un.building_id))
+       or (public.my_role() = 'leaseholder' and u = (select unit_id from public.profiles where id = auth.uid())))) then return; end if;
+  for r in select a.*, s.no s_no, s.name s_name from public.apportionments a join public.schedules s on s.id = a.schedule_id where a.unit_id = u order by s.no loop
+    select coalesce(sum(l.budget), 0), coalesce(sum(l.budget) filter (where l.reserve), 0) into bud, res from public.budget_lines l where l.schedule_id = r.schedule_id and l.year_end = ye;
+    if not r.charged then sh := 0;
+    elsif r.method = 'Fixed' then sh := coalesce(r.fixed, 0);
+    elsif r.method = 'Equal' then select count(*) into n from public.apportionments x where x.schedule_id = r.schedule_id and x.charged and x.method = 'Equal'; sh := round(bud / greatest(n, 1), 2);
+    else sh := round(bud * r.pct / 100, 2); end if;
+    schedule_id := r.schedule_id; no := r.s_no; name := r.s_name; method := r.method; frequency := r.frequency; charged := r.charged; pct := r.pct; fixed := r.fixed;
+    budget := bud; reserve := res; share := sh;
+    if r.frequency = 'Yearly' then q1 := sh; q2 := 0; q3 := 0; q4 := 0;
+    elsif r.frequency = 'Half yearly' then q1 := round(sh / 2, 2); q2 := 0; q3 := sh - round(sh / 2, 2); q4 := 0;
+    else q := round(sh / 4, 2); q1 := q; q2 := q; q3 := q; q4 := sh - 3 * q; end if;
+    return next;
+  end loop;
+end $$;
+grant execute on function public.unit_charge(uuid, date) to authenticated;
+
+/* Staff set a flat's lease schedules in one step ("Edit unit lease schedules"). rows: [{schedule_id, method, pct, fixed, frequency, charged}].
+   A schedule left out is removed from the flat. Every change is kept in the history. */
+create or replace function public.save_unit_schedules(u uuid, rows jsonb) returns int language plpgsql security definer set search_path = public as $$
+declare b uuid; o uuid; x jsonb; n int := 0; before jsonb;
+begin
+  select building_id, org_id into b, o from public.units where id = u;
+  if b is null then raise exception 'Flat not found.'; end if;
+  if not public.can_edit_building(b) then raise exception 'Only staff on this building can change its lease schedules.'; end if;
+  select coalesce(jsonb_agg(to_jsonb(a) - 'org_id' - 'building_id'), '[]'::jsonb) into before from public.apportionments a where a.unit_id = u;
+  for x in select * from jsonb_array_elements(coalesce(rows, '[]')) loop
+    if not exists (select 1 from public.schedules s where s.id = (x->>'schedule_id')::uuid and s.building_id = b) then raise exception 'That schedule is not on this building.'; end if;
+    if coalesce(x->>'method', 'Percentage') = 'Percentage' and coalesce((x->>'pct')::numeric, 0) <= 0 and coalesce((x->>'charged')::boolean, true) then raise exception 'Enter the percentage for each schedule that is charged.'; end if;
+    if x->>'method' = 'Fixed' and coalesce((x->>'fixed')::numeric, -1) < 0 then raise exception 'Enter the fixed yearly amount.'; end if;
+  end loop;
+  delete from public.apportionments where unit_id = u and schedule_id not in (select (e->>'schedule_id')::uuid from jsonb_array_elements(coalesce(rows, '[]')) e);
+  for x in select * from jsonb_array_elements(coalesce(rows, '[]')) loop
+    insert into public.apportionments (org_id, building_id, unit_id, schedule_id, pct, method, fixed, frequency, charged)
+    values (o, b, u, (x->>'schedule_id')::uuid, coalesce((x->>'pct')::numeric, 0), coalesce(x->>'method', 'Percentage'), (x->>'fixed')::numeric,
+            coalesce(x->>'frequency', 'Quarterly'), coalesce((x->>'charged')::boolean, true))
+    on conflict (unit_id, schedule_id) do update set pct = excluded.pct, method = excluded.method, fixed = excluded.fixed, frequency = excluded.frequency, charged = excluded.charged;
+    n := n + 1;
+  end loop;
+  insert into public.activity (org_id, building_id, table_name, row_id, action, actor_id, before, after)
+  values (o, b, 'apportionments', u, 'update', auth.uid(), jsonb_build_object('schedules', before),
+          jsonb_build_object('schedules', coalesce(rows, '[]'), 'summary', format('Lease schedules updated for %s', (select coalesce(unit_code, unit) from public.units where id = u))));
+  return n;
+end $$;
+grant execute on function public.save_unit_schedules(uuid, jsonb) to authenticated;
+
+-- The budget upload also takes how often each share is charged (default quarterly).
+create or replace function public.import_frequency(b uuid, freq text) returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.can_edit_building(b) then raise exception 'Only staff on this building can change its budget.'; end if;
+  if freq not in ('Yearly','Half yearly','Quarterly') then raise exception 'Choose yearly, half yearly or quarterly.'; end if;
+  update public.apportionments set frequency = freq where building_id = b;
+end $$;
+grant execute on function public.import_frequency(uuid, text) to authenticated;
+
+
+-- ===== 20261211000018_year_end.sql =====
+-- V14.6: each building has its own service charge year end, set by the terms of its lease (Kadri, 11 Dec 2026).
+-- Battersea Reach and Tamesis Place run January to December; others differ. The year always ends on the last day of a month.
+-- Budgets, spend, approvals, statements and demands all follow the building's own year.
+
+alter table public.buildings add column if not exists ye_month int not null default 3 check (ye_month between 1 and 12);
+update public.buildings set ye_month = case lower(split_part(coalesce(year_end, ''), ' ', 2))
+  when 'january' then 1 when 'february' then 2 when 'march' then 3 when 'april' then 4 when 'may' then 5 when 'june' then 6
+  when 'july' then 7 when 'august' then 8 when 'september' then 9 when 'october' then 10 when 'november' then 11 when 'december' then 12 else 3 end;
+
+/** The last day of the service charge year that contains date d, for a year ending in month m. */
+create or replace function public.year_end_m(d date, m int) returns date language sql immutable as $$
+  select (make_date(extract(year from d)::int + case when extract(month from d) > m then 1 else 0 end, m, 1) + interval '1 month - 1 day')::date $$;
+/** The same, for a building. */
+create or replace function public.year_end_for(b uuid, d date) returns date language sql stable security definer set search_path = public as $$
+  select public.year_end_m(d, coalesce((select ye_month from public.buildings where id = b), 3)) $$;
+grant execute on function public.year_end_m(date, int), public.year_end_for(uuid, date) to authenticated;
+
+-- Approving an invoice counts it in its building's own year.
+create or replace function public.add_invoice_to_budget(v public.invoices) returns void language plpgsql security definer set search_path = public as $$
+declare p record; lid uuid;
+begin
+  for p in select x.heading, x.schedule, sum(x.amount) amount from public.invoice_parts(v) x group by x.heading, x.schedule loop
+    lid := public.budget_line_for(v.building_id, public.year_end_for(v.building_id, v.date), p.heading, p.schedule);
+    if lid is not null then update public.budget_lines set actual = actual + p.amount where id = lid; end if;
+  end loop;
+end $$;
+
+-- What a leaseholder sees spent: this service charge year of their own building.
+drop function if exists public.building_spend(uuid);
+create or replace function public.building_spend(b uuid)
+returns table (heading text, supplier text, description text, amount numeric, date date, schedule text)
+language sql stable security definer set search_path = public as $$
+  select coalesce(x->>'heading', i.heading), i.supplier, i.description, coalesce((x->>'amount')::numeric, i.amount), i.date, nullif(trim(coalesce(x->>'schedule', '')), '')
+    from public.invoices i left join lateral jsonb_array_elements(case when jsonb_typeof(i.splits) = 'array' then i.splits else '[]'::jsonb end) x on true
+   where i.building_id = b and i.status in ('Approved','Paid') and i.date > public.year_end_for(b, current_date) - interval '1 year'
+     and public.my_role() = 'leaseholder' and public.can_see_building(b)
+   order by i.date desc $$;
+
+/* Sets a building's year end. Budget years already on the platform move with it: the current year becomes the year
+   ending on the new date, and each earlier year the one before. Kept in the history. */
+create or replace function public.set_year_end(b uuid, m int) returns date language plpgsql security definer set search_path = public as $$
+declare old_m int; o uuid; cur date; r record;
+begin
+  if not public.can_edit_building(b) then raise exception 'Only staff on this building can change its year end.'; end if;
+  if m is null or m < 1 or m > 12 then raise exception 'Choose the month the service charge year ends.'; end if;
+  select ye_month, org_id into old_m, o from public.buildings where id = b;
+  if old_m = m then return public.year_end_m(current_date, m); end if;
+  cur := public.year_end_m(current_date, m);
+  -- relabel each budget year, newest first, so nothing clashes on the way
+  create temporary table if not exists _ye_map (old date, new date) on commit drop; delete from _ye_map;
+  insert into _ye_map select y, (cur - make_interval(years => (rank() over (order by y desc))::int - 1))::date
+    from (select distinct year_end y from public.budget_lines where building_id = b and year_end <= public.year_end_m(current_date, old_m)) t;
+  update public.budget_lines l set year_end = l.year_end + interval '400 years' where building_id = b and year_end in (select old from _ye_map);
+  update public.budget_lines l set year_end = mp.new from _ye_map mp where l.building_id = b and l.year_end = (mp.old + interval '400 years')::date;
+  update public.accounts_versions v set year_end = mp.new from _ye_map mp where v.building_id = b and v.year_end = mp.old;
+  update public.buildings set ye_month = m, year_end = to_char(make_date(2000, m, 1) + interval '1 month - 1 day', 'FMDD FMMonth') where id = b;
+  insert into public.activity (org_id, building_id, table_name, row_id, action, actor_id, before, after)
+  values (o, b, 'buildings', b, 'update', auth.uid(), jsonb_build_object('ye_month', old_m),
+          jsonb_build_object('ye_month', m, 'summary', format('Service charge year end changed to %s', to_char(cur, 'FMDD FMMonth'))));
+  return cur;
+end $$;
+grant execute on function public.set_year_end(uuid, int) to authenticated;
+
+
+-- ===== seed.sql =====
+-- Demo data, the same fictional buildings and figures as V13. People are created by scripts/demo-users.mjs.
+insert into public.organisations (id, name) values ('00000000-0000-0000-0000-00000000a001', 'JFM Management') on conflict do nothing;
+
+insert into public.clients (id, org_id, name, kind) values
+ ('00000000-0000-0000-0000-0000000c0001','00000000-0000-0000-0000-00000000a001','Saffron Square RMC Ltd','Residents management company'),
+ ('00000000-0000-0000-0000-0000000c0002','00000000-0000-0000-0000-00000000a001','Northfield Estates','Freeholder'),
+ ('00000000-0000-0000-0000-0000000c0003','00000000-0000-0000-0000-00000000a001','Garrick Housing Association','Housing association')
+on conflict do nothing;
+
+with names(i, name, client) as (values
+ (0,'Saffron Square','00000000-0000-0000-0000-0000000c0001'),(1,'Spline Place','00000000-0000-0000-0000-0000000c0002'),
+ (2,'Beta Road','00000000-0000-0000-0000-0000000c0002'),(3,'Blue Lion Place','00000000-0000-0000-0000-0000000c0002'),
+ (4,'Horton Kirby','00000000-0000-0000-0000-0000000c0002'),(5,'Garrick Hendon','00000000-0000-0000-0000-0000000c0003'),
+ (6,'Glen Eagle Heights','00000000-0000-0000-0000-0000000c0003'),(7,'Hamilton Court','00000000-0000-0000-0000-0000000c0003'),
+ (8,'Park View Estate','00000000-0000-0000-0000-0000000c0003'))
+insert into public.buildings (id, org_id, client_id, name, units_count, reserve, inbox_email)
+select ('00000000-0000-0000-0000-0000000b000' || i)::uuid, '00000000-0000-0000-0000-00000000a001', client::uuid, name,
+       24 + ((i*13+3) % 5) * 8, (24 + ((i*13+3) % 5) * 8) * (900 + i*60),
+       lower(replace(name,' ','')) || '@jfm.example'
+from names on conflict do nothing;
+
+-- flats
+with sur(k, s) as (select ordinality - 1, s from unnest(array['Hughes','Okafor','Lindqvist','Barros','Nowak','Adeyemi','Castell','Whitlock','Rahman','Fenwick','Marlow','Osei','Draper','Kovacs','Ibarra','Thorne','Mensah','Radley','Suzuki','Pell']) with ordinality s),
+     b as (select id, units_count, (right(id::text,1))::int as i from public.buildings where org_id = '00000000-0000-0000-0000-00000000a001')
+insert into public.units (org_id, building_id, unit, leaseholder, tenant, balance, lease_start, lease_term, ground_rent)
+select '00000000-0000-0000-0000-00000000a001', b.id, n::text,
+       (select s from sur where k = (n*7 + b.i*3) % 20),
+       case when (n + b.i) % 4 = 0 then (select s from sur where k = (n*3 + b.i + 5) % 20) end,
+       case when (n*5 + b.i) % 11 = 0 then 300 + ((n*97 + b.i*41) % 14) * 85 else 0 end,
+       make_date(1985 + ((n*7 + b.i) % 35), 1 + ((n + b.i) % 12), 1),
+       (array[99,125,999,99])[1 + ((n + b.i) % 4)],
+       (array[250,100,0,350])[1 + ((n + b.i) % 4)]
+from b, generate_series(1, b.units_count) n
+on conflict do nothing;
+
+update public.units set leaseholder = 'Patel', tenant = null, balance = 612
+ where building_id = '00000000-0000-0000-0000-0000000b0000' and unit = '42';
+update public.units set leaseholder = 'Okafor', tenant = 'Reed', balance = 0
+ where building_id = '00000000-0000-0000-0000-0000000b0000' and unit = '18';
+
+-- service charge budget for the year ending 31 March 2027
+with heads(k, head, p) as (values (0,'Cleaning and grounds',.16),(1,'Repairs and maintenance',.22),(2,'Lifts',.09),(3,'Utilities',.14),(4,'Insurance',.18),(5,'Fire and safety',.08),(6,'Management fee',.13)),
+     b as (select id, units_count, (right(id::text,1))::int as i from public.buildings where org_id = '00000000-0000-0000-0000-00000000a001')
+insert into public.budget_lines (org_id, building_id, year_end, heading, budget, actual)
+select '00000000-0000-0000-0000-00000000a001', b.id, date '2027-03-31', heads.head,
+       round(b.units_count*(2100+b.i*90)*heads.p/100)*100,
+       round(round(b.units_count*(2100+b.i*90)*heads.p/100)*100 * (.6 + ((b.i + heads.k*3) % 6)*.1) / 10) * 10
+from b, heads on conflict do nothing;
+
+-- works
+insert into public.tasks (org_id, building_id, ref, title, category, priority, stage, due, visibility, description, internal_note) values
+ ('00000000-0000-0000-0000-00000000a001','00000000-0000-0000-0000-0000000b0000','T101','Communal water ingress investigation','Maintenance','Critical',3,current_date-17,'Residents','Contractor instructed; attendance date not confirmed.','Recurring water ingress. Check electrical safety before attendance.'),
+ ('00000000-0000-0000-0000-00000000a001','00000000-0000-0000-0000-0000000b0000','T102','Fire door inspection evidence','Compliance','High',1,current_date-15,'Internal','Awaiting evidence review.','Certificate missing from register; compliance not verified.'),
+ ('00000000-0000-0000-0000-00000000a001','00000000-0000-0000-0000-0000000b0000','T103','Lift repair quotation','Maintenance','Medium',2,current_date+9,'Residents','Quotation review underway; no works date confirmed.','Compare contractor quotes before approval.'),
+ ('00000000-0000-0000-0000-00000000a001','00000000-0000-0000-0000-0000000b0001','T104','Communal lighting replacement','Maintenance','Medium',2,current_date+8,'Residents','Replacement parts under review.','Await contractor specification.'),
+ ('00000000-0000-0000-0000-00000000a001','00000000-0000-0000-0000-0000000b0000','T105','Service charge variance review','Finance','Low',1,current_date+12,'Internal','Budget query being reviewed.','Finance records restricted.'),
+ ('00000000-0000-0000-0000-00000000a001','00000000-0000-0000-0000-0000000b0002','T106','Gutter clearance','Maintenance','High',0,current_date-8,'Residents','Being arranged with the contractor.',null),
+ ('00000000-0000-0000-0000-00000000a001','00000000-0000-0000-0000-0000000b0003','T107','Entry phone fault','Maintenance','Medium',1,current_date-2,'Residents','Being arranged with the contractor.',null),
+ ('00000000-0000-0000-0000-00000000a001','00000000-0000-0000-0000-0000000b0004','T108','Bin store door repair','Maintenance','Medium',2,current_date+4,'Residents','Being arranged with the contractor.',null),
+ ('00000000-0000-0000-0000-00000000a001','00000000-0000-0000-0000-0000000b0005','T109','Roof inspection after storm','Maintenance','High',3,current_date+10,'Residents','Being arranged with the contractor.',null),
+ ('00000000-0000-0000-0000-00000000a001','00000000-0000-0000-0000-0000000b0006','T110','Car park gate service','Maintenance','Medium',0,current_date+16,'Residents','Being arranged with the contractor.',null),
+ ('00000000-0000-0000-0000-00000000a001','00000000-0000-0000-0000-0000000b0007','T111','Stairwell redecoration','Maintenance','Medium',1,current_date+22,'Residents','Being arranged with the contractor.',null),
+ ('00000000-0000-0000-0000-00000000a001','00000000-0000-0000-0000-0000000b0008','T112','Garden boundary fence','Maintenance','High',2,current_date+28,'Residents','Being arranged with the contractor.',null)
+on conflict do nothing;
+
+-- V14 alpha 2: compliance register, assets, key dates, site information
+with items(k, item) as (values (0,'Fire risk assessment'),(1,'Lift thorough examination'),(2,'Communal electrical inspection'),(3,'Water hygiene risk assessment'),(4,'Asbestos survey review'),(5,'Buildings insurance renewal'),(6,'Fire door inspection')),
+     b as (select id, (right(id::text,1))::int as i from public.buildings where org_id = '00000000-0000-0000-0000-00000000a001')
+insert into public.compliance (org_id, building_id, item, due)
+select '00000000-0000-0000-0000-00000000a001', b.id, items.item, current_date + (((b.i*37 + items.k*53) % 300) - 35)
+from b, items on conflict do nothing;
+update public.compliance set due = null where item = 'Fire door inspection' and building_id = '00000000-0000-0000-0000-0000000b0000';
+
+with a(k, name, cat, loc, make, months, con) as (values
+ (0,'Passenger lift','Lift','Core A, all floors','Otis Gen2',12,'Northway Lifts'),(1,'Fire alarm system','Fire safety','Panel in main lobby','Gent Vigilon',6,'Sentinel Fire'),
+ (2,'Emergency lighting','Fire safety','All stairwells and corridors','Mixed',12,'Sentinel Fire'),(3,'Smoke ventilation (AOV)','Fire safety','Top of each stairwell','SE Controls',12,'Sentinel Fire'),
+ (4,'Door entry system','Security and access','Main entrance','Comelit',12,'Secure Access Ltd'),(5,'Booster pump set','Heating and water','Basement plant room','Grundfos',12,'Aqua Services'),
+ (6,'CCTV','Security and access','Entrance, car park, bin store','Hikvision',12,'Secure Access Ltd'),(7,'Car park gate','Security and access','Car park entrance','FAAC',6,'Gatekeepers UK')),
+     b as (select id, units_count, (right(id::text,1))::int as i from public.buildings where org_id = '00000000-0000-0000-0000-00000000a001')
+insert into public.assets (org_id, building_id, name, category, location, make, installed, last_service, interval_months, contractor, condition)
+select '00000000-0000-0000-0000-00000000a001', b.id, a.name, a.cat, a.loc, a.make, make_date(2008 + ((b.i + a.k) % 12), 1 + a.k % 9, 1),
+       current_date - (((b.i*41) % 200) + 40) - (a.k % 4) * (a.months/4) * 30, a.months, a.con,
+       (array['Good','Good','Fair','Good','Poor'])[1 + ((b.i + a.k) % 5)]
+from b, a where a.k <> 0 or b.units_count > 30;
+
+with d(k, what, plus) as (values (0,'Buildings insurance renewal',12),(1,'Budget to leaseholders',60),(2,'Service charge year end',113),(3,'AGM',40)),
+     b as (select id, (right(id::text,1))::int as i from public.buildings where org_id = '00000000-0000-0000-0000-00000000a001')
+insert into public.key_dates (org_id, building_id, what, date, every)
+select '00000000-0000-0000-0000-00000000a001', b.id, d.what, current_date + d.plus + b.i * 9, 'year' from b, d;
+
+update public.buildings b set site = jsonb_build_object(
+  'address', (10 + (right(b.id::text,1))::int * 7) || ' ' || split_part(b.name,' ',1) || ' Road, London',
+  'bins', (array['Monday','Tuesday','Wednesday','Thursday','Friday'])[1 + (right(b.id::text,1))::int % 5] || ' morning',
+  'meters', 'Ground floor plant room', 'stopcock', 'Basement plant room, left of the door', 'alarm', 'Main entrance lobby',
+  'assembly', 'Front car park', 'parking', 'Residents only, permits required')
+where org_id = '00000000-0000-0000-0000-00000000a001' and site = '{}'::jsonb;
+
+-- V14 alpha 3: demo contact details for every flat (fictional)
+update public.units u set details = jsonb_build_object(
+  'lh_phone', '07700 9' || lpad(((u.unit::int * 37 + length(u.leaseholder)) % 100000)::text, 5, '0'),
+  'lh_email', lower(coalesce(u.leaseholder,'owner')) || '.flat' || u.unit || '@example.com',
+  'lh_addr', case when u.tenant is not null then (12 + u.unit::int) || ' Elm Grove, London' else '' end,
+  't_phone', case when u.tenant is not null then '07700 8' || lpad(((u.unit::int * 53) % 100000)::text, 5, '0') else '' end,
+  't_email', case when u.tenant is not null then lower(u.tenant) || '.flat' || u.unit || '@example.com' else '' end,
+  'occ', 1 + (u.unit::int % 4),
+  'help', case when u.unit::int % 13 = 0 then 'yes' else 'no' end,
+  'help_note', case when u.unit::int % 13 = 0 then 'Uses a wheelchair. Needs help on the stairs.' else '' end,
+  'ec_name', 'Contact for flat ' || u.unit, 'ec_rel', (array['Daughter','Son','Partner','Friend'])[1 + u.unit::int % 4],
+  'ec_phone', '07700 7' || lpad(((u.unit::int * 71) % 100000)::text, 5, '0'))
+where u.org_id = '00000000-0000-0000-0000-00000000a001' and u.details = '{}'::jsonb;
+
+-- V14 alpha 4: contractors, previous years' accounts, invoices and orders (all fictional)
+insert into public.contractors (org_id, name, trade, email, phone, insurance_expiry) values
+ ('00000000-0000-0000-0000-00000000a001','Northway Lifts','Lifts','jobs@northwaylifts.example','020 7946 0101', current_date + 200),
+ ('00000000-0000-0000-0000-00000000a001','Sentinel Fire','Fire safety','service@sentinelfire.example','020 7946 0102', current_date + 20),
+ ('00000000-0000-0000-0000-00000000a001','ClearFlow Drainage','Drainage','office@clearflow.example','020 7946 0103', current_date + 300),
+ ('00000000-0000-0000-0000-00000000a001','Brightside Cleaning','Cleaning','team@brightside.example','020 7946 0104', current_date + 150),
+ ('00000000-0000-0000-0000-00000000a001','Secure Access Ltd','Security and access','help@secureaccess.example','020 7946 0105', current_date - 10)
+on conflict do nothing;
+
+with b as (select id, (right(id::text,1))::int as i from public.buildings where org_id = '00000000-0000-0000-0000-00000000a001'),
+     cur as (select * from public.budget_lines where year_end = date '2027-03-31'),
+     yrs(k) as (values (1),(2),(3))
+insert into public.budget_lines (org_id, building_id, year_end, heading, budget, actual)
+select cur.org_id, cur.building_id, make_date(2027 - yrs.k, 3, 31), cur.heading,
+       round(cur.budget / power(1.05, yrs.k) / 10) * 10,
+       round(cur.budget / power(1.05, yrs.k) * (1 + ((b.i*7 + length(cur.heading)*13 + yrs.k*5) % 17 - 8) / 100.0) / 10) * 10
+from cur join b on b.id = cur.building_id, yrs
+on conflict do nothing;
+
+-- V14 alpha 5: each building's client money account (fictional details)
+insert into public.bank_accounts (building_id, org_id, bank, account_name, sort_code, account_no, opening_balance, opening_date)
+select b.id, b.org_id, 'Barclays', 'JFM Client Account re ' || b.name, '20-45-' || lpad((10 + (right(b.id::text,1))::int)::text, 2, '0'),
+       lpad((40112200 + (right(b.id::text,1))::int * 1313)::text, 8, '0'), 15000 + (right(b.id::text,1))::int * 2500, current_date - 60
+from public.buildings b where b.org_id = '00000000-0000-0000-0000-00000000a001' on conflict do nothing;
+
+-- V14 alpha 7: a few emails in each building inbox (fictional)
+with b as (select id, name, (right(id::text,1))::int as i from public.buildings where org_id = '00000000-0000-0000-0000-00000000a001'),
+     m(k, who, email, subject, body, mins) as (values
+ (0,'Priya Patel','patel.flat42@example.com','Leak in the bin store','Hi, water is coming through the bin store ceiling again after the rain. Also the light by the stairs on the 3rd floor is out. Thanks for fixing the gate last week.', 50),
+ (1,'Northway Lifts','jobs@northwaylifts.example','Lift service visit','Our engineer will attend on Thursday for the routine service. Please arrange access to the motor room.', 300),
+ (2,'Jane Hollis','jane@saffron.example','Budget for next year','Could you send a copy of next year''s draft budget before the board meeting?', 1500))
+insert into public.emails (org_id, building_id, dir, from_name, from_email, subject, body, status, created_at)
+select '00000000-0000-0000-0000-00000000a001', b.id, 'in', m.who, m.email, m.subject, m.body, 'Received', now() - make_interval(mins => m.mins + b.i * 37)
+from b, m;
+
+-- Legal matters (alpha 13)
+insert into public.legal_matters (org_id, building_id, type, title, stage, next_action, note, created_by)
+select '00000000-0000-0000-0000-00000000a001', b.id, x.type, x.title, x.stage, current_date + x.plus, x.note, null
+from public.buildings b join (values
+  ('Saffron Square','Section 20','Lift replacement major works',1,21,'Two estimates received. Observation period running.'),
+  ('Saffron Square','Arrears recovery','Flat 12 service charge arrears',1,10,'Letter before action sent. Solicitor instructed.'),
+  ('Spline Place','Insurance claim','Escape of water, flat 7 leaking to flat 3',2,7,'Loss adjuster visited. Waiting for the report.')
+) as x(bname, type, title, stage, plus, note) on b.name = x.bname;
+
+-- V14.1: live contracts for every building, linked to compliance, and this year's invoices with numbers (all fictional)
+with b as (select id, org_id, name, (right(id::text,1))::int as i from public.buildings where org_id = '00000000-0000-0000-0000-00000000a001'),
+     c(k, con, service, heading, value, renewal, starts, ends, notice) as (values
+  (0, 'Northway Lifts', 'Lift maintenance and breakdown cover', 'Lifts', 4200, 'Fixed term', -300, 65, 90),
+  (1, 'Sentinel Fire', 'Fire alarm and emergency lighting servicing', 'Fire and safety', 3100, 'Fixed term', -200, 165, 60),
+  (2, 'Brightside Cleaning', 'Communal cleaning and grounds', 'Cleaning and grounds', 14400, 'Rolls monthly', -500, null, 30),
+  (3, 'ClearFlow Drainage', 'Drainage and water hygiene', 'Repairs and maintenance', 2600, 'Rolls yearly', -400, 330, 90),
+  (4, 'Secure Access Ltd', 'Door entry and CCTV maintenance', 'Repairs and maintenance', 1800, 'Fixed term', -700, 30, 60))
+insert into public.contracts (org_id, building_id, contractor_id, service, ref, heading, start_date, end_date, renewal, notice_days, annual_value, contact_name, contact_phone, contact_email)
+select b.org_id, b.id, k.id, c.service, 'CT-' || upper(left(replace(b.name, ' ', ''), 3)) || '-' || lpad((c.k + 1)::text, 2, '0'), c.heading,
+       current_date + c.starts - b.i * 11, case when c.ends is null then null else current_date + c.ends + ((b.i * 37 + c.k * 23) % 5) * 40 - case when b.i = 2 and c.k = 3 then 400 else 0 end end,
+       c.renewal, c.notice, round(c.value * (1 + b.i * 0.04)), k.name || ' office', k.phone, k.email
+from b cross join c join public.contractors k on k.name = c.con and k.org_id = b.org_id
+where not exists (select 1 from public.contracts x where x.building_id = b.id and x.service = c.service);
+
+update public.compliance cp set contract_id = ct.id
+from public.contracts ct
+where ct.building_id = cp.building_id and cp.contract_id is null and (
+  (cp.item = 'Lift thorough examination' and ct.service like 'Lift%') or
+  (cp.item in ('Fire risk assessment', 'Fire door inspection') and ct.service like 'Fire alarm%') or
+  (cp.item = 'Water hygiene risk assessment' and ct.service like 'Drainage%'));
+
+-- Invoices entered before the platform's rules existed for them: added straight as approved and paid, without changing spent to date.
+alter table public.purchase_orders disable trigger user;
+alter table public.invoices disable trigger user;
+with b as (select id, org_id, name, (right(id::text,1))::int as i from public.buildings where org_id = '00000000-0000-0000-0000-00000000a001'),
+     w(k, con, heading, scope, amount, days) as (values
+  (0, 'Northway Lifts', 'Lifts', 'Replace lift landing door operator, 3rd floor', 1450, 95),
+  (1, 'ClearFlow Drainage', 'Repairs and maintenance', 'Clear and CCTV survey of the main drain run', 980, 60),
+  (2, 'Sentinel Fire', 'Fire and safety', 'Replace 6 emergency lighting units in stairwell B', 1260, 40))
+insert into public.purchase_orders (org_id, building_id, ref, contractor_id, scope, heading, amount, needed_by, status, created_at, lines, quote_ref, invoice_to)
+select b.org_id, b.id, (23400 + b.i * 3 + w.k)::text, k.id, w.scope, w.heading, w.amount + b.i * 40, current_date - w.days + 14, 'Invoiced', now() - make_interval(days => w.days),
+       jsonb_build_array(jsonb_build_object('d', w.scope, 'qty', 1, 'price', w.amount + b.i * 40)), 'Q' || (200 + b.i * 9 + w.k)::text, (select c.name from public.clients c join public.buildings bb on bb.client_id = c.id where bb.id = b.id)
+from b cross join w join public.contractors k on k.name = w.con and k.org_id = b.org_id
+where not exists (select 1 from public.purchase_orders x where x.building_id = b.id and x.scope = w.scope);
+
+with b as (select id, org_id, name, (right(id::text,1))::int as i from public.buildings where org_id = '00000000-0000-0000-0000-00000000a001'),
+     v(k, supplier, heading, descr, amount, days, po_scope) as (values
+  (0, 'Brightside Cleaning', 'Cleaning and grounds', 'Communal cleaning, October', 1200, 62, null),
+  (1, 'Brightside Cleaning', 'Cleaning and grounds', 'Communal cleaning, November', 1200, 32, null),
+  (2, 'Brightside Cleaning', 'Cleaning and grounds', 'Window cleaning, common parts', 380, 18, null),
+  (3, 'Northway Lifts', 'Lifts', 'Quarterly lift service', 1050, 70, null),
+  (4, 'Northway Lifts', 'Lifts', 'Works order: landing door operator', 1450, 80, 'Replace lift landing door operator, 3rd floor'),
+  (5, 'ClearFlow Drainage', 'Repairs and maintenance', 'Works order: drain clear and CCTV survey', 980, 45, 'Clear and CCTV survey of the main drain run'),
+  (6, 'Secure Access Ltd', 'Repairs and maintenance', 'Door entry fault, fob reader replaced', 420, 25, null),
+  (7, 'Sentinel Fire', 'Fire and safety', 'Six monthly fire alarm service', 640, 50, null),
+  (8, 'Sentinel Fire', 'Fire and safety', 'Works order: emergency lighting units', 1260, 26, 'Replace 6 emergency lighting units in stairwell B'),
+  (9, 'British Gas Business', 'Utilities', 'Landlord supply electricity, quarter', 2310, 40, null),
+  (10, 'Thames Water', 'Utilities', 'Communal water supply', 690, 55, null),
+  (11, 'Aviva Insurance', 'Insurance', 'Buildings insurance, first instalment', 4800, 120, null),
+  (12, 'JFM Management', 'Management fee', 'Management fee, quarter 2', 2025, 70, null),
+  (13, 'JFM Management', 'Management fee', 'Management fee, quarter 3', 2025, 8, null))
+insert into public.invoices (org_id, building_id, supplier, contractor_id, po_id, heading, description, amount, date, status, decided_at, paid_on, inv_no, created_at)
+select b.org_id, b.id, v.supplier, k.id, po.id, v.heading, v.descr, coalesce(po.amount, v.amount + b.i * 15), current_date - v.days, 'Paid', now() - make_interval(days => v.days - 2), current_date - v.days + 10,
+       upper(left(regexp_replace(v.supplier, '[^A-Za-z]', '', 'g'), 3)) || '-' || (2600 + b.i * 97 + v.k * 13)::text, now() - make_interval(days => v.days)
+from b cross join v
+left join public.contractors k on k.name = v.supplier and k.org_id = b.org_id
+left join public.purchase_orders po on po.building_id = b.id and po.scope = v.po_scope
+where not exists (select 1 from public.invoices x where x.building_id = b.id and x.description = v.descr);
+alter table public.invoices enable trigger user;
+alter table public.purchase_orders enable trigger user;
+
+-- V14.1: buildings insurance policies, held as contracts with the insurer and linked to the renewal in compliance (fictional)
+insert into public.contractors (org_id, name, trade, email, phone, insurance_expiry) values
+ ('00000000-0000-0000-0000-00000000a001','Aviva Insurance','Insurance','commercial@aviva.example','0800 015 1498', null)
+on conflict do nothing;
+insert into public.contracts (org_id, building_id, contractor_id, service, ref, heading, start_date, end_date, renewal, notice_days, annual_value, contact_name, contact_phone, contact_email, notes)
+select b.org_id, b.id, k.id, 'Buildings insurance policy', 'AV-' || (480100 + (right(b.id::text,1))::int * 731)::text, 'Insurance',
+       coalesce(cp.due, current_date + 120) - 365, coalesce(cp.due, current_date + 120), 'Fixed term', 60, round(b.units_count * 310 * (1 + (right(b.id::text,1))::int * 0.03)),
+       'Hollis Broking, Sam Carter', '020 7946 0190', 'renewals@hollisbroking.example', 'Placed through Hollis Broking. Reinstatement value checked at last renewal.'
+from public.buildings b join public.contractors k on k.org_id = b.org_id and k.name = 'Aviva Insurance'
+left join public.compliance cp on cp.building_id = b.id and cp.item = 'Buildings insurance renewal'
+where b.org_id = '00000000-0000-0000-0000-00000000a001' and not exists (select 1 from public.contracts x where x.building_id = b.id and x.service = 'Buildings insurance policy');
+update public.compliance cp set contract_id = ct.id from public.contracts ct
+where ct.building_id = cp.building_id and cp.item = 'Buildings insurance renewal' and ct.service = 'Buildings insurance policy' and cp.contract_id is null;
+
+-- V14.1: a few invoices waiting for a decision, so Approvals has work in it (fictional)
+alter table public.invoices disable trigger user;
+with b as (select id, org_id, (right(id::text,1))::int as i from public.buildings where org_id = '00000000-0000-0000-0000-00000000a001'),
+     a(k, supplier, heading, descr, amount, days, big) as (values
+  (0, 'Brightside Cleaning', 'Cleaning and grounds', 'Communal cleaning, December', 1200, 3, false),
+  (1, 'ClearFlow Drainage', 'Repairs and maintenance', 'Gully clearance after the storm', 465, 2, false),
+  (2, 'Northway Lifts', 'Lifts', 'Lift car door replacement, both doors', 7850, 4, true))
+insert into public.invoices (org_id, building_id, supplier, contractor_id, heading, description, amount, date, status, approver_id, inv_no, created_at)
+select b.org_id, b.id, a.supplier, k.id, a.heading, a.descr, a.amount + b.i * 20, current_date - a.days, 'Awaiting approval',
+       case when a.big then (select id from public.profiles where role = 'ceo' and org_id = b.org_id limit 1) end,
+       upper(left(regexp_replace(a.supplier, '[^A-Za-z]', '', 'g'), 3)) || '-' || (3100 + b.i * 41 + a.k * 7)::text, now() - make_interval(days => a.days)
+from b cross join a left join public.contractors k on k.name = a.supplier and k.org_id = b.org_id
+where (not a.big or b.i = 0) and not exists (select 1 from public.invoices x where x.building_id = b.id and x.description = a.descr);
+alter table public.invoices enable trigger user;
+
+-- V14.3: contractor records: contact, cover, health and safety, certificates and workers (all fictional)
+update public.contractors c set
+  details = jsonb_build_object('contact', d.contact, 'address', d.addr, 'areas', d.areas,
+    'ins', jsonb_build_object('insurer', d.insurer, 'policy', d.policy, 'pl_cover', d.pl, 'pl_expiry', c.insurance_expiry, 'el_cover', 10000000, 'el_expiry', current_date + d.el),
+    'hs', jsonb_build_object('policy_date', current_date - 150, 'rams', true, 'method', true, 'training', 'CSCS cards for all site staff', 'audit', current_date - 80, 'accidents', 'None in the last 12 months'),
+    'certs', d.certs),
+  workers = d.workers
+from (values
+  ('Northway Lifts', 'Ravi Shah', 'Unit 4, Brent Trade Park, London NW10 7QA', 'North and West London, Hertfordshire', 'Aviva', 'PL 40210', 10000000, 90,
+    '[{"name":"LEIA member","number":"LEIA 2231"},{"name":"CHAS accreditation","number":"CHAS 88123"}]'::jsonb,
+    '[{"name":"Ravi Shah","role":"Lead engineer","phone":"07700 900101","card":"CSCS 4410221"},{"name":"Jon Pike","role":"Lift engineer","phone":"07700 900102","card":"CSCS 4410998"}]'::jsonb),
+  ('Sentinel Fire', 'Mia Clarke', '22 Station Approach, Harrow HA1 2RT', 'All London boroughs', 'Hiscox', 'PL 40247', 5000000, 150,
+    '[{"name":"BAFE SP203-1","number":"BAFE 55120"},{"name":"SafeContractor","number":"SC 77812"}]'::jsonb,
+    '[{"name":"Mia Clarke","role":"Fire engineer","phone":"07700 900201","card":"CSCS 5520110"}]'::jsonb),
+  ('ClearFlow Drainage', 'Tom Price', '9 Riverside Works, Enfield EN3 7PP', 'London and the Home Counties', 'AXA', 'PL 40284', 10000000, 210,
+    '[{"name":"Constructionline Gold","number":"CL 66091"}]'::jsonb,
+    '[{"name":"Tom Price","role":"Drainage engineer","phone":"07700 900301","card":"CSCS 6631002"}]'::jsonb),
+  ('Brightside Cleaning', 'Grace Owusu', '41 High Street, Wembley HA9 8DQ', 'Harrow, Brent, Barnet, Ealing', 'Zurich', 'PL 40321', 5000000, 270,
+    '[{"name":"CHAS accreditation","number":"CHAS 90217"}]'::jsonb,
+    '[{"name":"Grace Owusu","role":"Supervisor","phone":"07700 900401","card":""},{"name":"Ana Silva","role":"Cleaner","phone":"07700 900402","card":""}]'::jsonb),
+  ('Secure Access Ltd', 'Dan Hughes', '3 Mercury Park, Watford WD18 8PH', 'North London and Hertfordshire', 'QBE', 'PL 40358', 10000000, 330,
+    '[{"name":"NSI Gold","number":"NSI 4471"}]'::jsonb,
+    '[{"name":"Dan Hughes","role":"Security engineer","phone":"07700 900501","card":"CSCS 7712003"}]'::jsonb)
+) d(name, contact, addr, areas, insurer, policy, pl, el, certs, workers)
+where c.name = d.name and c.details = '{}'::jsonb;
+
+-- V14.4: one schedule per building to start with, every current line on it, and an equal share for every flat (fictional)
+insert into public.schedules (org_id, building_id, no, name)
+select b.org_id, b.id, 1, 'Building' from public.buildings b
+where not exists (select 1 from public.schedules s where s.building_id = b.id);
+update public.budget_lines l set schedule_id = s.id
+  from public.schedules s where s.building_id = l.building_id and s.no = 1 and l.schedule_id is null and l.year_end = public.year_end_of(current_date);
+insert into public.apportionments (org_id, building_id, unit_id, schedule_id, pct)
+select u.org_id, u.building_id, u.id, s.id, round(100.0 / count(*) over (partition by u.building_id), 6)
+  from public.units u join public.schedules s on s.building_id = u.building_id and s.no = 1
+on conflict do nothing;
+
+-- ===== Demo sign ins (no service role key needed) =====
+-- kadri, dana, alex, naim, marc sign in with just their name; residents with their email; contractors as northway, sentinel or brightside. Password: jfm2026
+do $$
+declare p record; uid uuid; u_id uuid; b_id uuid;
+  ORG constant uuid := '00000000-0000-0000-0000-00000000a001';
+  SAFFRON constant uuid := '00000000-0000-0000-0000-0000000b0000';
+begin
+  for p in select * from (values
+    ('dana@jfm.example', 'Dana Whitfield', 'Dana', 'ceo', 'CEO', null::text, false),
+    ('alex@jfm.example', 'Alex Morgan', 'Alex', 'senior', 'Senior Manager', null, false),
+    ('kadri@jfm.example', 'Kadri Tamm', 'Kadri', 'kcm', 'Key Client Manager', null, true),
+    ('naim@jfm.example', 'Naim', 'Naim', 'admin', 'Master Admin', null, false),
+    ('marc@jfm.example', 'Marc', 'Marc', 'admin', 'Master Admin', null, false),
+    ('flat42.patel@jfm.example', 'Priya Patel', 'Priya', 'leaseholder', 'Leaseholder', '42', false),
+    ('flat18.reed@jfm.example', 'Sam Reed', 'Sam', 'tenant', 'Tenant', '18', false),
+    ('northway@jfm.example', 'Ravi Shah', 'Ravi', 'contractor', 'Contractor, Northway Lifts', 'Northway Lifts', false),
+    ('sentinel@jfm.example', 'Mia Clarke', 'Mia', 'contractor', 'Contractor, Sentinel Fire', 'Sentinel Fire', false),
+    ('brightside@jfm.example', 'Grace Owusu', 'Grace', 'contractor', 'Contractor, Brightside Cleaning', 'Brightside Cleaning', false)
+  ) v(email, full_name, short_name, role, title, flat, lead) loop
+    select id into uid from auth.users where email = p.email;
+    if uid is null then
+      uid := gen_random_uuid();
+      insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data,
+        created_at, updated_at, confirmation_token, email_change, email_change_token_new, recovery_token)
+      values ('00000000-0000-0000-0000-000000000000', uid, 'authenticated', 'authenticated', p.email, extensions.crypt('jfm2026', extensions.gen_salt('bf')), now(),
+        '{"provider":"email","providers":["email"]}', '{}', now(), now(), '', '', '', '');
+      insert into auth.identities (id, user_id, provider_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
+      values (gen_random_uuid(), uid, uid::text, jsonb_build_object('sub', uid::text, 'email', p.email, 'email_verified', true), 'email', now(), now(), now());
+    end if;
+    u_id := null; b_id := null;
+    if p.role = 'contractor' then
+      insert into public.profiles (id, org_id, full_name, short_name, role, title, email, contractor_id)
+      values (uid, ORG, p.full_name, p.short_name, 'contractor', p.title, p.email, (select id from public.contractors where org_id = ORG and name = p.flat))
+      on conflict (id) do update set role = excluded.role, title = excluded.title, contractor_id = excluded.contractor_id, email = excluded.email;
+      continue;
+    end if;
+    if p.flat is not null then select id into u_id from public.units where building_id = SAFFRON and unit = p.flat; b_id := SAFFRON; end if;
+    insert into public.profiles (id, org_id, full_name, short_name, role, title, unit_id, building_id)
+    values (uid, ORG, p.full_name, p.short_name, p.role::public.app_role, p.title, u_id, b_id)
+    on conflict (id) do update set full_name = excluded.full_name, short_name = excluded.short_name, role = excluded.role, title = excluded.title, unit_id = excluded.unit_id, building_id = excluded.building_id;
+    if p.lead then update public.buildings set lead_id = uid where org_id = ORG and name in ('Saffron Square', 'Spline Place', 'Beta Road'); end if;
+  end loop;
+end $$;
+
+commit;
+select 'V14.6 setup done' as result;

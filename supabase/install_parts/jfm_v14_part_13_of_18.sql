@@ -179,6 +179,8 @@ begin
 end $$;
 
 -- A flat's share of every schedule it pays towards, for one year.
+drop function if exists public.unit_charge(uuid, date);
+
 create or replace function public.unit_charge(u uuid, ye date)
 returns table (schedule_id uuid, no int, name text, pct numeric, budget numeric, reserve numeric, share numeric)
 language sql stable security definer set search_path = public as $$
@@ -191,8 +193,6 @@ language sql stable security definer set search_path = public as $$
      and ((public.is_staff() and public.can_see_building(un.building_id))
           or (public.my_role() = 'leaseholder' and u = (select unit_id from public.profiles where id = auth.uid())))
    order by s.no $$;
-
-grant execute on function public.unit_charge(uuid, date) to authenticated;
 
 commit;
 select 'Part 13 of 18 done' as result;

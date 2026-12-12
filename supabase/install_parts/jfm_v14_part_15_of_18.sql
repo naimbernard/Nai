@@ -34,6 +34,8 @@ begin
 end $$;
 
 -- What a leaseholder sees spent: this service charge year of their own building.
+drop function if exists public.building_spend(uuid);
+
 create or replace function public.building_spend(b uuid)
 returns table (heading text, supplier text, description text, amount numeric, date date, schedule text)
 language sql stable security definer set search_path = public as $$

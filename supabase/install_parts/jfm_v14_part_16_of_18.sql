@@ -106,7 +106,7 @@ select '00000000-0000-0000-0000-00000000a001', b.id, x.type, x.title, x.stage, c
 from public.buildings b join (values
   ('Saffron Square','Section 20','Lift replacement major works',1,21,'Two estimates received. Observation period running.'),
   ('Saffron Square','Arrears recovery','Flat 12 service charge arrears',1,10,'Letter before action sent. Solicitor instructed.'),
-  ('Spline Place','Insurance claim','Escape of water, flat 7 into flat 3',2,7,'Loss adjuster visited. Waiting for the report.')
+  ('Spline Place','Insurance claim','Escape of water, flat 7 leaking to flat 3',2,7,'Loss adjuster visited. Waiting for the report.')
 ) as x(bname, type, title, stage, plus, note) on b.name = x.bname;
 
 commit;

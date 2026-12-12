@@ -62,6 +62,7 @@ end $do$;
 
 /* Leaseholders see the approved invoices behind their service charge: supplier, heading, what for, amount and date only.
    Nothing awaiting a decision, no approver, no reasons. */
+drop function if exists public.building_spend(uuid);
 create or replace function public.building_spend(b uuid)
 returns table (heading text, supplier text, description text, amount numeric, date date)
 language sql stable security definer set search_path = public as $$
