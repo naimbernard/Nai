@@ -43,10 +43,18 @@ export class SupabaseApi extends DataApi {
   async signOut() { sessionStorage.removeItem('jfm_view_from'); await this.sb.auth.signOut(); this.me = null; }
   async viewAs(profileId: string) {
     const { data } = await this.sb.auth.getSession(); if (!data.session) throw new Error('Sign in first.');
-    const from = this.viewingFrom() ? JSON.parse(sessionStorage.getItem('jfm_view_from')!) : { id: this.me!.id, access_token: data.session.access_token, refresh_token: data.session.refresh_token };
+    let from = this.viewingFrom() ? JSON.parse(sessionStorage.getItem('jfm_view_from')!) : { id: this.me!.id, access_token: data.session.access_token, refresh_token: data.session.refresh_token };
+    if (this.viewingFrom()) { // already viewing someone: ask as the admin again, not as them
+      const back = await this.sb.auth.setSession({ access_token: from.access_token, refresh_token: from.refresh_token });
+      if (back.error || !back.data.session) { sessionStorage.removeItem('jfm_view_from'); await this.signOut(); throw new Error('Please sign in again.'); }
+      from = { id: from.id, access_token: back.data.session.access_token, refresh_token: back.data.session.refresh_token };
+      sessionStorage.setItem('jfm_view_from', JSON.stringify(from));
+    }
+    const fail = async (m: string) => { if (this.viewingFrom()) { sessionStorage.removeItem('jfm_view_from'); this.me = await this.loadProfile(from.id).catch(() => this.me); } throw new Error(m); };
     const r = await this.sb.functions.invoke('view-as', { body: { target: profileId } });
-    if (r.error || !r.data?.token_hash) throw new Error((await r.error?.context?.json?.().catch(() => null))?.message ?? r.data?.message ?? 'Could not switch account.');
-    const v = await this.sb.auth.verifyOtp({ token_hash: r.data.token_hash, type: 'magiclink' }); if (v.error || !v.data.user) throw new Error('Could not switch account.');
+    if (r.error && /404|not found|Failed to send/i.test(String(r.error?.message ?? ''))) return fail('Switching needs the view-as function on Supabase. It is not set up yet.');
+    if (r.error || !r.data?.token_hash) return fail((await r.error?.context?.json?.().catch(() => null))?.message ?? r.data?.message ?? 'Could not switch account.');
+    const v = await this.sb.auth.verifyOtp({ token_hash: r.data.token_hash, type: 'magiclink' }); if (v.error || !v.data.user) return fail('Could not switch account.');
     sessionStorage.setItem('jfm_view_from', JSON.stringify(from)); return this.loadProfile(v.data.user.id);
   }
   async backToMe() {

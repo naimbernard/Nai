@@ -60,6 +60,15 @@ import { addDays } from '../../shared/dates';
       </ion-content>
     </ion-menu>
     <div id="main" class="mainwrap">
+      @if (switches().length) {
+        <div class="switchbar" role="group" aria-label="Switch view">
+          <span class="swl">View as</span>
+          @if (from()) { <button class="sw" (click)="session.backToMe()">Me ({{ fromName() }})</button> } @else { <button class="sw on" aria-pressed="true">Me</button> }
+          @for (x of switches(); track x.id) {
+            <button class="sw" [class.on]="x.id === session.me()?.id" [attr.aria-pressed]="x.id === session.me()?.id" [disabled]="switching()" (click)="switchTo(x.id)">{{ x.label }}</button>
+          }
+        </div>
+      }
       @if (from()) { <div class="bar viewing">Viewing as <b>{{ session.label() }}</b>, with their access. <button (click)="session.backToMe()">Back to {{ fromName() }}</button></div> }
       @if (offline()) { <div class="bar off">Offline. Changes will not save until you are back online.</div> }
       <ion-router-outlet />
@@ -68,6 +77,11 @@ import { addDays } from '../../shared/dates';
   @if (session.staff()) { <app-bell /> }
   <app-live />`,
   styles: [`
+    .switchbar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 8px 76px 8px 16px; background: var(--charcoal); color: #fff; font-size: 13px; }
+    .switchbar .swl { opacity: .7; margin-right: 4px; }
+    .switchbar .sw { border: 1px solid rgba(255,255,255,.25); background: transparent; color: #fff; border-radius: 999px; padding: 5px 12px; font: inherit; cursor: pointer; min-height: 32px; }
+    .switchbar .sw.on { background: var(--brand); border-color: transparent; color: var(--charcoal); font-weight: 600; cursor: default; }
+    .switchbar .sw:disabled:not(.on) { opacity: .5; cursor: wait; }
     ion-split-pane { --side-width: 250px; --side-min-width: 250px; --side-max-width: 250px; --border: 0; }
     .jfm-menu { --background: var(--side); --width: 250px; } .jfm-menu ion-content { --background: var(--side); }
     aside { min-height: 100%; padding: 22px 14px 18px; display: flex; flex-direction: column; color: var(--side-ink); }
@@ -101,6 +115,22 @@ export class ShellComponent implements OnInit, OnDestroy {
   readonly fromName = computed(() => this.people().find(p => p.id === this.from())?.short_name ?? 'me');
   readonly offline = signal(!navigator.onLine);
   async viewAs(id: string) { if (!id) return; try { await this.session.viewAs(id); } catch (e: any) { this.ui.say(e.message, true); } }
+  /** The quick switch at the top for master admins: CEO, Kadri, an account manager and a tenant.
+   * Kept for the browser tab, so it still shows while you look through someone else's eyes. */
+  readonly switching = signal(false);
+  readonly switches = computed<{ id: string; label: string }[]>(() => {
+    if (!this.isAdmin() && !this.from()) return [];
+    const ps = this.people(), pick = (f: (p: Profile) => boolean) => ps.find(p => p.active !== false && f(p));
+    const l = [['CEO', pick(p => p.role === 'ceo')], ['Kadri', pick(p => p.short_name === 'Kadri') ?? pick(p => p.role === 'kcm')],
+      ['Account manager', pick(p => /account manager/i.test(p.title ?? '')) ?? pick(p => p.role === 'staff')], ['Tenant', pick(p => p.role === 'tenant')]] as [string, Profile | undefined][];
+    const found = l.filter(x => x[1]).map(([label, p]) => ({ id: p!.id, label }));
+    if (this.isAdmin() && !this.from() && found.length) { try { sessionStorage.setItem('jfm_switch', JSON.stringify(found)); } catch { /* fine */ } return found; }
+    try { return JSON.parse(sessionStorage.getItem('jfm_switch') || '[]'); } catch { return []; }
+  });
+  async switchTo(id: string) {
+    if (id === this.session.me()?.id || this.switching()) return;
+    this.switching.set(true); try { await this.session.viewAs(id); } catch (e: any) { this.ui.say(e.message, true); this.switching.set(false); }
+  }
   readonly noLead = computed(() => this.buildings().filter(b => !b.lead_id).length);
   private off?: () => void;
   async ngOnInit() {

@@ -1,5 +1,5 @@
 -- ===== Demo sign ins (no service role key needed) =====
--- kadri, dana, alex, naim, marc sign in with just their name; residents with their email; contractors as northway, sentinel or brightside. Password: jfm2026
+-- kadri, dana, alex, jordan, naim, marc sign in with just their name; residents with their email; contractors as northway, sentinel or brightside. Password: jfm2026
 do $$
 declare p record; uid uuid; u_id uuid; b_id uuid;
   ORG constant uuid := '00000000-0000-0000-0000-00000000a001';
@@ -9,6 +9,7 @@ begin
     ('dana@jfm.example', 'Dana Whitfield', 'Dana', 'ceo', 'CEO', null::text, false),
     ('alex@jfm.example', 'Alex Morgan', 'Alex', 'senior', 'Senior Manager', null, false),
     ('kadri@jfm.example', 'Kadri Tamm', 'Kadri', 'kcm', 'Key Client Manager', null, true),
+    ('jordan@jfm.example', 'Jordan Hale', 'Jordan', 'staff', 'Account Manager', null, false),
     ('naim@jfm.example', 'Naim', 'Naim', 'admin', 'Master Admin', null, false),
     ('marc@jfm.example', 'Marc', 'Marc', 'admin', 'Master Admin', null, false),
     ('flat42.patel@jfm.example', 'Priya Patel', 'Priya', 'leaseholder', 'Leaseholder', '42', false),
@@ -38,6 +39,10 @@ begin
     insert into public.profiles (id, org_id, full_name, short_name, role, title, unit_id, building_id)
     values (uid, ORG, p.full_name, p.short_name, p.role::public.app_role, p.title, u_id, b_id)
     on conflict (id) do update set full_name = excluded.full_name, short_name = excluded.short_name, role = excluded.role, title = excluded.title, unit_id = excluded.unit_id, building_id = excluded.building_id;
+    if p.email = 'jordan@jfm.example' then
+      insert into public.building_staff (building_id, profile_id)
+      select id, uid from public.buildings where org_id = ORG and name in ('Saffron Square', 'Spline Place') on conflict do nothing;
+    end if;
     if p.lead then update public.buildings set lead_id = uid where org_id = ORG and name in ('Saffron Square', 'Spline Place', 'Beta Road'); end if;
   end loop;
 end $$;

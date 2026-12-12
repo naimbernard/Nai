@@ -170,7 +170,7 @@ function seed(): Store {
   };
 }
 
-const LOGINS: Record<string, string> = { maya: 'u-maya', tom: 'u-tom', dana: 'u-dana', alex: 'u-alex', kadri: 'u-kadri', naim: 'u-naim', marc: 'u-marc', 'flat42.patel': 'u-priya', 'flat18.reed': 'u-sam' };
+const LOGINS: Record<string, string> = { maya: 'u-maya', tom: 'u-tom', dana: 'u-dana', alex: 'u-alex', kadri: 'u-kadri', jordan: 'u-jordan', naim: 'u-naim', marc: 'u-marc', 'flat42.patel': 'u-priya', 'flat18.reed': 'u-sam' };
 
 export class DemoApi extends DataApi {
   readonly demo = true;
@@ -194,6 +194,11 @@ export class DemoApi extends DataApi {
     if (!this.s.assets) Object.assign(this.s, seed2(this.s.buildings)); // demo data saved before alpha 2
     if (!this.s.letters) this.s.letters = seed3(this.s.units); // before alpha 3
     seed4(this.s); cxSeed(this.s, LOGINS); seedSchedules(this.s);
+    if (!this.s.people.some(x => x.id === 'u-jordan')) { // V14.7: an account manager on Saffron Square and Spline Place
+      const k = this.s.people.find(x => x.id === 'u-kadri')!;
+      this.s.people.push({ ...k, id: 'u-jordan', full_name: 'Jordan Hale', short_name: 'Jordan', role: 'staff', title: 'Account Manager', email: 'jordan@jfm.example', sees_all: false, prefs: {} } as Profile);
+      this.s.staff.push({ building_id: 'b0', profile_id: 'u-jordan' }, { building_id: 'b1', profile_id: 'u-jordan' });
+    }
     if (this.s.activity.some(a => a.seq == null)) { let prev = 'start', n = 0; for (const a of [...this.s.activity].reverse()) { a.seq = ++n; a.hash = this.seal(prev, a); prev = a.hash; } }
     if (this.bc) this.bc.onmessage = e => { this.reload(); this.subs.forEach(cb => cb(String(e.data))); };
     setTimeout(() => this.reminders(), 3000); setInterval(() => this.reminders(), 15 * 60e3); setInterval(() => this.taskReminders(), 20e3);

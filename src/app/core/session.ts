@@ -18,7 +18,12 @@ export class Session {
   async restore() { if (!this.ready()) { this.me.set(await this.api.restore()); this.ready.set(true); if (this.me()?.prefs) applyPrefs(this.me()!.prefs); } return this.me(); }
   async signIn(user: string, password: string, keep = false) { this.me.set(await this.api.signIn(user, password, keep)); if (this.me()?.prefs) applyPrefs(this.me()!.prefs); }
   /** Master admins: switch to another account and back. Pages reload so every list follows that account's access. */
-  async viewAs(id: string) { this.me.set(await this.api.viewAs(id)); await this.router.navigateByUrl('/', { onSameUrlNavigation: 'reload' }); location.reload(); }
+  async viewAs(id: string) {
+    const was = this.api.viewingFrom();
+    try { this.me.set(await this.api.viewAs(id)); }
+    catch (e) { if (was && !this.api.viewingFrom()) setTimeout(() => location.reload(), 1800); throw e; } // back as yourself after a failed switch
+    await this.router.navigateByUrl('/', { onSameUrlNavigation: 'reload' }); location.reload();
+  }
   async backToMe() { this.me.set(await this.api.backToMe()); await this.router.navigateByUrl('/'); location.reload(); }
   async signOut() { await this.api.signOut(); this.me.set(null); await this.router.navigateByUrl('/login'); }
 }

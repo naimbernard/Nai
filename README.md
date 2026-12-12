@@ -154,6 +154,11 @@ Before any real resident data: change the demo passwords, and tighten V13's open
 * `supabase/migrations/20261211000018_year_end.sql`: `buildings.ye_month`, `year_end_m()`, `year_end_for()`, `set_year_end()` (moves budget years with it). Approvals, accounts uploads and leaseholder spend use the building's own year.
 * `yearEndOf(date, month)`, `yearStartOf()`, `quarterStart()` and `yeMonth()` in `src/app/core/models.ts`.
 
+## Added in V14.7
+
+* View as bar at the top for master admins (`src/app/pages/shell/shell.component.ts`): CEO, Kadri, Account manager, Tenant. Uses the `view-as` Edge Function; switching while already viewing restores the admin session first (`SupabaseApi.viewAs`).
+* `supabase/JFM_V14.7_account_manager.sql` adds Jordan Hale, Account Manager, to a live database. `supabase/JFM_clean_setup.sql` clears a half finished V14 setup and installs from the start.
+
 ## Deploy
 
 * Live: the Nai repository (github.com/naimbernard/Nai) builds on Vercel at nai-jet.vercel.app on every push to main. Settings are in `vercel.json`.
