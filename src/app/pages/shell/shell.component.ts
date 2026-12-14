@@ -29,7 +29,6 @@ import { addDays } from '../../shared/dates';
                 <a routerLink="/my-tasks" routerLinkActive="on">My tasks @if (count().mine) { <span class="badge">{{ count().mine }}</span> }</a>
                 <a routerLink="/notice-boards" routerLinkActive="on">Notice boards @if (count().cmp) { <span class="badge" title="New complaints from residents">{{ count().cmp }}</span> }</a>
                 <a routerLink="/approvals" routerLinkActive="on">Invoice approvals @if (count().appr) { <span class="badge" title="Invoices and orders waiting for you">{{ count().appr }}</span> }</a>
-                <a routerLink="/contractors" routerLinkActive="on">Contractors @if (count().cx) { <span class="badge warn" title="Contractors with insurance expired or due within 30 days">{{ count().cx }}</span> }</a>
                 <a routerLink="/insurance" routerLinkActive="on">Insurance renewals @if (count().ins) { <span class="badge" [class.warn]="!count().insBad" [title]="count().insBad ? 'Lapsed or no policy recorded' : 'Renewals due within 60 days'">{{ count().ins }}</span> }</a>
                 @if (top()) {
                   <a routerLink="/clients" routerLinkActive="on">My clients @if (renewing()) { <span class="badge warn" title="Contracts renewing within 60 days">{{ renewing() }}</span> }</a>

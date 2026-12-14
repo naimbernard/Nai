@@ -1,8 +1,13 @@
-import { Component, computed, effect, inject, input, OnDestroy, signal } from '@angular/core';
+import { LatLng, locate, miles, postcodeOf } from '../../shared/geo';
+import { RouterLink } from '@angular/router';
+import { DemandsComponent } from './demands.component';
+import { YearEndComponent } from './year-end.component';
+import { CommercialComponent } from './commercial.component';
+import { Component, computed, effect, inject, input, OnDestroy, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { IonButton, IonInput, IonItem, IonLabel, IonList, IonSelect, IonSelectOption, IonTextarea, ModalController } from '@ionic/angular';
 import { DataApi } from '../../core/api';
-import { AccFigs, AccountsVersion, Building, BudgetLine, Contractor, Invoice, invParts, isTop, LIMIT, Schedule, Apportionment, Profile, PurchaseOrder, Task, Unit, yearEndOf, yeMonth } from '../../core/models';
+import { BankAccount, AccFigs, AccountsVersion, Building, BudgetLine, Contractor, Invoice, invParts, isTop, LIMIT, Schedule, Apportionment, Profile, PurchaseOrder, Task, Unit, yearEndOf, yeMonth } from '../../core/models';
 import { Session } from '../../core/session';
 import { addDays } from '../../shared/dates';
 import { styledExcel } from '../../shared/excel';
@@ -21,7 +26,7 @@ import { SchedulesComponent } from './schedules.component';
 import { worksOrderPdf } from '../../shared/works-order-pdf';
 @Component({
   selector: 'app-accounts',
-  imports: [FormsModule, IonList, IonItem, IonLabel, IonButton, IonInput, IonSelect, IonSelectOption, IonTextarea, SchedulesComponent],
+  imports: [FormsModule, IonList, IonItem, IonLabel, IonButton, IonInput, IonSelect, IonSelectOption, IonTextarea, SchedulesComponent, DemandsComponent, YearEndComponent, CommercialComponent, RouterLink],
   template: `
   <div class="tiles">
     <div class="tile"><span>Annual budget</span><b>{{ money(cur().bud) }}</b></div>
@@ -73,7 +78,7 @@ import { worksOrderPdf } from '../../shared/works-order-pdf';
     <p class="muted small">{{ live() ? 'This year updates as invoices are approved.' : 'Previous year: figures as closed in the accounts.' }} Tap a heading for its detail. Invoices and orders below are for the year chosen.</p>
   </div>
 
-  @if (live()) { <app-schedules [b]="b()" [units]="units()" [lines]="budget()" [schedules]="schedules()" [shares]="shares()" [yearEnd]="thisYear" (changed)="load()" /> }
+  @if (live()) { <app-schedules [b]="b()" [units]="units()" [lines]="budget()" [schedules]="schedules()" [shares]="shares()" [yearEnd]="thisYear" (changed)="load()" /> <app-demands [b]="b()" [units]="units()" [bank]="bankAcc()" (changed)="load(); changed.emit()" /> <app-year-end [b]="b()" [lines]="budget()" [units]="units()" (changed)="load(); changed.emit()" /> <app-commercial [b]="b()" [units]="units()" (changed)="load(); changed.emit()" /> }
   @if (live()) {
     <div class="card-pad">
       <div class="row-head"><h2>Upload accounts</h2><div class="actions" style="margin:0"><ion-button size="small" fill="outline" (click)="excel()">Download to edit</ion-button><ion-button size="small" (click)="pick.click()">Upload Excel</ion-button></div></div>
@@ -165,20 +170,28 @@ import { worksOrderPdf } from '../../shared/works-order-pdf';
   </div>
 
   <div class="card-pad">
-    <div class="row-head"><h2>Contractors</h2><ion-button size="small" fill="outline" (click)="conForm.set(conForm() ? null : {})">{{ conForm() ? 'Cancel' : 'Add contractor' }}</ion-button></div>
+    <div class="row-head"><h2>Contractors</h2><div class="actions" style="margin:0"><ion-button size="small" fill="clear" routerLink="/contractors">All contractors</ion-button><ion-button size="small" fill="outline" (click)="conForm.set(conForm() ? null : { details: {} })">{{ conForm() ? 'Cancel' : 'Add contractor' }}</ion-button></div></div>
+    <div class="consearch">
+      <ion-input fill="outline" label="Search name or trade" labelPlacement="stacked" [(ngModel)]="conQ" (ionInput)="conQs.set($any($event.target).value ?? '')" clearInput="true" />
+      <ion-select fill="outline" label="Trade" labelPlacement="stacked" interface="popover" [value]="conTrade()" (ionChange)="conTrade.set($event.detail.value)"><ion-select-option value="">All trades</ion-select-option>@for (t of trades(); track t) { <ion-select-option [value]="t">{{ t }}</ion-select-option> }</ion-select>
+      <ion-select fill="outline" label="Sort" labelPlacement="stacked" interface="popover" [value]="conSort()" (ionChange)="conSort.set($event.detail.value)"><ion-select-option value="near">Nearest to {{ b().name }}</ion-select-option><ion-select-option value="name">Name</ion-select-option></ion-select>
+    </div>
+    @if (conSort() === 'near' && !bPos()) { <p class="small muted">Add the building's postcode to its address on the Site tab to sort by distance.</p> }
     @if (conForm(); as f) {
       <div class="grid2">
         <ion-input label="Name" labelPlacement="stacked" [(ngModel)]="f.name" /><ion-input label="Trade" labelPlacement="stacked" [(ngModel)]="f.trade" />
         <ion-input label="Email" labelPlacement="stacked" type="email" [(ngModel)]="f.email" /><ion-input label="Phone" labelPlacement="stacked" type="tel" [(ngModel)]="f.phone" />
         <ion-input label="Insurance expires" labelPlacement="stacked" type="date" [(ngModel)]="f.insurance_expiry" />
+        <ion-input label="Base postcode (for distance)" labelPlacement="stacked" [(ngModel)]="$any(f).details.postcode" maxlength="10" />
       </div>
       <div class="actions"><ion-button (click)="saveCon()">Save contractor</ion-button></div>
     }
     <ion-list lines="full">
-      @for (c of contractors(); track c.id) {
-        <ion-item><ion-label class="ion-text-wrap"><h3>{{ c.name }}</h3><p>{{ c.trade }}@if (c.phone) { · {{ c.phone }} }@if (c.email) { · {{ c.email }} }</p></ion-label>
-          <div slot="end" class="actions" style="margin:0"><span [class]="'pill ' + insTone(c)">{{ insLabel(c) }}{{ c.insurance_expiry ? ' · ' + fmtDate(c.insurance_expiry) : '' }}</span><ion-button size="small" fill="clear" (click)="conForm.set({ ...c })">Edit</ion-button></div></ion-item>
+      @for (c of conList(); track c.id) {
+        <ion-item><ion-label class="ion-text-wrap"><h3>{{ c.name }}@if (conDist()[c.id] != null) { <span class="dist">{{ conDist()[c.id]! < 10 ? conDist()[c.id]!.toFixed(1) : conDist()[c.id]!.toFixed(0) }} miles</span> }</h3><p>{{ c.trade }}@if (c.details?.['postcode']) { · {{ c.details!['postcode'] }} }@if (c.phone) { · {{ c.phone }} }@if (c.email) { · {{ c.email }} }</p></ion-label>
+          <div slot="end" class="actions" style="margin:0"><span [class]="'pill ' + insTone(c)">{{ insLabel(c) }}{{ c.insurance_expiry ? ' · ' + fmtDate(c.insurance_expiry) : '' }}</span><ion-button size="small" fill="clear" (click)="conForm.set({ ...c, details: { ...(c.details ?? {}) } })">Edit</ion-button></div></ion-item>
       }
+      @empty { <ion-item><ion-label>No contractor matches.</ion-label></ion-item> }
     </ion-list>
   </div>
 
@@ -198,7 +211,7 @@ import { worksOrderPdf } from '../../shared/works-order-pdf';
       @empty { <ion-item><ion-label class="muted">Nobody has asked yet.</ion-label></ion-item> }
     </ion-list>
   </div>`,
-  styles: [`.sch td { background: var(--accent-soft); font-size: 13px; padding-top: 10px; } .code { font: 600 11px var(--body); color: var(--muted); margin-right: 6px; } .pill { margin-left: 6px; font-size: 11px; }
+  styles: [`.consearch { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin: 8px 0; } .dist { margin-left: 8px; font-size: 12px; font-weight: 600; color: var(--accent); background: var(--accent-soft); border-radius: 999px; padding: 2px 8px; } .sch td { background: var(--accent-soft); font-size: 13px; padding-top: 10px; } .code { font: 600 11px var(--body); color: var(--muted); margin-right: 6px; } .pill { margin-left: 6px; font-size: 11px; }
     .part { display: inline-block; background: var(--accent-soft); border-radius: 999px; padding: 2px 9px; margin: 2px 4px 2px 0; font-size: 12px; } .amended { color: var(--warn); } .nopo { color: var(--crit); font-weight: 600; }
     .chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0; } .chip { border: 1px solid var(--ion-color-light-shade); background: none; border-radius: 999px; padding: 4px 10px; font: inherit; font-size: 13px; color: var(--ion-text-color); cursor: pointer; }
     .chip.on { background: var(--ion-color-primary); color: var(--ion-color-primary-contrast); border-color: var(--ion-color-primary); } .tiles.three { margin: 8px 0 12px; }
@@ -216,6 +229,24 @@ export class AccountsComponent implements OnDestroy {
   readonly b = input.required<Building>();
   readonly budget = input<BudgetLine[]>([]);
   readonly units = input<Unit[]>([]);
+  readonly bankAcc = signal<BankAccount | null>(null);
+  readonly changed = output<void>();
+  // V15.1: contractors searchable, nearest to the building first
+  conQ = ''; readonly conQs = signal(''); readonly conTrade = signal(''); readonly conSort = signal<'near' | 'name'>('near');
+  readonly bPos = signal<LatLng | null>(null); readonly conDist = signal<Record<string, number | null>>({});
+  readonly trades = computed(() => [...new Set(this.contractors().map(c => (c.trade ?? '').trim()).filter(Boolean))].sort());
+  readonly conList = computed(() => {
+    const q = this.conQs().trim().toLowerCase(), t = this.conTrade(), d = this.conDist();
+    const L = this.contractors().filter(c => (!t || (c.trade ?? '').trim() === t) && (!q || `${c.name} ${c.trade ?? ''}`.toLowerCase().includes(q)));
+    return this.conSort() === 'near' ? L.sort((a, z) => (d[a.id] ?? 1e9) - (d[z.id] ?? 1e9) || a.name.localeCompare(z.name)) : L.sort((a, z) => a.name.localeCompare(z.name));
+  });
+  private async distances() {
+    const b = this.b(), bp = await locate(postcodeOf(b.site?.['address'] ?? b.address)); this.bPos.set(bp);
+    if (!bp) { this.conDist.set({}); return; }
+    const out: Record<string, number | null> = {};
+    for (const c of this.contractors()) { const p = await locate(postcodeOf(c.details?.['postcode'] ?? c.details?.['address'] ?? null)); out[c.id] = p ? Math.round(miles(bp, p) * 10) / 10 : null; }
+    this.conDist.set(out);
+  }
   readonly tasks = input<Task[]>([]);
   readonly people = input<Profile[]>([]);
   /** Set when "Raise works order" is pressed on a work elsewhere. */
@@ -290,7 +321,7 @@ export class AccountsComponent implements OnDestroy {
   async load() {
     const id = this.b().id;
     const [i, p, c, sc, ap] = await Promise.all([this.api.list<Invoice>('invoices', id), this.api.list<PurchaseOrder>('purchase_orders', id), this.api.contractors(), this.api.schedules(id), this.api.apportionments(id)]);
-    this.invoices.set(i); this.pos.set(p); this.contractors.set(c); this.schedules.set(sc); this.shares.set(ap);
+    this.invoices.set(i); this.pos.set(p); this.contractors.set(c); this.distances(); this.schedules.set(sc); this.shares.set(ap); this.api.bankAccount(id).then(x => this.bankAcc.set(x)).catch(() => null);
     this.versions.set(await this.api.accountsVersions(id));
   }
   headExcel(d: NonNullable<ReturnType<typeof this.hd>>) {

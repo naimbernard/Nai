@@ -24,7 +24,27 @@ export async function enableAlerts(): Promise<{ ok: boolean; msg: string; token?
   }
   if (!('Notification' in window)) return { ok: false, msg: 'This browser cannot show alerts. On iPhone, add JFM to your Home Screen first.' };
   const r = await Notification.requestPermission();
-  return r === 'granted' ? { ok: true, msg: 'Alerts are on while JFM is open, including in the background.' } : { ok: false, msg: 'Alerts were blocked. Allow notifications for this site in the browser settings.' };
+  if (r !== 'granted') return { ok: false, msg: 'Alerts were blocked. Allow notifications for this site in the browser settings.' };
+  return { ok: true, msg: 'Alerts are on while JFM is open, including in the background.' };
+}
+
+/** V15.2: subscribes this browser to alerts that arrive when JFM is closed. Needs the public key from the live database. */
+export async function subscribeClosedAlerts(publicKey: string | null, save: (ep: string, key: string, auth: string, device: string) => Promise<void>): Promise<string> {
+  if (isNative()) return '';
+  if (!publicKey) return ' Alerts when JFM is closed are not set up on this database yet; a master admin can switch them on in Settings.';
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) return ' This browser cannot get alerts when JFM is closed. On iPhone, add JFM to your Home Screen and turn alerts on from there.';
+  try {
+    const reg = await navigator.serviceWorker.register('/sw.js'); await navigator.serviceWorker.ready;
+    const key = Uint8Array.from(atob(publicKey.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - publicKey.length % 4) % 4)), c => c.charCodeAt(0));
+    const sub = (await reg.pushManager.getSubscription()) ?? await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+    const j = sub.toJSON() as any; await save(sub.endpoint, j.keys.p256dh, j.keys.auth, navigator.userAgent.slice(0, 120));
+    return ' You will also get them when JFM is closed.';
+  } catch { return ' Alerts when JFM is closed could not be turned on for this browser.'; }
+}
+
+/** Stops alerts when closed on this browser. */
+export async function unsubscribeClosedAlerts(drop: (ep: string) => Promise<void>) {
+  try { const reg = await navigator.serviceWorker?.getRegistration('/'); const sub = await reg?.pushManager.getSubscription(); if (sub) { await drop(sub.endpoint).catch(() => null); await sub.unsubscribe(); } } catch { /* nothing to stop */ }
 }
 
 /** Shows a phone or desktop alert when JFM is in the background and alerts are on. */

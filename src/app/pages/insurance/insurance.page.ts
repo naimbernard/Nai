@@ -1,9 +1,10 @@
 import { Component, computed, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { IonButton, IonButtons, IonContent, IonHeader, IonInput, IonMenuButton, IonSelect, IonSelectOption, IonToolbar } from '@ionic/angular';
+import { IonButton, IonButtons, IonContent, IonHeader, IonInput, IonMenuButton, IonSelect, IonSelectOption, IonToolbar, ModalController } from '@ionic/angular';
 import { DataApi } from '../../core/api';
-import { Building, ComplianceItem, Contract, contractState, Contractor } from '../../core/models';
+import { Building, ComplianceItem, Contract, contractState, Contractor, Profile, Task, TaskFile } from '../../core/models';
+import { openTask } from '../../shared/open-task';
 import { Session } from '../../core/session';
 import { addDays } from '../../shared/dates';
 import { fmtDate, today } from '../../shared/format';
@@ -12,6 +13,7 @@ import { Ui } from '../../shared/ui';
 import { tablePdf } from '../../shared/pdf';
 import { styledExcel } from '../../shared/excel';
 
+const TASK_TITLE = 'Buildings insurance renewal: get terms and check the reinstatement value';
 const m0 = (n: number | null) => n == null ? 'Not recorded' : new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP', maximumFractionDigits: 0 }).format(n);
 export const POLICY = 'Buildings insurance policy';
 type Row = { b: Building; c: Contract | null; comp: ComplianceItem | null; insurer: Contractor | null; st: ReturnType<typeof contractState> | null };
@@ -49,6 +51,13 @@ type Row = { b: Building; c: Contract | null; comp: ComplianceItem | null; insur
                   <div><span>In compliance</span><b>{{ r.comp ? (r.comp.due ? 'Due ' + fmtDate(r.comp.due) : 'No date') : 'Not linked' }}</b>@if (r.comp?.last_done) { <small>Last renewed {{ fmtDate(r.comp!.last_done) }}</small> }</div>
                 </div>
                 @if (r.st?.noticeBy) { <p class="small muted">Get renewal terms by {{ fmtDate(r.st!.noticeBy) }} ({{ c.notice_days }} days before renewal).</p> }
+                <div class="docs">
+                  <span class="dl">Documents</span>
+                  @for (d of docsOf(r.b.id); track d.f.id) { <button class="doc" (click)="view(d.f)" [title]="'Open ' + d.f.name">📄 {{ d.f.name }}<small>{{ fmtDate(d.f.created_at.slice(0, 10)) }}</small></button> }
+                  @empty { <span class="small muted">None uploaded yet.</span> }
+                  @if (session.staff()) { <label class="doc add">+ Upload policy document<input type="file" accept=".pdf,image/*,.doc,.docx" hidden (change)="upload(r, $any($event.target))"></label> }
+                  @if (taskOf(r.b.id); as t) { <button class="doc link" (click)="openT(t)">Open renewal task</button> }
+                </div>
               }
             </div>
             <div class="act">
@@ -91,6 +100,9 @@ type Row = { b: Building; c: Contract | null; comp: ComplianceItem | null; insur
     </div>
   </ion-content>`,
   styles: [`
+    .docs { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin-top: 10px; } .dl { font-size: 12px; color: var(--muted); width: 100%; }
+    .doc { display: inline-flex; flex-direction: column; align-items: flex-start; border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 10px; padding: 8px 12px; font: 600 13px var(--body); cursor: pointer; text-align: left; min-height: 40px; }
+    .doc small { font-weight: 400; color: var(--muted); font-size: 11px; } .doc:hover { border-color: var(--accent); } .doc.add { border-style: dashed; color: var(--accent); justify-content: center; } .doc.link { color: var(--accent); justify-content: center; }
     .item { padding: 14px 0; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 10px 14px; justify-content: space-between; }
     .item.warnb { border-left: 4px solid #e2a23b; padding-left: 10px; } .item.badb { border-left: 4px solid var(--crit); padding-left: 10px; } .item.okb { border-left: 4px solid #2f9e63; padding-left: 10px; }
     .key { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; } .k { width: 10px; height: 10px; border-radius: 3px; display: inline-block; margin-right: -8px; } .k.r { background: var(--crit); } .k.o { background: #e2a23b; } .k.g { background: #2f9e63; }
@@ -108,7 +120,7 @@ export class InsurancePage implements OnInit, OnDestroy {
   readonly session = inject(Session);
   readonly m0 = m0; readonly fmtDate = fmtDate;
   readonly buildings = signal<Building[]>([]); readonly contracts = signal<Contract[]>([]); readonly comp = signal<ComplianceItem[]>([]); readonly cons = signal<Contractor[]>([]);
-  readonly form = signal<any>(null);
+  readonly form = signal<any>(null); readonly people = signal<Profile[]>([]); private modal = inject(ModalController);
   readonly insurers = computed(() => { const L = this.cons().filter(k => /insur/i.test(k.trade ?? '') || /insur/i.test(k.name)); return L.length ? L : this.cons(); });
   readonly rows = computed<Row[]>(() => {
     const t = today();
@@ -122,9 +134,40 @@ export class InsurancePage implements OnInit, OnDestroy {
   readonly total = computed(() => this.rows().reduce((s, r) => s + (+(r.c?.annual_value ?? 0)), 0));
   readonly conBad = computed(() => this.cons().filter(k => this.insLabel(k) !== 'In date' && this.insLabel(k) !== 'Not needed').length);
   private off?: () => void;
-  async ngOnInit() { await this.load(); this.off = this.api.onChange(t => { if (['contracts', 'compliance', 'contractors', 'all'].includes(t)) this.load(); }); }
+  async ngOnInit() { await this.load(); this.off = this.api.onChange(t => { if (['contracts', 'compliance', 'contractors', 'all'].includes(t)) this.load(); if (t === 'tasks' || t === 'task_files') this.loadDocs(); }); }
   ngOnDestroy() { this.off?.(); }
+  /** V15.1: documents uploaded to each building's insurance renewal task, shown on the card; tap one to open it. */
+  readonly docs = signal<{ t: Task; f: TaskFile }[]>([]); private readonly rTasks = signal<Task[]>([]);
+  docsOf(b: string) { return this.docs().filter(d => d.t.building_id === b); }
+  taskOf(b: string) { return this.rTasks().filter(t => t.building_id === b).sort((a, z) => (z.created_at ?? '').localeCompare(a.created_at ?? ''))[0] ?? null; }
+  async view(f: TaskFile) {
+    const w = window.open('', '_blank');
+    const url = await this.api.fileUrl(f).catch(() => null);
+    if (!url) { w?.close(); this.ui.say('That document could not be opened.', true); return; }
+    if (w) w.location.href = url; else location.href = url;
+  }
+  openT(t: Task) { openTask(this.modal, t, this.people()); }
+  async upload(r: Row, input: HTMLInputElement) {
+    const file = input.files?.[0]; input.value = ''; if (!file) return;
+    if (file.size > 20 * 1024 * 1024) { this.ui.say('That file is over 20 MB.', true); return; }
+    let t: Task | null = this.taskOf(r.b.id);
+    if (!t) {
+      if (!await this.ui.sure('Upload the policy document?', [['Building', r.b.name], ['Document', file.name], ['Kept on', 'A new buildings insurance renewal task for this building, so the whole team can open it']], 'Yes, upload')) return;
+      t = await this.ui.run(() => this.api.createTask({ building_id: r.b.id, title: TASK_TITLE, category: 'Finance', priority: 'Medium', due: r.st?.noticeBy && r.st.noticeBy > today() ? r.st.noticeBy : addDays(today(), 30), visibility: 'Internal', description: null,
+        internal_note: `Policy ${r.c?.ref ?? ''} with ${r.insurer?.name ?? 'the insurer'}${r.c?.end_date ? ', renews ' + fmtDate(r.c.end_date) : ''}.`, owner_id: this.session.me()?.id ?? null } as any)) ?? null;
+      if (!t) return;
+    }
+    if (await this.ui.run(() => this.api.addFile(t!.id, file), 'Document uploaded')) await this.loadDocs();
+  }
+  private async loadDocs() {
+    if (!this.session.staff()) return;
+    const T = (await this.api.tasks({}).catch(() => [] as Task[])).filter(t => /^Buildings insurance (renewal|policy)/i.test(t.title));
+    this.rTasks.set(T);
+    const F = await Promise.all(T.map(t => this.api.files(t.id).then(fs => fs.map(f => ({ t, f }))).catch(() => [])));
+    this.docs.set(F.flat().sort((a, z) => z.f.created_at.localeCompare(a.f.created_at)));
+  }
   async load() {
+    this.loadDocs(); if (!this.people().length) this.api.people().then(p => this.people.set(p)).catch(() => null);
     const B = await this.api.buildings();
     const [C, K, cons] = await Promise.all([Promise.all(B.map(b => this.api.list<Contract>('contracts', b.id).catch(() => []))), Promise.all(B.map(b => this.api.list<ComplianceItem>('compliance', b.id).catch(() => []))), this.api.contractors().catch(() => [])]);
     this.buildings.set(B); this.contracts.set(C.flat()); this.comp.set(K.flat()); this.cons.set(cons);
@@ -176,7 +219,7 @@ export class InsurancePage implements OnInit, OnDestroy {
   async task(r: Row) {
     const c = r.c!, due = r.st?.noticeBy && r.st.noticeBy > today() ? r.st.noticeBy : addDays(today(), 7);
     if (!await this.ui.sure('Create a renewal task?', [['Building', r.b.name], ['Work', 'Buildings insurance renewal: get terms and check the reinstatement value'], ['Due', fmtDate(due)]], 'Yes, create')) return;
-    await this.ui.run(() => this.api.createTask({ building_id: r.b.id, title: 'Buildings insurance renewal: get terms and check the reinstatement value', category: 'Finance', priority: 'High', due, visibility: 'Internal',
+    await this.ui.run(() => this.api.createTask({ building_id: r.b.id, title: TASK_TITLE, category: 'Finance', priority: 'High', due, visibility: 'Internal',
       description: null, internal_note: `Policy ${c.ref ?? ''} with ${r.insurer?.name ?? 'the insurer'} renews ${c.end_date ? fmtDate(c.end_date) : ''}. Premium ${m0(c.annual_value)}. Contact: ${c.contact_name ?? ''} ${c.contact_phone ?? ''}`.trim(), owner_id: this.session.me()?.id ?? null }), 'Task created');
   }
 }

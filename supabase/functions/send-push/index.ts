@@ -1,0 +1,49 @@
+// Supabase Edge Function: send-push
+// Delivers phone and computer alerts when JFM is closed (Web Push).
+//  * Set up (once): a master admin calls it with { setup: true }. It makes its own keys and a secret for the database,
+//    saves them in push_config with its own address, and returns the public key. Nothing has to be copied by hand.
+//  * Deliver: the database calls it with { notification_id } and the x-hook-secret header after a notification is written.
+//    It sends the alert to each of that person's devices and forgets devices that no longer exist.
+// Settings for this function: turn "Verify JWT with legacy secret" off (it checks who is calling itself).
+import { createClient } from 'npm:@supabase/supabase-js@2';
+import webpush from 'npm:web-push@3.6.7';
+
+const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, content-type, apikey, x-client-info, x-hook-secret' };
+const json = (x: unknown, status = 200) => new Response(JSON.stringify(x), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
+
+Deno.serve(async req => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
+  const url = Deno.env.get('SUPABASE_URL')!, anon = Deno.env.get('SUPABASE_ANON_KEY')!, service = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+  const admin = createClient(url, service);
+  const body = await req.json().catch(() => ({}));
+
+  if (body.setup) {
+    const caller = createClient(url, anon, { global: { headers: { Authorization: req.headers.get('Authorization') ?? '' } } });
+    const { data: who } = await caller.auth.getUser();
+    if (!who.user) return json({ message: 'Sign in first.' }, 401);
+    const { data: me } = await admin.from('profiles').select('role').eq('id', who.user.id).single();
+    if (me?.role !== 'admin') return json({ message: 'Only a master admin can set up alerts.' }, 403);
+    const { data: had } = await admin.from('push_config').select('public_key').eq('id', 1).maybeSingle();
+    if (had?.public_key) return json({ public_key: had.public_key, already: true });
+    const k = webpush.generateVAPIDKeys(), secret = crypto.randomUUID() + crypto.randomUUID();
+    const { error } = await admin.from('push_config').insert({ id: 1, public_key: k.publicKey, private_key: k.privateKey, hook_secret: secret, fn_url: `${url}/functions/v1/send-push`, set_by: who.user.id });
+    if (error) return json({ message: error.message }, 400);
+    return json({ public_key: k.publicKey });
+  }
+
+  const { data: c } = await admin.from('push_config').select('*').eq('id', 1).maybeSingle();
+  if (!c || req.headers.get('x-hook-secret') !== c.hook_secret) return json({ message: 'Not allowed.' }, 403);
+  const { data: n } = await admin.from('notifications').select('id, to_id, body, urgent, task_id').eq('id', body.notification_id).single();
+  if (!n) return json({ message: 'Nothing to send' });
+  const { data: p } = await admin.from('profiles').select('prefs').eq('id', n.to_id).single();
+  if (p?.prefs?.phoneAlerts === false) return json({ message: 'Alerts are off for this person' });
+  const { data: subs } = await admin.from('push_subscriptions').select('id, endpoint, p256dh, auth').eq('profile_id', n.to_id);
+  webpush.setVapidDetails('mailto:alerts@jfm.example', c.public_key, c.private_key);
+  const payload = JSON.stringify({ title: n.urgent ? 'JFM: urgent' : 'JFM', body: n.body, url: n.task_id ? `/my-tasks?task=${n.task_id}` : '/', tag: n.id });
+  let sent = 0, gone = 0;
+  for (const s of subs ?? []) {
+    try { await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 86400, urgency: n.urgent ? 'high' : 'normal' }); sent++; }
+    catch (e: any) { if (e?.statusCode === 404 || e?.statusCode === 410) { await admin.from('push_subscriptions').delete().eq('id', s.id); gone++; } }
+  }
+  return json({ sent, gone });
+});

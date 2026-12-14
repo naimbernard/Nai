@@ -1,7 +1,9 @@
 import { emailDraft } from '../shared/email-draft';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { DataApi } from './api';
-import { Apportionment, ChargeLine, Schedule, Activity, BankAccount, Building, Client, Contractor, Invoice, Email, Notice, NoticeRead, StaffLink, BudgetLine, BuildingFacts, NewTask, Profile, Table, Task, TaskFile, TaskNote, TaskStep, Unit , AccFigs, AccountsVersion, LedgerCheck, Complaint, Spend } from './models';
+import { CommercialLease, YearEndFigures, YearEndAccount, Demand, DemandRow, DemandSettings, Apportionment, ChargeLine, Schedule, Activity, BankAccount, Building, Client, Contractor, Invoice, Email, Notice, NoticeRead, StaffLink, BudgetLine, BuildingFacts, NewTask, Profile, Table, Task, TaskFile, TaskNote, TaskStep, Unit , AccFigs, AccountsVersion, LedgerCheck, Complaint, Spend } from './models';
+
+const yeNum = (f: any): YearEndFigures | null => f ? ({ year_end: f.year_end, schedules: (f.schedules ?? []).map((x: any) => ({ ...x, budget: +x.budget, reserve: +x.reserve, actual: +x.actual, variance: +x.variance })), flats: (f.flats ?? []).map((x: any) => ({ ...x, amount: +x.amount, lines: (x.lines ?? []).map((l: any) => ({ ...l, amount: +l.amount })) })) }) : null;
 
 /** The real thing: Supabase sign in, tables protected by row level security, live updates. */
 export class SupabaseApi extends DataApi {
@@ -183,6 +185,29 @@ export class SupabaseApi extends DataApi {
   schedules(b: string) { return this.must<Schedule[]>(this.sb.from('schedules').select('*').eq('building_id', b).order('no')); }
   apportionments(b: string) { return this.all<Apportionment>(q => q.from('apportionments').select('building_id,unit_id,schedule_id,pct').eq('building_id', b).order('unit_id').order('schedule_id')); }
   unitCharge(u: string, ye: string) { return this.must<ChargeLine[]>(this.sb.rpc('unit_charge', { u, ye })).then(r => r.map(x => ({ ...x, pct: +x.pct, budget: +x.budget, reserve: +x.reserve, share: +x.share, fixed: x.fixed == null ? null : +x.fixed, q1: +x.q1, q2: +x.q2, q3: +x.q3, q4: +x.q4 }))); }
+  demands(b: string) { return this.must<Demand[]>(this.sb.from('demands').select('*').eq('building_id', b).order('issue_date', { ascending: false })).then(r => r.map(d => ({ ...d, amount: +d.amount, lines: (d.lines ?? []).map((l: any) => ({ ...l, amount: +l.amount })) }))); }
+  demandPreview(b: string, ye: string, q: number) { return this.must<DemandRow[]>(this.sb.rpc('demand_preview', { b, ye, q })).then(r => r.map(x => ({ ...x, amount: +x.amount, lines: (x.lines ?? []).map((l: any) => ({ ...l, amount: +l.amount })) }))); }
+  issueDemands(b: string, ye: string, q: number, issued: string, due: string) { return this.must<{ issued: number; total: number }>(this.sb.rpc('issue_demands', { b, ye, q, issued, due })).then(r => ({ issued: +r.issued, total: +r.total })); }
+  async cancelDemand(d: string, reason: string) { await this.must(this.sb.rpc('cancel_demand', { d, reason })); }
+  demandsEmailed(ids: string[]) { return this.must<number>(this.sb.rpc('demands_emailed', { ids })); }
+  demandSettings() { return this.must<DemandSettings>(this.sb.rpc('demand_settings')).then(r => r ?? { summary: null, by: null, at: null, org: '' }); }
+  commercialLeases(b: string) { return this.must<CommercialLease[]>(this.sb.from('commercial_leases').select('*').eq('building_id', b)).then(r => r.map(x => ({ ...x, rent: +x.rent, deposit: x.deposit == null ? null : +x.deposit }))); }
+  saveCommercialLease(u: string, l: Partial<CommercialLease>) { return this.must<string>(this.sb.rpc('save_commercial_lease', { u, l })); }
+  issueRentDemands(b: string, rent_day: string, due: string) { return this.must<any>(this.sb.rpc('issue_rent_demands', { b, rent_day, due })).then(r => ({ issued: +r.issued, total: +r.total })); }
+  pushPublicKey() { return this.must<string | null>(this.sb.rpc('push_public_key')); }
+  async savePush(ep: string, key: string, au: string, dev: string) { await this.must(this.sb.rpc('save_push_subscription', { ep, key, au, dev })); }
+  async dropPush(ep: string) { await this.must(this.sb.rpc('drop_push_subscription', { ep })); }
+  async setupPush() {
+    const r = await this.sb.functions.invoke('send-push', { body: { setup: true } });
+    if (r.error) { const m = (await (r.error as any)?.context?.json?.().catch(() => null))?.message; throw new Error(m ?? (/404|not found|Failed to send/i.test(String(r.error.message)) ? 'Alerts need the send-push function on Supabase. It is not set up yet.' : 'Could not set up alerts.')); }
+    return r.data as { public_key: string; already?: boolean };
+  }
+  yearEndFigures(b: string, ye: string) { return this.must<any>(this.sb.rpc('year_end_figures', { b, ye })).then(yeNum); }
+  yearEndAccounts(b: string) { return this.must<YearEndAccount[]>(this.sb.from('year_end_accounts').select('*').eq('building_id', b).order('year_end', { ascending: false })).then(r => r.map(y => ({ ...y, figures: yeNum(y.figures)! }))); }
+  async certifyYearEnd(b: string, ye: string, accountant: string, certified: string) { await this.must(this.sb.rpc('certify_year_end', { b, ye, accountant, certified })); }
+  issueBalancing(b: string, ye: string, issued: string, due: string) { return this.must<any>(this.sb.rpc('issue_balancing', { b, ye, issued, due })).then(r => ({ issued: +r.issued, charged: +r.charged, credited: +r.credited })); }
+  async setLandlord(b: string, l_name: string, l_address: string, n_address: string) { await this.must(this.sb.rpc('set_landlord', { b, l_name, l_address, n_address })); }
+  async setDemandSummary(t: string) { await this.must(this.sb.rpc('set_demand_summary', { t })); }
   setYearEnd(b: string, m: number) { return this.must<string>(this.sb.rpc('set_year_end', { b, m })); }
   saveUnitSchedules(u: string, rows: any[]) { return this.must<number>(this.sb.rpc('save_unit_schedules', { u, rows })); }
   async importBudget(b: string, ye: string, sched: any[], lines: any[], apps: any[], newUnits: any[], frequency: string = 'Quarterly') {

@@ -49,18 +49,18 @@ export interface OrderFrom {
         <p class="small muted">Customer code {{ code(c) }}{{ c.email ? ' · ' + c.email : ' · no email, so send the PDF yourself' }}{{ c.phone ? ' · ' + c.phone : '' }}</p> }
       <ion-textarea fill="outline" label="Works to be carried out (summary)" labelPlacement="stacked" [(ngModel)]="f.scope" [autoGrow]="true" maxlength="500" />
       <h3>Items</h3>
+      <p class="small muted hint">Add one line for each item of work. Quantity times price each (before VAT) gives the line total.</p>
       <div class="lines">
-        <div class="lh"><span>Item and description</span><span>Qty</span><span>Price (£)</span><span>Total</span><span></span></div>
         @for (l of f.lines; track $index; let i = $index) {
           <div class="ln">
-            <ion-input fill="outline" [(ngModel)]="l.d" placeholder="e.g. Commercial carpet cleaning, floors 1 to 5" aria-label="Item and description" />
-            <ion-input fill="outline" type="number" min="0.1" step="0.5" [(ngModel)]="l.qty" aria-label="Quantity" />
-            <ion-input fill="outline" type="number" min="0" step="0.01" [(ngModel)]="l.price" aria-label="Price each" />
-            <b class="tot">{{ m2((+l.qty || 0) * (+l.price || 0)) }}</b>
-            <button class="x" (click)="f.lines.splice(i, 1)" [disabled]="f.lines.length === 1" [attr.aria-label]="'Remove line ' + (i + 1)">×</button>
+            <div class="lnh"><b>Item {{ i + 1 }}</b><button class="x" (click)="f.lines.splice(i, 1)" [disabled]="f.lines.length === 1" [attr.aria-label]="'Remove item ' + (i + 1)" title="Remove this item">×</button></div>
+            <ion-input class="d" fill="outline" label="Item and description" labelPlacement="stacked" [(ngModel)]="l.d" placeholder="e.g. Clear blocked drain in the bin store" />
+            <ion-input fill="outline" type="number" min="0.1" step="0.5" label="Quantity" labelPlacement="stacked" [(ngModel)]="l.qty" placeholder="1" />
+            <ion-input fill="outline" type="number" min="0" step="0.01" label="Price each (£)" labelPlacement="stacked" [(ngModel)]="l.price" placeholder="0.00" />
+            <div class="tot"><span>Line total</span><b>{{ m2((+l.qty || 0) * (+l.price || 0)) }}</b></div>
           </div>
         }
-        <ion-button size="small" fill="outline" (click)="f.lines.push({ d: '', qty: 1, price: 0 })">Add line</ion-button>
+        <ion-button class="add" expand="block" fill="outline" (click)="f.lines.push({ d: '', qty: 1, price: null })">+ Add another item</ion-button>
       </div>
       <div class="sum"><span>Sub total</span><b>{{ m2(sub()) }}</b><span>VAT at 20%</span><b>{{ m2(sub() * 0.2) }}</b><span>Grand total</span><b class="gt">{{ m2(sub() * 1.2) }}</b></div>
       <ion-textarea fill="outline" label="Special terms and conditions" labelPlacement="stacked" [(ngModel)]="f.terms" [autoGrow]="true" maxlength="500" placeholder="e.g. Access via the concierge. Work between 9am and 5pm only." />
@@ -72,10 +72,15 @@ export interface OrderFrom {
     .src { background: var(--accent-soft); color: var(--ink); border-radius: 10px; padding: 8px 12px; font-size: 13px; }
     .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; margin-bottom: 10px; }
     h3 { margin: 14px 0 6px; font: 700 15px var(--display); }
-    .lines { display: flex; flex-direction: column; gap: 8px; } .lh, .ln { display: grid; grid-template-columns: minmax(0, 1fr) 80px 110px 100px 34px; gap: 8px; align-items: center; }
-    .lh { font-size: 12px; color: var(--muted); } .tot { text-align: right; font-variant-numeric: tabular-nums; }
-    .x { border: 0; background: none; font-size: 20px; color: var(--muted); cursor: pointer; width: 34px; height: 34px; border-radius: 50%; } .x:hover:not(:disabled) { background: var(--crit-bg); color: var(--crit); } .x:disabled { opacity: .3; }
-    @media (max-width: 640px) { .lh { display: none; } .ln { grid-template-columns: 1fr 1fr; } .ln ion-input:first-child { grid-column: 1 / -1; } .tot { text-align: left; } }
+    .hint { margin: 0 0 8px; }
+    .lines { display: flex; flex-direction: column; gap: 10px; }
+    .ln { display: grid; grid-template-columns: minmax(0, 1fr) 110px 170px 120px; gap: 10px; align-items: end; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px 12px; background: var(--surface); }
+    .lnh { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; font-size: 13px; }
+    .ln ion-input { --placeholder-color: var(--muted); --placeholder-opacity: .9; --color: var(--ink); --background: var(--surface); --border-color: var(--line); min-height: 56px; }
+    .tot { display: flex; flex-direction: column; align-items: flex-end; font-variant-numeric: tabular-nums; } .tot span { font-size: 12px; color: var(--muted); } .tot b { font-size: 16px; }
+    .x { border: 0; background: none; font-size: 22px; color: var(--muted); cursor: pointer; width: 34px; height: 34px; border-radius: 50%; } .x:hover:not(:disabled) { background: var(--crit-bg); color: var(--crit); } .x:disabled { opacity: .3; }
+    .add { --border-width: 2px; --border-style: dashed; font-weight: 700; margin-top: 2px; }
+    @media (max-width: 640px) { .ln { grid-template-columns: 1fr 1fr; } .ln .d { grid-column: 1 / -1; } .tot { grid-column: 1 / -1; flex-direction: row; justify-content: space-between; align-items: baseline; } }
     .sum { display: grid; grid-template-columns: auto auto; justify-content: end; gap: 4px 18px; margin: 12px 0; font-variant-numeric: tabular-nums; } .sum b { text-align: right; } .gt { font-size: 17px; }
     .warn { background: var(--warn-bg); color: var(--warn); border-radius: 9px; padding: 8px 12px; font-size: 13px; } .bad { background: var(--crit-bg); color: var(--crit); border-radius: 9px; padding: 8px 12px; font-size: 13px; }
     .ok h2 { font: 700 20px var(--display); margin: 6px 0; }
@@ -89,7 +94,7 @@ export class RaiseOrderComponent implements OnInit {
   readonly buildings = signal<Building[]>([]); readonly contractors = signal<Contractor[]>([]); readonly tasks = signal<Task[]>([]); readonly clients = signal<Client[]>([]);
   readonly bid = signal<string | null>(null); readonly busy = signal(false); readonly done = signal<PurchaseOrder | null>(null);
   readonly b = computed(() => this.buildings().find(x => x.id === this.bid()) ?? null);
-  f: any = { contractor_id: null, quote_ref: '', schedule: 'Schedule B, Block', heading: 'Repairs and maintenance', needed_by: addDays(today(), 14), invoice_to: '', task_id: null, scope: '', terms: '', lines: [{ d: '', qty: 1, price: 0 }] };
+  f: any = { contractor_id: null, quote_ref: '', schedule: 'Schedule B, Block', heading: 'Repairs and maintenance', needed_by: addDays(today(), 14), invoice_to: '', task_id: null, scope: '', terms: '', lines: [{ d: '', qty: 1, price: null }] };
   private tick = signal(0);
   readonly sub = computed(() => { this.tick(); return Math.round((this.f.lines as WoLine[]).reduce((n, l) => n + (+l.qty || 0) * (+l.price || 0), 0) * 100) / 100; });
   con() { return this.contractors().find(c => c.id === this.f.contractor_id) ?? null; }
@@ -99,7 +104,7 @@ export class RaiseOrderComponent implements OnInit {
     const [B, C, K] = await Promise.all([this.api.buildings(), this.api.contractors(), this.api.clients().catch(() => [])]);
     this.buildings.set(B); this.contractors.set(C); this.clients.set(K);
     const fr = this.from;
-    this.f.scope = fr.scope ?? ''; if (fr.lines?.length) this.f.lines = fr.lines.map(l => ({ ...l })); else if (fr.scope) this.f.lines = [{ d: fr.scope, qty: 1, price: 0 }];
+    this.f.scope = fr.scope ?? ''; if (fr.lines?.length) this.f.lines = fr.lines.map(l => ({ ...l })); else if (fr.scope) this.f.lines = [{ d: fr.scope, qty: 1, price: null }];
     if (fr.heading) this.f.heading = fr.heading;
     if (fr.schedule !== undefined) this.f.schedule = fr.schedule ?? '';
     // Who sent it: the same email address, the same company name, or the same email domain as a contractor on file
@@ -121,11 +126,11 @@ export class RaiseOrderComponent implements OnInit {
   ins(c: Contractor) { if (!c.insurance_expiry) return 'Not recorded'; if (c.insurance_expiry < today()) return 'Expired'; if (c.insurance_expiry <= addDays(today(), 30)) return 'Ends soon'; return 'In date'; }
   close() { this.mc.dismiss(this.done(), this.done() ? 'raised' : 'cancel'); }
   async save() {
-    const b = this.b(), c = this.con(), lines: WoLine[] = (this.f.lines as WoLine[]).map(l => ({ d: String(l.d ?? '').trim(), qty: +l.qty, price: Math.round(+l.price * 100) / 100 }));
+    const b = this.b(), c = this.con(), lines: WoLine[] = (this.f.lines as WoLine[]).map(l => ({ d: String(l.d ?? '').trim(), qty: +l.qty, price: (l.price as any) === '' || l.price == null ? NaN : Math.round(+l.price * 100) / 100 }));
     if (!b) return this.ui.say('Choose the building.', true);
     if (!c) return this.ui.say('Choose the contractor.', true);
     if (this.ins(c) === 'Expired') return this.ui.say(`${c.name}'s insurance expired on ${fmtDate(c.insurance_expiry)}. Update it under Accounts, Contractors first.`, true);
-    if (lines.some(l => !l.d || !(l.qty > 0) || !(l.price >= 0))) return this.ui.say('Every line needs a description, a quantity and a price.', true);
+    if (lines.some(l => !l.d || !(l.qty > 0) || !(l.price >= 0))) return this.ui.say('Every item needs a description, a quantity and a price each.', true);
     const sub = Math.round(lines.reduce((n, l) => n + l.qty * l.price, 0) * 100) / 100;
     if (!(sub > 0)) return this.ui.say('The order total must be above £0.', true);
     const scope = String(this.f.scope ?? '').trim() || lines[0].d;

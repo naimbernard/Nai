@@ -1,3 +1,4 @@
+import { unsubscribeClosedAlerts } from '../shared/native';
 import { applyPrefs } from '../shared/prefs';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
@@ -25,5 +26,5 @@ export class Session {
     await this.router.navigateByUrl('/', { onSameUrlNavigation: 'reload' }); location.reload();
   }
   async backToMe() { this.me.set(await this.api.backToMe()); await this.router.navigateByUrl('/'); location.reload(); }
-  async signOut() { await this.api.signOut(); this.me.set(null); await this.router.navigateByUrl('/login'); }
+  async signOut() { if (!this.api.viewingFrom()) await unsubscribeClosedAlerts(ep => this.api.dropPush(ep)); await this.api.signOut(); this.me.set(null); await this.router.navigateByUrl('/login'); }
 }

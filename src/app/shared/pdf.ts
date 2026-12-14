@@ -86,3 +86,44 @@ export function save(doc: any, file: string) {
   a.href = url; a.download = file.endsWith('.pdf') ? file : file + '.pdf'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
 export const fileSafe = (s: string) => s.replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '');
+
+/** V15: service charge demands, one per flat: landlord's name and address (s47), address for notices (s48), the schedules
+ * demanded, the total and due date, how to pay, and for residential flats the Summary of tenants' rights and obligations on its own page. */
+export interface DemandDoc { d: import('../core/models').Demand; b: import('../core/models').Building; u: import('../core/models').Unit; bank: import('../core/models').BankAccount | null; ref: string; summary: string | null; }
+export async function demandsPdf(file: string, list: DemandDoc[], by: string) {
+  last = { type: 'demands', file, count: list.length, demands: list.map(x => ({ ref: x.d.ref, amount: x.d.amount, summary: !!x.summary, landlord: x.b.landlord_name })) }; (window as any).JFM_LAST_PDF = last;
+  const doc = await newDoc(), gbp = (n: number) => new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' }).format(n), dt = (x: string) => new Date(x.slice(0, 10) + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+  list.forEach((x, k) => {
+    const { d, b, u } = x, unitWord = u.use === 'Commercial' ? 'Unit' : 'Flat';
+    if (k) doc.addPage();
+    doc.setFillColor(58, 62, 66); doc.rect(0, 0, 595, 64, 'F'); doc.setFillColor(157, 195, 60); doc.rect(0, 64, 595, 4, 'F');
+    doc.setTextColor(255); doc.setFontSize(16); doc.text('JFM Block Management', 40, 30); doc.setFontSize(11); doc.text(d.amount < 0 ? 'Year end balancing credit' : d.kind === 'Balancing charge' ? 'Year end balancing charge' : `${d.kind} demand`, 40, 48);
+    if (d.status === 'Cancelled') { doc.setTextColor(180, 20, 20); doc.setFontSize(12); doc.text(`CANCELLED ${d.cancelled_at ? dt(d.cancelled_at) : ''}: ${d.cancelled_reason ?? ''}`.slice(0, 90), 555, 48, { align: 'right' }); }
+    doc.setTextColor(30); doc.setFontSize(10); let y = 96;
+    [u.leaseholder ?? 'The leaseholder', ...(u.details?.lh_addr ? u.details.lh_addr.split(/,\s*/) : [`${unitWord} ${u.unit}`, b.name, ...(b.address ? b.address.split(/,\s*/) : [])])].forEach(t => { doc.text(t, 40, y); y += 13; });
+    const right: [string, string][] = [['Demand number', d.ref], ['Date', dt(d.issue_date)], ...(d.amount > 0 ? [['Payment due', dt(d.due_date)] as [string, string]] : []), ['Property', `${unitWord} ${u.unit}, ${b.name}`], ...(u.unit_code ? [['Unit code', u.unit_code] as [string, string]] : []), ...(d.kind === 'Rent' ? [] : [['Service charge year', `to ${dt(d.year_end)}`] as [string, string]]), ['Period', d.kind === 'Rent' ? `Rent from ${dt(d.period)}` : d.period === 'YE' ? 'Year end balancing' : d.period.replace(/^Q(\d)$/, 'Quarter $1')]];
+    right.forEach(([a, v], i) => { doc.setTextColor(110); doc.text(a, 320, 96 + i * 13); doc.setTextColor(30); doc.text(String(v), 425, 96 + i * 13); });
+    y = Math.max(y, 96 + right.length * 13) + 14;
+    (doc as any).autoTable({
+      startY: y, margin: { left: 40, right: 40 }, head: [['Schedule', { content: d.amount < 0 ? 'Amount' : 'Amount demanded', styles: { halign: 'right' } }]],
+      body: d.lines.map(l => [`${l.no}. ${l.name}`, gbp(l.amount)]), foot: [[d.amount < 0 ? 'Credited to your account' : 'Total due by ' + dt(d.due_date), { content: gbp(Math.abs(d.amount)), styles: { halign: 'right' } }]],
+      styles: { fontSize: 9.5, cellPadding: 5 }, headStyles: { fillColor: [58, 62, 66] }, footStyles: { fillColor: [237, 243, 224], textColor: [30, 30, 30], fontStyle: 'bold' }, columnStyles: { 1: { halign: 'right' } },
+    });
+    y = (doc as any).lastAutoTable.finalY + 20; doc.setFontSize(9.5); doc.setTextColor(30);
+    if (x.bank && d.amount > 0) {
+      doc.setFont('helvetica', 'bold'); doc.text('How to pay', 40, y); doc.setFont('helvetica', 'normal'); y += 13;
+      [`Bank transfer or standing order to ${x.bank.account_name}, ${x.bank.bank}`, `Sort code ${x.bank.sort_code}   Account number ${x.bank.account_no}`, `Always quote your reference ${x.ref} so your payment is matched to your account.`].forEach(t => { doc.text(t, 40, y); y += 13; });
+      y += 8;
+    }
+    doc.setFont('helvetica', 'bold'); doc.text('Landlord', 40, y); doc.setFont('helvetica', 'normal'); y += 13;
+    doc.splitTextToSize(`Name and address of the landlord (Landlord and Tenant Act 1987, section 47): ${b.landlord_name ?? ''}, ${b.landlord_address ?? ''}`, 515).forEach((t: string) => { doc.text(t, 40, y); y += 13; });
+    doc.splitTextToSize(`Address at which notices (including notices in proceedings) may be served on the landlord (section 48): ${b.notices_address || b.landlord_address || ''}`, 515).forEach((t: string) => { doc.text(t, 40, y); y += 13; });
+    if (x.summary) { y += 4; doc.setTextColor(90); doc.text("The Summary of tenants' rights and obligations is on the next page and forms part of this demand.", 40, y); }
+    doc.setFontSize(8); doc.setTextColor(120); doc.text(`Issued by JFM Block Management on behalf of the landlord. Downloaded by ${by}.`, 40, 808);
+    if (x.summary) {
+      doc.addPage(); doc.setTextColor(30); doc.setFontSize(10); let s = 50; // at least 10 point, as the regulations require
+      doc.splitTextToSize(x.summary, 515).forEach((t: string) => { if (s > 800) { doc.addPage(); s = 50; } doc.text(t, 40, s); s += 13; });
+    }
+  });
+  pageNumbers(doc); save(doc, file);
+}

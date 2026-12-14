@@ -7,7 +7,7 @@ import { AlertController, IonButton, IonInput, IonTextarea, IonButtons, IonConte
 import { addIcons } from 'ionicons';
 import { add } from 'ionicons/icons';
 import { DataApi } from '../../core/api';
-import { Apportionment, Activity, Building, BudgetLine, Complaint, Notice, Profile, Spend, STAGES, legalStages, Task, Unit, yearEndOf, yeMonth } from '../../core/models';
+import { Demand, Apportionment, Activity, Building, BudgetLine, Complaint, Notice, Profile, Spend, STAGES, legalStages, Task, Unit, yearEndOf, yeMonth } from '../../core/models';
 import { Session } from '../../core/session';
 import { fmtDate, money, today, when } from '../../shared/format';
 import { newTask, openTask } from '../../shared/open-task';
@@ -28,6 +28,7 @@ import { LegalComponent } from './legal.component';
 import { InboxComponent } from '../../shared/inbox.component';
 import { ClientAccountComponent } from './client-account.component';
 import { payRef } from '../../shared/bank';
+import { demandsPdf, fileSafe as fileSafeD } from '../../shared/pdf';
 import { Period } from '../../shared/period';
 import { PeriodComponent } from '../../shared/period.component';
 import { worksExcel } from '../../shared/works-excel';
@@ -113,7 +114,7 @@ type Tab = 'overview' | 'works' | 'inspection' | 'site' | 'calendar' | 'complian
           }
         }
         @case ('accounts') {
-          @if (staff()) { <app-accounts [b]="bl" [budget]="budget()" [units]="units()" [tasks]="tasks()" [people]="people()" [poFor]="poFor()" /> }
+          @if (staff()) { <app-accounts [b]="bl" [budget]="budget()" [units]="units()" [tasks]="tasks()" [people]="people()" [poFor]="poFor()" (changed)="load()" /> }
           @else if (myUnit(); as u) {
             <div class="tiles">
               <div class="tile" [class.alert]="u.balance > 0"><span>{{ u.balance < 0 ? 'In credit' : 'Balance due' }}</span><b>{{ money(abs(u.balance)) }}</b></div>
@@ -122,6 +123,14 @@ type Tab = 'overview' | 'works' | 'inspection' | 'site' | 'calendar' | 'complian
             </div>
             <app-charge [unitId]="u.id" [yearEnd]="ye" [code]="u.unit_code" [mine]="true" />
             <div class="actions"><ion-button (click)="myStatement(bl, u)">Download my statement of account</ion-button></div>
+            @if (myDemands().length) {
+              <div class="card-pad"><h2>My demands</h2>
+                @for (d of myDemands(); track d.id) {
+                  <div class="drow" [class.cancelled]="d.status === 'Cancelled'"><span><b>{{ d.ref }}</b> · {{ money2(d.amount) }} · due {{ fmtDate(d.due_date) }}@if (d.status === 'Cancelled') { · cancelled }</span>
+                    <ion-button size="small" fill="outline" (click)="myDemandPdf(bl, u, d)">Download</ion-button></div>
+                }
+              </div>
+            }
             @if (bank(); as a) {
               <div class="card-pad"><h2>How to pay</h2><p>Standing order or bank transfer to <b>{{ a.account_name }}</b>, {{ a.bank }}, sort code <b>{{ a.sort_code }}</b>, account <b>{{ a.account_no }}</b>.</p><p>Always use your reference <b>{{ ref(bl, u) }}</b> so your payment is matched to your flat straight away.</p></div>
             }
@@ -177,7 +186,7 @@ type Tab = 'overview' | 'works' | 'inspection' | 'site' | 'calendar' | 'complian
       <ion-fab slot="fixed" vertical="bottom" horizontal="end"><ion-fab-button (click)="add()" aria-label="New work"><ion-icon name="add" /></ion-fab-button></ion-fab>
     }
   </ion-content>`,
-  styles: [`.bar { height: 6px; background: var(--ion-color-light); border-radius: 3px; margin-top: 6px; overflow: hidden; } .bar span { display: block; height: 100%; background: var(--ion-color-primary); } .bar span.over { background: var(--ion-color-danger); } .tile b.sm { font-size: 18px; } .lhd { margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--ion-color-light-shade); } .lhi { margin: 4px 0; }
+  styles: [`.drow { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--ion-color-light); } .drow.cancelled { opacity: .55; } .bar { height: 6px; background: var(--ion-color-light); border-radius: 3px; margin-top: 6px; overflow: hidden; } .bar span { display: block; height: 100%; background: var(--ion-color-primary); } .bar span.over { background: var(--ion-color-danger); } .tile b.sm { font-size: 18px; } .lhd { margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--ion-color-light-shade); } .lhi { margin: 4px 0; }
     .boardhead { display: flex; flex-direction: column; gap: 2px; padding: 14px 18px; margin: 6px 0 14px; border-radius: 14px; background: var(--brand); color: var(--on-brand, #fff); } .boardhead span { font-size: 11px; letter-spacing: .12em; opacity: .8; } .boardhead b { font: 700 22px var(--display); }
     .cbadge { display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 4px; border-radius: 9px; background: var(--crit); color: #fff; font-size: 11px; line-height: 18px; text-align: center; }`],
 })
@@ -204,7 +213,7 @@ export class BuildingPage implements OnInit, OnDestroy {
   readonly shownHistory = computed(() => this.history().filter(a => this.period.in(a.at)));
   readonly people = signal<Profile[]>([]);
   readonly staff = this.session.staff;
-  readonly money = money; readonly when = when; readonly abs = Math.abs;
+  readonly money = money; readonly when = when; readonly fmtDate = fmtDate; readonly abs = Math.abs;
   readonly complaints = signal<Complaint[]>([]);
   readonly openComplaints = computed(() => this.complaints().filter(c => c.status === 'Received').length);
   readonly open = computed(() => this.tasks().filter(t => t.stage < 4).sort((a, z) => (a.due ?? '9').localeCompare(z.due ?? '9')));
@@ -235,9 +244,14 @@ export class BuildingPage implements OnInit, OnDestroy {
   }
   repSubject = ''; repBody = '';
   async worksExcel(b: Building) { await worksExcel(this.api, [b], this.people(), this.session.label(), this.period); }
+  readonly myDemands = signal<Demand[]>([]);
+  async myDemandPdf(b: Building, u: Unit, d: Demand) {
+    const st = await this.api.demandSettings().catch(() => null);
+    await demandsPdf(`Demand_${fileSafeD(d.ref)}`, [{ d, b, u, bank: this.bank(), ref: payRef(b, u), summary: (u.use ?? 'Residential') === 'Residential' && d.amount > 0 ? st?.summary ?? null : null }], this.session.label());
+  }
   async myStatement(b: Building, u: Unit) {
     const d = await statementData(this.api, b);
-    await statementPdf([buildStatement(b, u, d.budget, d.tx, d.manual, d.bank, d.shares, d.schedules)], this.session.label());
+    await statementPdf([buildStatement(b, u, d.budget, d.tx, d.manual, d.bank, d.shares, d.schedules, d.demands)], this.session.label());
   }
   async report(b: Building) {
     if (!this.repSubject.trim() || !this.repBody.trim()) { (await this.toast.create({ message: 'Say what the problem is and where.', duration: 2500, color: 'danger' })).present(); return; }
@@ -259,7 +273,7 @@ export class BuildingPage implements OnInit, OnDestroy {
     const [bs, t, u, bud, p] = await Promise.all([this.api.buildings(), this.api.tasks({ buildingId: id }), this.api.units(id), this.api.budget(id), this.api.people()]);
     this.b.set(bs.find(x => x.id === id) ?? null); this.loaded.set(true); this.tasks.set(t); this.units.set(u); this.budget.set(bud); this.people.set(p);
     if (!this.session.staff()) this.myNotes.set((await this.api.notices().catch(() => [])).filter(n => !n.read_at).slice(0, 5));
-    if (this.session.me()?.role === 'leaseholder') { this.bank.set(await this.api.bankAccount(id)); this.spend.set(await this.api.buildingSpend(id)); this.myShares.set(await this.api.apportionments(id).catch(() => [])); }
+    if (this.session.me()?.role === 'leaseholder') { this.bank.set(await this.api.bankAccount(id)); this.spend.set(await this.api.buildingSpend(id)); this.myShares.set(await this.api.apportionments(id).catch(() => [])); this.myDemands.set(await this.api.demands(id).catch(() => [])); }
     if (this.staff()) this.complaints.set(await this.api.list<Complaint>('complaints', id).catch(() => []));
     if (this.staff()) this.history.set((await this.api.activity({ buildingId: id, limit: 150 })).filter(a => !(a.table_name === 'inspections' && a.action === 'update' && a.after?.status === a.before?.status)));
   }

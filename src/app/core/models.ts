@@ -19,9 +19,13 @@ export interface Building {
   code?: string | null;
   /** V14.6: the month the service charge year ends, from the lease (12 for 31 December). */
   ye_month?: number | null;
+  /** V15: printed on every demand (LTA 1987 s47 and s48). */
+  landlord_name?: string | null; landlord_address?: string | null; notices_address?: string | null;
 }
 export interface BuildingFacts { acc_issued?: string | null; hs?: string | null; fra?: string | null; }
-export interface Unit { id: string; building_id: string; unit: string; unit_code?: string | null; unit_type?: string | null; area_sqft?: number | null; leaseholder: string | null; tenant: string | null; balance: number; lease_start: string | null; lease_term: number | null; ground_rent: number | null; details: UnitDetails; wants_dd?: string | null; }
+export interface Unit { id: string; building_id: string; unit: string; unit_code?: string | null; unit_type?: string | null; area_sqft?: number | null; leaseholder: string | null; tenant: string | null; balance: number; lease_start: string | null; lease_term: number | null; ground_rent: number | null; details: UnitDetails; wants_dd?: string | null;
+  /** V15: residential flats get the summary of rights with each demand; commercial units do not. */
+  use?: 'Residential' | 'Commercial'; }
 /** Contact details, who lives there, fire help and emergency contact. Staff only. */
 export interface UnitDetails {
   lh_phone?: string; lh_email?: string; lh_addr?: string; t_phone?: string; t_email?: string;
@@ -79,7 +83,7 @@ export interface LedgerCheck { entries: number; intact: boolean; broken_at: numb
 export type NewTask = Pick<Task, 'building_id' | 'title' | 'category' | 'priority' | 'due' | 'visibility' | 'description' | 'internal_note' | 'owner_id'> & Partial<Pick<Task, 'source' | 'insp_key' | 'insp_id'>>;
 
 /* ---------- V14 alpha 2: site, assets, dates, compliance, inspections, documents ---------- */
-export type Table = 'complaints' | 'contracts' | 'assets' | 'key_dates' | 'compliance' | 'inspections' | 'documents' | 'letters' | 'purchase_orders' | 'invoices' | 'bank_tx' | 'manual_payments' | 'reconciliations' | 'notices' | 'legal_matters';
+export type Table = 'demands' | 'complaints' | 'contracts' | 'assets' | 'key_dates' | 'compliance' | 'inspections' | 'documents' | 'letters' | 'purchase_orders' | 'invoices' | 'bank_tx' | 'manual_payments' | 'reconciliations' | 'notices' | 'legal_matters';
 export const LEGAL_TYPES = ['Section 20', 'Arrears recovery', 'Insurance claim', 'Lease query', 'Dispute'] as const;
 export interface LegalMatter { id: string; org_id?: string; building_id: string; unit_id: string | null; type: typeof LEGAL_TYPES[number]; title: string; stage: number; next_action: string | null; note: string | null; created_by: string | null; created_at: string; }
 /** Section 20 follows the statutory consultation; everything else a simple path. */
@@ -224,3 +228,29 @@ export interface AccFigs { reserve?: number; budget: { id?: string; heading: str
 export interface AccountsVersion { id: string; building_id: string; n: number; year_end: string; figs: AccFigs; changes: string[]; file_name: string | null; file_path: string | null; restored_from: number | null; by_id: string | null; at: string; }
 /** An approved invoice as a leaseholder sees it: no approver, no reasons. */
 export interface Spend { heading: string; supplier: string; description: string | null; amount: number; date: string; schedule?: string | null; }
+
+/** V15: a demand issued to one flat. Cancelled demands stay on record with the reason. */
+export interface DemandLine { no: number; name: string; amount: number; }
+export interface Demand {
+  id: string; building_id: string; unit_id: string; ref: string; kind: 'Service charge' | 'Balancing charge' | 'Rent' | 'Other';
+  year_end: string; period: string; issue_date: string; due_date: string; lines: DemandLine[]; amount: number;
+  status: 'Issued' | 'Cancelled'; issued_by: string | null; issued_at: string; cancelled_by: string | null; cancelled_at: string | null; cancelled_reason: string | null; emailed_at: string | null;
+}
+/** One flat in a quarter's run, before issuing. done: already demanded for that quarter. */
+export interface DemandRow { unit_id: string; unit: string; unit_code: string | null; leaseholder: string | null; use: 'Residential' | 'Commercial'; lines: DemandLine[]; amount: number; done: boolean; }
+/** The company's Summary of tenants' rights and obligations, entered once by the CEO, a senior manager or a master admin. */
+export interface DemandSettings { summary: string | null; by: string | null; at: string | null; org: string; }
+export const r2d = (n: number) => Math.round(n * 100) / 100;
+
+/** V15.1: a year's service charge accounts: each schedule's budget against actual, and each flat's balancing charge (positive) or credit (negative). */
+export interface YeSchedule { no: number; name: string; budget: number; reserve: number; actual: number; variance: number; }
+export interface YeFlat { unit_id: string; unit: string; code: string | null; leaseholder: string | null; use: 'Residential' | 'Commercial'; lines: DemandLine[]; amount: number; }
+export interface YearEndFigures { year_end: string; schedules: YeSchedule[]; flats: YeFlat[]; }
+export interface YearEndAccount { id: string; building_id: string; year_end: string; status: 'Certified' | 'Balancing issued'; accountant: string; certified_on: string; figures: YearEndFigures; certified_by: string | null; certified_at: string; issued_by: string | null; issued_at: string | null; }
+
+/** V15.3: a commercial unit's lease (shop, office), as Re-Leased keeps it. rent is a year, before VAT. */
+export interface CommercialLease { id: string; building_id: string; unit_id: string; tenant: string; contact_email: string | null; start_date: string; end_date: string; rent: number;
+  frequency: 'Quarterly' | 'Monthly'; vat: boolean; review_date: string | null; review_basis: 'Open market' | 'RPI' | 'CPI' | 'Fixed increase' | 'Turnover' | null;
+  break_date: string | null; break_notice_months: number | null; deposit: number | null; notes: string | null; updated_at?: string; }
+/** The English quarter days, when quarterly rent falls due. */
+export const QUARTER_DAYS = ['03-25', '06-24', '09-29', '12-25'];

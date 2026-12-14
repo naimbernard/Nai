@@ -1,6 +1,6 @@
 import { DraftTask } from '../shared/survey';
 import { emailDraft } from '../shared/email-draft';
-import { Apportionment, ChargeLine, Frequency, Schedule, Activity, BankAccount, Building, Client, Contractor, Email, Notice, NoticeRead, StaffLink, BudgetLine, BuildingFacts, NewTask, Profile, Table, Task, TaskFile, TaskNote, TaskStep, Unit , AccFigs, AccountsVersion, Spend, LedgerCheck, Complaint } from './models';
+import { CommercialLease, YearEndFigures, YearEndAccount, Demand, DemandRow, DemandSettings, Apportionment, ChargeLine, Frequency, Schedule, Activity, BankAccount, Building, Client, Contractor, Email, Notice, NoticeRead, StaffLink, BudgetLine, BuildingFacts, NewTask, Profile, Table, Task, TaskFile, TaskNote, TaskStep, Unit , AccFigs, AccountsVersion, Spend, LedgerCheck, Complaint } from './models';
 
 /** Everything the app reads or writes goes through this. Two versions: the real Supabase one and an in memory demo. */
 export abstract class DataApi {
@@ -94,6 +94,29 @@ export abstract class DataApi {
   abstract unitCharge(unitId: string, yearEnd: string): Promise<ChargeLine[]>;
   abstract importBudget(buildingId: string, yearEnd: string, sched: { no: number; name: string }[], lines: { no: number; heading: string; code?: string | null; grp?: string | null; budget: number; reserve?: boolean }[],
     apps: { unit_code: string; no: number; pct: number }[], newUnits: { unit_code: string; unit: string; unit_type?: string | null; area_sqft?: number | null }[], frequency?: Frequency): Promise<{ schedules: number; lines: number; apportionments: number; units: number }>;
+  /** V15: demands. preview shows a quarter's run; issue posts it to every flat not yet demanded. */
+  abstract demands(buildingId: string): Promise<Demand[]>;
+  abstract demandPreview(buildingId: string, yearEnd: string, quarter: number): Promise<DemandRow[]>;
+  abstract issueDemands(buildingId: string, yearEnd: string, quarter: number, issued: string, due: string): Promise<{ issued: number; total: number }>;
+  abstract cancelDemand(id: string, reason: string): Promise<void>;
+  abstract demandsEmailed(ids: string[]): Promise<number>;
+  abstract demandSettings(): Promise<DemandSettings>;
+  abstract setDemandSummary(text: string): Promise<void>;
+  /** V15.3: commercial leases and rent demands. */
+  abstract commercialLeases(buildingId: string): Promise<CommercialLease[]>;
+  abstract saveCommercialLease(unitId: string, l: Partial<CommercialLease>): Promise<string>;
+  abstract issueRentDemands(buildingId: string, rentDay: string, due: string): Promise<{ issued: number; total: number }>;
+  /** V15.2: alerts when JFM is closed. The public key is null until a master admin has set alerts up. */
+  abstract pushPublicKey(): Promise<string | null>;
+  abstract savePush(endpoint: string, p256dh: string, auth: string, device: string): Promise<void>;
+  abstract dropPush(endpoint: string): Promise<void>;
+  abstract setupPush(): Promise<{ public_key: string; already?: boolean }>;
+  /** V15.1: year end accounts. */
+  abstract yearEndFigures(buildingId: string, yearEnd: string): Promise<YearEndFigures | null>;
+  abstract yearEndAccounts(buildingId: string): Promise<YearEndAccount[]>;
+  abstract certifyYearEnd(buildingId: string, yearEnd: string, accountant: string, certified: string): Promise<void>;
+  abstract issueBalancing(buildingId: string, yearEnd: string, issued: string, due: string): Promise<{ issued: number; charged: number; credited: number }>;
+  abstract setLandlord(buildingId: string, name: string, address: string, notices: string): Promise<void>;
   /** V14.6: sets the month the building's service charge year ends; budget years move with it. Returns the new current year end. */
   abstract setYearEnd(buildingId: string, month: number): Promise<string>;
   /** V14.5: "Edit unit lease schedules": a flat's schedules, method, percentage or fixed amount, frequency and whether charged. */

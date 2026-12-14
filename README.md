@@ -159,6 +159,13 @@ Before any real resident data: change the demo passwords, and tighten V13's open
 * View as bar at the top for master admins (`src/app/pages/shell/shell.component.ts`): CEO, Kadri, Account manager, Tenant. Uses the `view-as` Edge Function; switching while already viewing restores the admin session first (`SupabaseApi.viewAs`).
 * `supabase/JFM_V14.7_account_manager.sql` adds Jordan Hale, Account Manager, to a live database. `supabase/JFM_clean_setup.sql` clears a half finished V14 setup and installs from the start.
 
+## Added in V15
+
+* Migrations 0019 to 0022: `demands` (issue_demands, demand_preview, cancel_demand, set_landlord, set_demand_summary), `year_end_accounts` (year_end_figures, certify_year_end, issue_balancing), `push_subscriptions` and `push_config` (save_push_subscription, push_notify trigger through pg_net), `commercial_leases` (save_commercial_lease, issue_rent_demands).
+* Edge Function `send-push` (Web Push with npm:web-push). Turn Verify JWT off; a master admin runs the set up from Settings once.
+* `public/sw.js` is now the push service worker. Pages: `demands`, `year-end` and `commercial` components on the Accounts tab; Settings, Demands for the summary of rights.
+* `supabase/JFM_V15_update.sql` moves a V14.7 database to V15.
+
 ## Deploy
 
 * Live: the Nai repository (github.com/naimbernard/Nai) builds on Vercel at nai-jet.vercel.app on every push to main. Settings are in `vercel.json`.

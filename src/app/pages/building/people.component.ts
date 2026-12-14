@@ -163,7 +163,7 @@ export class PeopleComponent {
     if (!pick) return; const only = pick === 'arrears';
     const d = await statementData(this.api, this.b()), L = this.units().filter(u => !only || u.balance > 0).sort((a, z) => (+a.unit - +z.unit) || a.unit.localeCompare(z.unit));
     if (!L.length) return this.ui.say('Nobody owes anything.');
-    await statementPdf(L.map(u => buildStatement(this.b(), u, d.budget, d.tx, d.manual, d.bank, d.shares, d.schedules)), this.session.label(), `Statements_${fileSafe(this.b().name)}_${only ? 'arrears_' : ''}${today()}`);
+    await statementPdf(L.map(u => buildStatement(this.b(), u, d.budget, d.tx, d.manual, d.bank, d.shares, d.schedules, d.demands)), this.session.label(), `Statements_${fileSafe(this.b().name)}_${only ? 'arrears_' : ''}${today()}`);
     this.ui.say(`${L.length} statement${L.length === 1 ? '' : 's'} downloaded`);
   }
   fireList() {

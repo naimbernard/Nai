@@ -3,10 +3,10 @@ import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { IonButton, IonButtons, IonContent, IonHeader, IonInput, IonMenuButton, IonSegment, IonSegmentButton, IonLabel, IonSelect, IonSelectOption, IonTitle, IonToggle, IonToolbar } from '@ionic/angular';
 import { DataApi } from '../../core/api';
-import { isStaff, Prefs, Profile } from '../../core/models';
+import { DemandSettings, isStaff, Prefs, Profile } from '../../core/models';
 import { Session } from '../../core/session';
 import { applyPrefs } from '../../shared/prefs';
-import { enableAlerts, isNative } from '../../shared/native';
+import { enableAlerts, isNative, subscribeClosedAlerts, unsubscribeClosedAlerts } from '../../shared/native';
 import { Ui } from '../../shared/ui';
 import { chime, confirmFx } from '../../shared/feel';
 import { outlookConnected, outlookReady, outlookSignIn, outlookSignOut } from '../../shared/outlook';
@@ -38,6 +38,11 @@ import { RouterLink } from '@angular/router';
               <p class="setgroup">PHONE APP</p>
               <p class="small">@if (native) { You are using the JFM app. } @else if (installed) { JFM is installed on this device. } @else { Install JFM like an app: on iPhone, tap Share then Add to Home Screen. On Android or a computer, use Install app in the browser menu. }</p>
               @if (canInstall()) { <ion-button size="small" (click)="install()">Install now</ion-button> }
+              @if (me()?.role === 'admin') {
+                <p class="setgroup">ALERTS WHEN JFM IS CLOSED</p>
+                <p class="small">Master admins switch this on once for everyone. It needs the send-push function on Supabase.</p>
+                <ion-button size="small" fill="outline" (click)="setupPush()">Set up alerts when JFM is closed</ion-button>
+              }
               <p class="setgroup">ALERTS</p>
               <div class="setrow"><span class="grow"><b>Phone alerts</b><span class="muted">Work sent to you, approvals, mentions, reminders and notices, while JFM is open or in the background.</span></span>
                 <button class="switch" role="switch" [attr.aria-checked]="!!p().phoneAlerts" (click)="alerts(!p().phoneAlerts)" aria-label="Phone alerts"></button></div>
@@ -73,6 +78,14 @@ import { RouterLink } from '@angular/router';
               <p class="setgroup">MOTION</p>
               <div class="setrow"><span class="grow"><b>Reduce motion</b><span class="muted">Turns off sliding, glowing and pop animations across the platform. Pop-ups still show, without moving.</span></span><button class="switch" role="switch" [attr.aria-checked]="!!p().reduceMotion" (click)="set({ reduceMotion: !p().reduceMotion })" aria-label="Reduce motion"></button></div>
               <div class="setrow"><span class="grow"><b>Check your work</b><span class="muted">A confirm step before every important change. Always on.</span></span><button class="switch" role="switch" aria-checked="true" disabled aria-label="Check your work"></button></div>
+            }
+            @case ('demands') {
+              <p class="small">Every residential service charge demand must go with the <b>Summary of tenants' rights and obligations</b> (Service Charges (Summary of Rights and Obligations, and Transitional Provision) (England) Regulations 2007). Paste the exact wording your demands use now, from legislation.gov.uk or your current Blockman demand. It prints on its own page in at least 10 point type.</p>
+              @if (canSummary()) {
+                <label class="lbl">Summary of tenants' rights and obligations<textarea rows="14" [(ngModel)]="summary" maxlength="20000" style="font: inherit; font-size: 13px; padding: 10px; border: 1px solid var(--line); border-radius: 8px;"></textarea></label>
+                <ion-button size="small" (click)="saveSummary()">Save summary</ion-button>
+              } @else { <p class="small muted">Only the CEO, a senior manager or a master admin can change it.</p> @if (dset()?.summary) { <pre style="white-space: pre-wrap; font: 12px var(--body);">{{ dset()!.summary }}</pre> } }
+              @if (dset()?.at) { <p class="small muted">Last changed{{ dset()?.by ? ' by ' + dset()!.by : '' }} on {{ dset()!.at!.slice(0, 10) }}.</p> }
             }
             @case ('details') {
               <p>{{ me()?.full_name }} · {{ me()?.title }}</p>
@@ -110,6 +123,12 @@ export class SettingsPage implements OnInit {
   readonly session = inject(Session);
   readonly me = this.session.me; readonly staff = this.session.staff;
   readonly people = signal<Profile[]>([]);
+  readonly dset = signal<DemandSettings | null>(null); summary = '';
+  readonly canSummary = computed(() => ['ceo', 'senior', 'admin'].includes(this.me()?.role ?? ''));
+  async saveSummary() {
+    if (!await this.ui.sure('Save the summary of rights?', [['Used on', 'Every residential demand from now on'], ['Length', `${this.summary.trim().length} characters`]], 'Yes, save it')) return;
+    if (await this.ui.run(() => this.api.setDemandSummary(this.summary).then(() => true), 'Summary saved')) this.dset.set(await this.api.demandSettings());
+  }
   readonly p = computed<Prefs>(() => this.me()?.prefs ?? {});
   readonly colleagues = computed(() => this.people().filter(x => isStaff(x) && x.id !== this.me()?.id && x.role !== 'admin' && !x.away));
   phone = '';
@@ -117,11 +136,17 @@ export class SettingsPage implements OnInit {
   readonly alertMsg = signal(''); readonly canInstall = signal(!!(window as any).__jfmInstall);
   async install() { const e = (window as any).__jfmInstall; if (!e) return; e.prompt(); await e.userChoice; (window as any).__jfmInstall = null; this.canInstall.set(false); }
   async alerts(on: boolean) {
-    if (!on) { this.set({ phoneAlerts: false }); this.alertMsg.set('Phone alerts are off.'); return; }
-    const r = await enableAlerts(); this.alertMsg.set(r.msg);
+    if (!on) { this.set({ phoneAlerts: false }); await unsubscribeClosedAlerts(ep => this.api.dropPush(ep)); this.alertMsg.set('Phone alerts are off.'); return; }
+    const r = await enableAlerts();
+    const extra = r.ok && !r.token ? await subscribeClosedAlerts(await this.api.pushPublicKey().catch(() => null), (a, b, c, d) => this.api.savePush(a, b, c, d)) : '';
+    this.alertMsg.set(r.msg + extra);
     if (r.ok) await this.save({ prefs: { ...this.p(), phoneAlerts: true, ...(r.token ? { pushToken: r.token } as any : {}) } }); else this.set({ phoneAlerts: false });
   }
-  async ngOnInit() { this.people.set(await this.api.people()); this.phone = this.me()?.phone ?? ''; }
+  async setupPush() {
+    const r = await this.ui.run(() => this.api.setupPush());
+    if (r) this.ui.say(r.already ? 'Alerts when JFM is closed were already set up.' : 'Alerts when JFM is closed are set up. Each person turns Phone alerts on to get them.');
+  }
+  async ngOnInit() { if (this.staff()) this.api.demandSettings().then(d => { this.dset.set(d); this.summary = d.summary ?? ''; }).catch(() => null); this.people.set(await this.api.people()); this.phone = this.me()?.phone ?? ''; }
   private async save(patch: Partial<Profile>, done?: string) { const r = await this.ui.run(() => this.api.updateProfile(this.me()!.id, patch), done); if (r) { this.session.me.set(r); applyPrefs(r.prefs); } }
   set(x: Prefs) { this.save({ prefs: { ...this.p(), ...x } }); }
   away(on: boolean) { this.save({ away: on, cover_id: on ? this.me()?.cover_id ?? null : null }, on ? 'You are marked away' : 'Welcome back'); }
@@ -143,6 +168,7 @@ export class SettingsPage implements OnInit {
       { key: 'sound', title: 'Sound & haptics', icon: 'sound', color: '#d6409f', sum: 'Sound ' + (p.sound ? 'on' : 'off') + ' · Vibration ' + (this.canVibrate ? (p.haptics === 'on' ? 'on' : 'off') : 'not supported') },
       { key: 'appearance', title: 'Appearance', icon: 'sun', color: '#3e63dd', sum: ({ system: 'Match device', light: 'Light', dark: 'Dark' } as Record<string, string>)[p.theme ?? 'system'] },
       { key: 'accessibility', title: 'Accessibility', icon: 'access', color: '#30a46c', sum: 'Reduce motion ' + (p.reduceMotion ? 'on' : 'off') },
+      ...(this.staff() ? [{ key: 'demands', title: 'Demands: summary of rights', icon: 'mail', color: '#8e4ec6', sum: this.dset()?.summary ? 'Entered' + (this.dset()?.by ? ' by ' + this.dset()!.by : '') : 'Not entered yet' }] : []),
       { key: 'details', title: 'Your details', icon: 'user', color: '#6e56cf', sum: me?.phone ? 'Phone ' + me.phone : 'Add your phone' },
     ];
     return L;

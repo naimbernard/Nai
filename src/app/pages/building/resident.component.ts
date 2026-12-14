@@ -138,7 +138,7 @@ export class ResidentComponent implements OnInit {
   readonly lease = computed(() => leaseOf(this.u()));
   readonly sd = signal<Awaited<ReturnType<typeof statementData>> | null>(null);
   reloadSt() { statementData(this.api, this.building).then(d => this.sd.set(d)); this.changed = true; }
-  readonly st = computed(() => { const d = this.sd(); return d ? buildStatement(this.building, this.u(), d.budget, d.tx, d.manual, d.bank, d.shares, d.schedules) : null; });
+  readonly st = computed(() => { const d = this.sd(); return d ? buildStatement(this.building, this.u(), d.budget, d.tx, d.manual, d.bank, d.shares, d.schedules, d.demands) : null; });
   readonly money2 = (n: number) => new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' }).format(n);
   stPdf() { statementPdf([this.st()!], this.session.label()); }
   stXlsx() { statementExcel(this.st()!, this.session.label()); }
