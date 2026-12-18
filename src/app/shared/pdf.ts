@@ -97,11 +97,11 @@ export async function demandsPdf(file: string, list: DemandDoc[], by: string) {
     const { d, b, u } = x, unitWord = u.use === 'Commercial' ? 'Unit' : 'Flat';
     if (k) doc.addPage();
     doc.setFillColor(58, 62, 66); doc.rect(0, 0, 595, 64, 'F'); doc.setFillColor(157, 195, 60); doc.rect(0, 64, 595, 4, 'F');
-    doc.setTextColor(255); doc.setFontSize(16); doc.text('JFM Block Management', 40, 30); doc.setFontSize(11); doc.text(d.amount < 0 ? 'Year end balancing credit' : d.kind === 'Balancing charge' ? 'Year end balancing charge' : `${d.kind} demand`, 40, 48);
+    doc.setTextColor(255); doc.setFontSize(16); doc.text('JFM Block Management', 40, 30); doc.setFontSize(11); doc.text(d.kind === 'Ground rent' ? 'Notice to long leaseholder of rent due (Commonhold and Leasehold Reform Act 2002, s166)' : d.amount < 0 ? 'Year end balancing credit' : d.kind === 'Balancing charge' ? 'Year end balancing charge' : `${d.kind} demand`, 40, 48);
     if (d.status === 'Cancelled') { doc.setTextColor(180, 20, 20); doc.setFontSize(12); doc.text(`CANCELLED ${d.cancelled_at ? dt(d.cancelled_at) : ''}: ${d.cancelled_reason ?? ''}`.slice(0, 90), 555, 48, { align: 'right' }); }
     doc.setTextColor(30); doc.setFontSize(10); let y = 96;
     [u.leaseholder ?? 'The leaseholder', ...(u.details?.lh_addr ? u.details.lh_addr.split(/,\s*/) : [`${unitWord} ${u.unit}`, b.name, ...(b.address ? b.address.split(/,\s*/) : [])])].forEach(t => { doc.text(t, 40, y); y += 13; });
-    const right: [string, string][] = [['Demand number', d.ref], ['Date', dt(d.issue_date)], ...(d.amount > 0 ? [['Payment due', dt(d.due_date)] as [string, string]] : []), ['Property', `${unitWord} ${u.unit}, ${b.name}`], ...(u.unit_code ? [['Unit code', u.unit_code] as [string, string]] : []), ...(d.kind === 'Rent' ? [] : [['Service charge year', `to ${dt(d.year_end)}`] as [string, string]]), ['Period', d.kind === 'Rent' ? `Rent from ${dt(d.period)}` : d.period === 'YE' ? 'Year end balancing' : d.period.replace(/^Q(\d)$/, 'Quarter $1')]];
+    const right: [string, string][] = [['Demand number', d.ref], ['Date', dt(d.issue_date)], ...(d.amount > 0 ? [['Payment due', dt(d.due_date)] as [string, string]] : []), ['Property', `${unitWord} ${u.unit}, ${b.name}`], ...(u.unit_code ? [['Unit code', u.unit_code] as [string, string]] : []), ...(d.kind === 'Rent' || d.kind === 'Ground rent' ? [] : [['Service charge year', `to ${dt(d.year_end)}`] as [string, string]]), ['Period', d.kind === 'Ground rent' ? d.period.split(' to ').map(dt).join(' to ') : d.kind === 'Rent' ? `Rent from ${dt(d.period)}` : d.period === 'YE' ? 'Year end balancing' : d.period.replace(/^Q(\d)$/, 'Quarter $1')]];
     right.forEach(([a, v], i) => { doc.setTextColor(110); doc.text(a, 320, 96 + i * 13); doc.setTextColor(30); doc.text(String(v), 425, 96 + i * 13); });
     y = Math.max(y, 96 + right.length * 13) + 14;
     (doc as any).autoTable({
@@ -118,7 +118,7 @@ export async function demandsPdf(file: string, list: DemandDoc[], by: string) {
     doc.setFont('helvetica', 'bold'); doc.text('Landlord', 40, y); doc.setFont('helvetica', 'normal'); y += 13;
     doc.splitTextToSize(`Name and address of the landlord (Landlord and Tenant Act 1987, section 47): ${b.landlord_name ?? ''}, ${b.landlord_address ?? ''}`, 515).forEach((t: string) => { doc.text(t, 40, y); y += 13; });
     doc.splitTextToSize(`Address at which notices (including notices in proceedings) may be served on the landlord (section 48): ${b.notices_address || b.landlord_address || ''}`, 515).forEach((t: string) => { doc.text(t, 40, y); y += 13; });
-    if (x.summary) { y += 4; doc.setTextColor(90); doc.text("The Summary of tenants' rights and obligations is on the next page and forms part of this demand.", 40, y); }
+    if (x.summary) { y += 4; doc.setTextColor(90); doc.text(d.kind === 'Ground rent' ? 'The notes on the next page form part of this notice.' : "The Summary of tenants' rights and obligations is on the next page and forms part of this demand.", 40, y); }
     doc.setFontSize(8); doc.setTextColor(120); doc.text(`Issued by JFM Block Management on behalf of the landlord. Downloaded by ${by}.`, 40, 808);
     if (x.summary) {
       doc.addPage(); doc.setTextColor(30); doc.setFontSize(10); let s = 50; // at least 10 point, as the regulations require

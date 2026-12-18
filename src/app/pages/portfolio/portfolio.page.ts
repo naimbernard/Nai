@@ -17,6 +17,8 @@ import { PeriodComponent } from '../../shared/period.component';
 import { worksExcel } from '../../shared/works-excel';
 import { portfolioAccountsExcel } from '../../shared/portfolio-accounts';
 
+const monthEnd = () => { const p = new Date(today().slice(0, 8) + '01T00:00:00Z'); p.setUTCMonth(p.getUTCMonth() + 1); p.setUTCDate(0); return p.toISOString().slice(0, 10); };
+
 @Component({
   selector: 'app-portfolio',
   imports: [TopComponent, RouterLink, IonHeader, IonToolbar, IonTitle, IonButtons, IonMenuButton, IonContent, IonList, IonItem, IonLabel, IonNote, IonRefresher, IonRefresherContent, IonButton, TaskCardComponent, PeriodComponent],
@@ -37,6 +39,7 @@ import { portfolioAccountsExcel } from '../../shared/portfolio-accounts';
         <div class="tile"><span>Units</span><b>{{ units() }}</b></div>
         <div class="tile"><span>Open works</span><b>{{ open().length }}</b></div>
         @if (session.staff()) { <div class="tile"><span>Arrears</span><b>{{ money(arrears()) }}</b></div> }
+        @if (session.staff()) { <div class="tile" [class.alert]="inspLeft().length && lateInMonth()"><span>Inspected this month</span><b>{{ buildings().length - inspLeft().length }} of {{ buildings().length }}</b></div> }
         @else { <div class="tile" [class.alert]="overdue().length"><span>Overdue</span><b>{{ overdue().length }}</b></div> }
       </div>
       <div class="grid">
@@ -98,11 +101,16 @@ export class PortfolioPage implements OnInit, OnDestroy {
     this.attention().forEach(t => L.push({ key: 't' + t.id, tag: 'Works', tone: 'warn', text: (t.due && t.due < today() ? 'Overdue: ' : t.priority + ': ') + t.title, bname: this.bname(t.building_id) ?? '', crit: t.priority === 'Critical', task: t, bid: t.building_id! }));
     this.comp().filter(c => compStatus(c)[1] === 'danger').forEach(c => L.push({ key: 'c' + c.id, tag: 'Compliance', tone: 'crit', text: `${compStatus(c)[0]}: ${c.item}`, bname: this.bname(c.building_id) ?? '', bid: c.building_id, tab: 'compliance' }));
     this.inv().filter(v => v.status === 'Awaiting approval').forEach(v => L.push({ key: 'i' + v.id, tag: 'Accounts', tone: 'good', text: `Invoice ${money(+v.amount)} from ${v.supplier}`, bname: this.bname(v.building_id) ?? '', bid: v.building_id, tab: 'accounts' }));
+    if (this.lateInMonth()) this.inspLeft().forEach(b => L.push({ key: 'm' + b.id, tag: 'Inspection', tone: 'warn', text: `Monthly site inspection not done yet, due ${fmtDate(monthEnd())}`, bname: b.name, bid: b.id, tab: 'inspection' }));
     this.keySoon().forEach(k => L.push({ key: 'k' + k.id, tag: 'Overview', tone: 'good', text: `Due ${fmtDate(k.date)}: ${k.what}`, bname: this.bname(k.building_id) ?? '', bid: k.building_id }));
     return L;
   });
   openItem(x: { task?: Task; bid: string; tab?: string }) { if (x.task) this.open1(x.task); else this.router.navigate(['/buildings', x.bid], { queryParams: x.tab ? { tab: x.tab } : {} }); }
   readonly comp = signal<ComplianceItem[]>([]);
+  // V15.3: one site inspection a month for every building
+  readonly insp = signal<any[]>([]);
+  readonly inspLeft = computed(() => { const m = today().slice(0, 8) + '01'; return this.buildings().filter(b => !this.insp().some(i => i.building_id === b.id && i.status === 'Completed' && (i.completed_at ?? '') >= m)); });
+  readonly lateInMonth = computed(() => addDays(today(), 7) >= monthEnd());
   readonly fmtDate = fmtDate; readonly today = today; readonly compStatus = compStatus;
   readonly keySoon = computed(() => this.keys().filter(k => k.kind === 'Key date' && k.date <= addDays(today(), 14)).sort((a, z) => a.date.localeCompare(z.date)));
   readonly key60 = computed(() => this.keys().filter(k => k.kind === 'Key date' && k.date >= today() && k.date <= addDays(today(), 60)).sort((a, z) => a.date.localeCompare(z.date)));
@@ -119,6 +127,7 @@ export class PortfolioPage implements OnInit, OnDestroy {
     if (this.session.staff()) {
       const [k, c] = await Promise.all([Promise.all(b.map(x => this.api.list<KeyDate>('key_dates', x.id))), Promise.all(b.map(x => this.api.list<ComplianceItem>('compliance', x.id)))]);
       this.keys.set(k.flat()); this.comp.set(c.flat());
+      this.insp.set((await Promise.all(b.map(x => this.api.list<any>('inspections', x.id).catch(() => [])))).flat());
       const [iv, un] = await Promise.all([Promise.all(b.map(x => this.api.list<Invoice>('invoices', x.id))), Promise.all(b.map(x => this.api.units(x.id)))]);
       this.inv.set(iv.flat()); this.arrears.set(un.flat().filter(u => u.balance > 0).reduce((s2, u) => s2 + +u.balance, 0));
     }

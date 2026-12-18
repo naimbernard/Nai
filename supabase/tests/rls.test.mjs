@@ -8,7 +8,7 @@ create schema auth; create table auth.users(id uuid primary key, email text);
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true),'')::uuid $$;
 create role authenticated; create role anon;`;
 await db.exec(stub);
-for (const m of ['20261208000001_core.sql','20261209000001_operations.sql','20261209000002_people.sql','20261209000003_accounts.sql','20261209000004_client_account.sql','20261209000005_team.sql','20261209000006_comms.sql','20261209000007_tasks_more.sql','20261209000008_accounts_more.sql','20261209000009_reminders.sql','20261209000010_live_ledger.sql','20261209000011_contracts.sql','20261209000012_works_orders.sql','20261209000013_complaints.sql','20261210000014_invoice_amend.sql','20261210000015_contractor_portal.sql','20261211000016_schedules.sql','20261211000017_lease_schedules.sql','20261211000018_year_end.sql','20261213000019_demands.sql','20261213000020_year_end_accounts.sql','20261213000021_push.sql','20261213000022_commercial.sql']) await db.exec(fs.readFileSync(new URL('../migrations/'+m, import.meta.url), 'utf8'));
+for (const m of ['20261208000001_core.sql','20261209000001_operations.sql','20261209000002_people.sql','20261209000003_accounts.sql','20261209000004_client_account.sql','20261209000005_team.sql','20261209000006_comms.sql','20261209000007_tasks_more.sql','20261209000008_accounts_more.sql','20261209000009_reminders.sql','20261209000010_live_ledger.sql','20261209000011_contracts.sql','20261209000012_works_orders.sql','20261209000013_complaints.sql','20261210000014_invoice_amend.sql','20261210000015_contractor_portal.sql','20261211000016_schedules.sql','20261211000017_lease_schedules.sql','20261211000018_year_end.sql','20261213000019_demands.sql','20261213000020_year_end_accounts.sql','20261213000021_push.sql','20261213000022_commercial.sql','20261214000023_setup_alerts.sql','20261215000024_monthly_inspections.sql','20261216000025_ledger.sql']) await db.exec(fs.readFileSync(new URL('../migrations/'+m, import.meta.url), 'utf8'));
 await db.exec(fs.readFileSync(new URL('../seed.sql', import.meta.url), 'utf8'));
 const ORG='00000000-0000-0000-0000-00000000a001', S='00000000-0000-0000-0000-0000000b0000';
 const ids={dana:'10000000-0000-0000-0000-000000000001',kadri:'10000000-0000-0000-0000-000000000003',stella:'10000000-0000-0000-0000-000000000004',priya:'10000000-0000-0000-0000-000000000006',sam:'10000000-0000-0000-0000-000000000007',other:'10000000-0000-0000-0000-000000000009'};
@@ -461,4 +461,95 @@ r=await as('kadri',`select public.issue_rent_demands($1,'2026-12-25',current_dat
 ok(!r.error&&r[0].x.issued===1&&Math.abs(+r[0].x.total-7200)<0.005,'Rent demand: a quarter of £24,000 plus 20% VAT is £7,200');
 ok(Math.abs(+(await db.query(`select balance from units where id=$1`,[shop])).rows[0].balance-b0s-7200)<0.005,'The rent demand is posted to the unit\'s balance');
 r=await as('kadri',`select public.issue_rent_demands($1,'2026-12-25',current_date+7)`,[S]);ok(r.error,'The same rent period cannot be demanded twice');
+
+// V15.2: urgent set up alert for the CEO
+await db.query(`update organisations set demand_summary=null where id=$1`,[ORG]);
+r=await as('kadri',`select public.setup_check() n`);ok(!r.error&&r[0].n===1,'With no summary of rights, the CEO gets an urgent reminder');
+r=await as('kadri',`select public.setup_check() n`);ok(!r.error&&r[0].n===0,'Only once while it is unread');
+r=await as('dana',`select body, urgent, link from notifications where link='/settings?sec=demands' and read_at is null`);ok(!r.error&&n(r)===1&&r[0].urgent===true,'The CEO sees it as urgent, with a link straight to the setting');
+r=await as('priya',`select public.setup_check() n`);ok(!r.error&&r[0].n===0,'Leaseholders do not trigger it');
+r=await as('dana',`select public.set_demand_summary($1)`,['Service Charges - Summary of tenants\' rights and obligations. '+'y'.repeat(260)]);
+ok(n(await as('dana',`select id from notifications where link='/settings?sec=demands' and read_at is null`))===0,'Saving the summary clears the reminder');
+
+// V15.3: monthly site inspections as standard
+const TT=(await db.query(`select public.inspection_task_title(current_date) t`)).rows[0].t;
+await db.query(`delete from inspections where building_id=$1 and completed_at>=date_trunc('month',current_date)`,[S]);
+r=await as('priya',`select public.inspection_check() n`);ok(!r.error&&r[0].n===0,'Leaseholders do not trigger inspection work');
+r=await as('kadri',`select public.inspection_check() n`);ok(!r.error&&r[0].n>=1,'Each building not yet inspected this month gets its monthly inspection work');
+const it=(await db.query(`select * from tasks where building_id=$1 and title=$2`,[S,TT])).rows;
+ok(it.length===1&&it[0].owner_id===ids.kadri&&String(it[0].due.toISOString()).slice(8,10)>='28','Owned by the building lead and due on the last day of the month');
+r=await as('kadri',`select public.inspection_check() n`);ok(!r.error&&r[0].n===0,'Only one per building per month');
+await as('kadri',`insert into inspections(org_id,building_id) values ($1,$2)`,[ORG,S]);
+r=await as('kadri',`update inspections set status='Completed', completed_at=now(), completed_by=$2 where building_id=$1 and status='In progress' returning id`,[S,ids.kadri]);
+if(r.error)console.log('INSP',r.error);
+ok(!r.error&&(await db.query(`select stage from tasks where building_id=$1 and title=$2`,[S,TT])).rows[0].stage===4,'Finishing the inspection completes the month\'s work');
+
+// V16: double entry ledger with separate funds
+const Q16=async(sql,p=[])=>(await db.query(sql,p)).rows;
+r=await as('kadri',`select public.ledger_align($1) n`,[S]);ok(r.error,'Only the CEO, a senior manager or a master admin brings the ledger in line');
+r=await as('dana',`select public.ledger_align($1) n`,[S]);ok(!r.error,'Existing balances are brought into the ledger as opening balances');
+let C_16=(await as('kadri',`select public.ledger_check($1) c`,[S]))[0]?.c;
+ok(C_16&&C_16.funds.length>0&&C_16.funds.every(f=>Math.abs(+f.debits-+f.credits)<0.005),'Debits equal credits in every fund');
+ok(C_16&&Math.abs(+C_16.bank_ledger-+C_16.bank_platform)<0.005,'The ledger bank balance equals the client account on the platform');
+ok(C_16&&C_16.units_out===0,'Every flat\'s debtor balance in the ledger equals its balance');
+ok(n(await as('priya',`select id from ledger_lines`))===0&&(await as('priya',`select public.ledger_check($1) c`,[S]))[0].c===null,'Leaseholders cannot see the ledger');
+r=await as('kadri',`insert into ledger_entries(org_id,building_id,no,date,memo,src_type) values ($1,$2,999999,current_date,'x','journal')`,[ORG,S]);ok(r.error,'Nobody can write to the ledger directly');
+r=await Q16(`select count(*)::int c from ledger_lines`);let lk_16; try{await db.query(`update ledger_lines set amount=amount+1 where building_id=$1`,[S]);lk_16=false}catch{lk_16=true}
+ok(lk_16,'Ledger lines can never be changed, even by the database owner');
+const dE_16=await Q16(`select e.reversal, (select sum(amount) from ledger_lines l where l.entry_id=e.id and l.account='1100') d from ledger_entries e where e.src_type='demand' and e.src_id=$1 order by e.no`,[dmd]);
+ok(dE_16.length===2&&dE_16[1].reversal&&Math.abs(+dE_16[0].d+ +dE_16[1].d)<0.005,'A cancelled demand keeps its entry and gets a reversal');
+const sp16=await Q16(`select l.fund, sum(l.amount) s from ledger_lines l join ledger_entries e on e.id=l.entry_id join demands d on d.id=e.src_id where e.src_type='demand' and d.kind='Service charge' and d.status='Issued' and l.account='1100' group by 1`);
+ok(sp16.some(x=>x.fund==='RF'&&+x.s>0)&&sp16.some(x=>x.fund==='SC'&&+x.s>0),'Service charge demands are split between the service charge and the reserve fund');
+const invN_16=(await Q16(`select count(*)::int c from invoices where building_id=$1 and status in ('Approved','Paid')`,[S]))[0].c;
+const invE_16=(await Q16(`select count(distinct src_id)::int c from ledger_entries where building_id=$1 and src_type='invoice' and not reversal`,[S]))[0].c;
+ok(invN_16>0&&invE_16===invN_16,'Every approved invoice is posted to expenditure and creditors');
+// payments
+const rf0_16=+(await Q16(`select coalesce(sum(amount),0) s from ledger_lines where building_id=$1 and account='1000' and fund='RF'`,[S]))[0].s;
+r=await as('kadri',`select public.ledger_transfer($1,'SC','SC',100,current_date,'x')`,[S]);ok(r.error,'A transfer needs two different funds');
+r=await as('priya',`select public.ledger_transfer($1,'SC','RF',100,current_date,'x')`,[S]);ok(r.error,'A leaseholder cannot move money between funds');
+r=await as('kadri',`select public.ledger_transfer($1,'SC','RF',100,current_date,'Annual reserve contribution')`,[S]);
+ok(!r.error&&Math.abs(+(await Q16(`select coalesce(sum(amount),0) s from ledger_lines where building_id=$1 and account='1000' and fund='RF'`,[S]))[0].s-rf0_16-100)<0.005,'Staff transfer £100 from the service charge to the reserve');
+r=await as('kadri',`select public.ledger_journal_post($1,current_date,'Accrual',$2)`,[S,JSON.stringify([{account:'5000',fund:'SC',heading:'Cleaning',amount:50},{account:'2000',fund:'SC',amount:-50}])]);ok(r.error,'A key client manager cannot post a journal');
+r=await as('dana',`select public.ledger_journal_post($1,current_date,'Bank',$2)`,[S,JSON.stringify([{account:'1000',fund:'SC',amount:50},{account:'4900',fund:'SC',amount:-50}])]);ok(r.error,'The bank cannot be journalled');
+r=await as('dana',`select public.ledger_journal_post($1,current_date,'Odd',$2)`,[S,JSON.stringify([{account:'5000',fund:'SC',heading:'Cleaning',amount:50},{account:'2000',fund:'RF',amount:-50}])]);ok(r.error,'A journal must balance in each fund');
+r=await as('dana',`select public.ledger_journal_post($1,current_date,'Cleaning accrual',$2)`,[S,JSON.stringify([{account:'5000',fund:'SC',heading:'Cleaning',amount:50},{account:'2000',fund:'SC',amount:-50}])]);ok(!r.error,'The CEO posts a balanced journal');
+r=await as('kadri',`insert into manual_payments(org_id,building_id,unit_id,amount,received,method,cheque_no) values ($1,$2,$3,25,current_date,'Cheque','000777') returning id`,[ORG,S,u42]);
+const mp16=r[0]?.id;ok(!r.error&&(await Q16(`select coalesce(sum(amount),0) s from ledger_lines l join ledger_entries e on e.id=l.entry_id where e.src_id=$1 and l.account='1050'`,[mp16]))[0].s==25,'A cheque entered by hand is posted to payments not yet banked');
+r=await as('kadri',`insert into bank_tx(org_id,building_id,date,description,amount,fingerprint,status,how,unit_id) values ($1,$2,current_date,'JFM SAF 42',40,'ledger-test-1','Matched','Reference',$3) returning id`,[ORG,S,u42]);
+const bt16=r[0]?.id;
+C_16=(await as('kadri',`select public.ledger_check($1) c`,[S]))[0].c;ok(!r.error&&C_16.units_out===0&&Math.abs(+C_16.bank_ledger-+C_16.bank_platform)<0.005,'A bank receipt matched to a flat: bank, debtors and balances still agree');
+r=await as('kadri',`update bank_tx set status='Needs review', unit_id=null, how=null where id=$1`,[bt16]);
+C_16=(await as('kadri',`select public.ledger_check($1) c`,[S]))[0].c;
+ok(!r.error&&C_16.units_out===0&&(await Q16(`select count(*)::int c from ledger_entries where src_id=$1`,[bt16]))[0].c===3,'Undoing a match reverses it and posts the line to bank lines to identify');
+r=await as('kadri',`update manual_payments set reversed_at=now(), reversed_by=$2, reversed_reason='Cheque bounced' where id=$1`,[mp16,ids.kadri]);
+C_16=(await as('kadri',`select public.ledger_check($1) c`,[S]))[0].c;ok(!r.error&&C_16.units_out===0,'Reversing a hand entry reverses it in the ledger');
+const fz_16=(await as('priya',`select public.unit_funds($1) f`,[u42]))[0].f;const b42_16=+(await Q16(`select balance from units where id=$1`,[u42]))[0].balance;
+ok(fz_16&&Math.abs(+fz_16.SC+ +fz_16.RF+ +fz_16.GR-b42_16)<0.005,'The leaseholder sees what she owes in each fund, adding up to her balance');
+// ground rent
+await db.query(`update units set ground_rent=250 where id=$1`,[u42]);
+r=await as('kadri',`select public.issue_ground_rent($1,'2027-01-01','2027-06-30',current_date,current_date+40)`,[S]);ok(r.error&&/notes/i.test(r.error),'No ground rent notice until the company enters the prescribed notes');
+r=await as('kadri',`select public.set_ground_rent_notes($1)`,['x'.repeat(200)]);ok(r.error,'Only the CEO, a senior manager or a master admin enters the notes');
+r=await as('dana',`select public.set_ground_rent_notes($1)`,['short']);ok(r.error,'The notes must be the full text');
+r=await as('dana',`select public.set_ground_rent_notes($1)`,['Notes for leaseholders. '+'z'.repeat(200)]);ok(!r.error,'The CEO enters the notes once');
+r=await as('kadri',`select public.issue_ground_rent($1,'2027-01-01','2027-06-30',current_date,current_date+10)`,[S]);ok(r.error&&/30 and 60/.test(r.error),'The date due must be 30 to 60 days after the notice');
+r=await as('kadri',`select * from public.ground_rent_preview($1,'2027-01-01','2027-06-30') where unit_id=$2`,[S,u42]);ok(!r.error&&Math.abs(+r[0].amount-125)<0.005,'Half a year of £250 ground rent is £125');
+const g0_16=b42_16;
+r=await as('kadri',`select public.issue_ground_rent($1,'2027-01-01','2027-06-30',current_date,current_date+40) x`,[S]);ok(!r.error&&r[0].x.issued>=1,'Staff issue the ground rent notices');
+ok(Math.abs(+(await Q16(`select balance from units where id=$1`,[u42]))[0].balance-g0_16-125)<0.005,'The notice is posted to the flat\'s balance');
+const gf_16=(await as('kadri',`select public.unit_funds($1) f`,[u42]))[0].f;ok(+gf_16.GR>=125,'and to the ground rent fund, kept apart from the service charge');
+r=await as('kadri',`select public.issue_ground_rent($1,'2027-01-01','2027-06-30',current_date,current_date+40)`,[S]);ok(r.error,'The same period cannot be demanded twice');
+// closing a year
+r=await as('kadri',`select public.ledger_close_year($1,${PY})`,[S]);ok(r.error,'A key client manager cannot close a year');
+r=await as('dana',`select public.ledger_close_year($1,current_date+30)`,[S]);ok(r.error,'A year that has not ended cannot be closed');
+r=await as('dana',`select public.ledger_close_year($1,current_date-1) x`,[S]);if(r.error)console.log('CLOSE',r.error);ok(!r.error,'The CEO closes the year');
+const left16=(await Q16(`select coalesce(sum(abs(t.s)),0) s from (select l.account,l.fund,l.heading,sum(l.amount) s from ledger_lines l join ledger_entries e on e.id=l.entry_id where l.building_id=$1 and e.date<=current_date-1 and l.account like any(array['3100','4%','5%']) group by 1,2,3) t`,[S]))[0].s;
+ok(+left16<0.005,'Every fund\'s income and expenditure is carried into its fund brought forward');
+r=await as('dana',`select public.ledger_close_year($1,current_date-1)`,[S]);ok(r.error,'A year can be closed only once');
+r=await as('kadri',`insert into bank_tx(org_id,building_id,date,description,amount,fingerprint,status) values ($1,$2,current_date-3,'Late line',-12,'ledger-test-2','Bank charge') returning id`,[ORG,S]);
+ok(!r.error&&(await Q16(`select date::text d from ledger_entries where src_id=$1`,[r[0].id]))[0].d===(await Q16(`select current_date::text d`))[0].d,'A line dated in a closed year is posted on the day after it closed');
+C_16=(await as('kadri',`select public.ledger_check($1) c`,[S]))[0].c;
+ok(C_16.funds.every(f=>Math.abs(+f.debits-+f.credits)<0.005)&&C_16.units_out===0&&Math.abs(+C_16.bank_ledger-+C_16.bank_platform)<0.005&&C_16.periods.length===1,'After everything, every fund still balances and agrees with the bank and the flats');
+r=await as('kadri',`select * from public.ledger_trial($1,current_date-400,current_date)`,[S]);
+ok(!r.error&&n(r)>5&&Math.abs(r.reduce((a,x)=>a+ +x.debit-+x.credit,0))<0.01,'Trial balance: debits equal credits');
+r=await as('kadri',`select public.ledger_journal($1,'GR',null,null,50,null) j`,[S]);ok(!r.error&&r[0].j.length>=1&&r[0].j.every(e=>e.lines.some(l=>l.fund==='GR')),'The journal can be filtered by fund');
 console.log(fails?`\n${fails} FAILED`:'\nAll checks passed');process.exit(fails?1:0);

@@ -2,6 +2,7 @@ import { LatLng, locate, miles, postcodeOf } from '../../shared/geo';
 import { RouterLink } from '@angular/router';
 import { DemandsComponent } from './demands.component';
 import { YearEndComponent } from './year-end.component';
+import { LedgerComponent } from './ledger.component';
 import { CommercialComponent } from './commercial.component';
 import { Component, computed, effect, inject, input, OnDestroy, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -26,7 +27,7 @@ import { SchedulesComponent } from './schedules.component';
 import { worksOrderPdf } from '../../shared/works-order-pdf';
 @Component({
   selector: 'app-accounts',
-  imports: [FormsModule, IonList, IonItem, IonLabel, IonButton, IonInput, IonSelect, IonSelectOption, IonTextarea, SchedulesComponent, DemandsComponent, YearEndComponent, CommercialComponent, RouterLink],
+  imports: [FormsModule, IonList, IonItem, IonLabel, IonButton, IonInput, IonSelect, IonSelectOption, IonTextarea, SchedulesComponent, DemandsComponent, YearEndComponent, LedgerComponent, CommercialComponent, RouterLink],
   template: `
   <div class="tiles">
     <div class="tile"><span>Annual budget</span><b>{{ money(cur().bud) }}</b></div>
@@ -78,7 +79,7 @@ import { worksOrderPdf } from '../../shared/works-order-pdf';
     <p class="muted small">{{ live() ? 'This year updates as invoices are approved.' : 'Previous year: figures as closed in the accounts.' }} Tap a heading for its detail. Invoices and orders below are for the year chosen.</p>
   </div>
 
-  @if (live()) { <app-schedules [b]="b()" [units]="units()" [lines]="budget()" [schedules]="schedules()" [shares]="shares()" [yearEnd]="thisYear" (changed)="load()" /> <app-demands [b]="b()" [units]="units()" [bank]="bankAcc()" (changed)="load(); changed.emit()" /> <app-year-end [b]="b()" [lines]="budget()" [units]="units()" (changed)="load(); changed.emit()" /> <app-commercial [b]="b()" [units]="units()" (changed)="load(); changed.emit()" /> }
+  @if (live()) { <app-schedules [b]="b()" [units]="units()" [lines]="budget()" [schedules]="schedules()" [shares]="shares()" [yearEnd]="thisYear" (changed)="load()" /> <app-demands [b]="b()" [units]="units()" [bank]="bankAcc()" (changed)="load(); changed.emit()" /> <app-year-end [b]="b()" [lines]="budget()" [units]="units()" (changed)="load(); changed.emit()" /> <app-ledger [b]="b()" [units]="units()" (changed)="load(); changed.emit()" /> <app-commercial [b]="b()" [units]="units()" (changed)="load(); changed.emit()" /> }
   @if (live()) {
     <div class="card-pad">
       <div class="row-head"><h2>Upload accounts</h2><div class="actions" style="margin:0"><ion-button size="small" fill="outline" (click)="excel()">Download to edit</ion-button><ion-button size="small" (click)="pick.click()">Upload Excel</ion-button></div></div>

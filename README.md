@@ -1,4 +1,4 @@
-# JFM Platform (V14, Ionic, Angular and Supabase)
+# JFM Platform (V16, Ionic, Angular and Supabase)
 
 The scalable rebuild of the JFM Property Platform. Standard for every project: **Ionic, Angular, Supabase, TypeScript**.
 
@@ -165,6 +165,29 @@ Before any real resident data: change the demo passwords, and tighten V13's open
 * Edge Function `send-push` (Web Push with npm:web-push). Turn Verify JWT off; a master admin runs the set up from Settings once.
 * `public/sw.js` is now the push service worker. Pages: `demands`, `year-end` and `commercial` components on the Accounts tab; Settings, Demands for the summary of rights.
 * `supabase/JFM_V15_update.sql` moves a V14.7 database to V15.
+
+## Added in V15.1
+
+* Insurance renewals list the documents on each renewal task. Contractors moved off the main menu into each building's Accounts tab, searchable by name and trade, sorted by miles from the building (`src/app/shared/geo.ts`, postcodes.io, cached in localStorage `jfm_geo_v1`). Labelled works order items.
+
+## Added in V15.2
+
+* Migration 0023 `setup_alerts`: `notifications.link`, `setup_check()` sends CEOs an urgent reminder linking to `/settings?sec=demands` until the summary of rights is saved; trigger `setup_done` clears it. The bell shows Do it now and Later for linked notices.
+
+## Added in V15.3
+
+* Migration 0024 `monthly_inspections`: `inspection_check()` creates one "Monthly site inspection: <Month YYYY>" work per building, owned by the lead, due the last day of the month; trigger `inspection_done` completes it when an inspection is completed. Runs from pg_cron daily (`jfm-monthly-inspections`) and from the shell on open (`api.inspectionCheck()`).
+* Site inspection banner for this month, Portfolio tile "Inspected this month" and last week reminders.
+* `supabase/JFM_V15.3_update.sql` moves a V15 or V15.1 database to V15.3 (includes V15.2). 294 database checks pass.
+
+## Added in V16: the double entry ledger
+
+* Migration 0025 `ledger`: `ledger_entries`, `ledger_lines` (debit positive, credit negative; fund SC, RF or GR) and `ledger_periods`, all locked against update and delete. `ledger_post` refuses an entry that does not balance in every fund and dates anything in a closed year the day after it.
+* Posting is automatic: a trigger `ledger_on_change` on demands, invoices, bank_tx, manual_payments, bank_accounts and buildings (reserve) calls `ledger_sync_*`, which keeps the ledger in line with the source through `ledger_set` (reverse what it holds, post the new state). Receipts are split across funds by `ledger_alloc`.
+* Reports: `ledger_trial`, `ledger_journal`, `ledger_check` (funds balance, bank equals `platform_balance`, each flat equals its balance), `unit_funds`. Actions: `ledger_transfer`, `ledger_journal_post`, `ledger_close_year`, `ledger_align`.
+* `invoices.fund` (SC or RF). Ground rent: `ground_rent_preview`, `issue_ground_rent` (s166: due 30 to 60 days after), `set_ground_rent_notes`; demand kind `Ground rent`.
+* App: `src/app/pages/building/ledger.component.ts` on the Accounts tab; ground rent notices in `demands.component.ts`; notes in Settings; Paid from on the invoice; funds on `app-charge`. Demo: `src/app/core/demo-ledger.ts` works the ledger out from the demo's records with the same rules.
+* `supabase/JFM_V16_update.sql` moves a V15.3 database to V16 and brings existing figures in as opening balances. 336 database checks pass.
 
 ## Deploy
 

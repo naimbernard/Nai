@@ -23,6 +23,13 @@ import { raiseOrder } from '../../shared/raise-order.component';
   selector: 'app-inspection',
   imports: [FormsModule, IonButton, IonList, IonItem, IonLabel, IonSegment, IonSegmentButton, IonInput, IonProgressBar, IonSelect, IonSelectOption, PeriodComponent],
   template: `
+  <div class="monthly" [class.done]="monthDone()" [class.due]="!monthDone()">
+    <b>Monthly inspection, {{ monthName() }}:</b>
+    @if (monthDone(); as d) { done {{ fmtDate(d.completed_at!.slice(0, 10)) }} by {{ name(d.completed_by) }}. Next due in {{ nextMonth() }}. }
+    @else { due by {{ fmtDate(monthEnd()) }} ({{ daysLeft() }} day{{ daysLeft() === 1 ? '' : 's' }} left). }
+    @if (missedLast()) { <span class="missed">{{ lastMonthName() }} was not inspected.</span> }
+    <span class="std">Every building is inspected once a month as standard.</span>
+  </div>
   @if (open(); as i) {
     <div class="card-pad">
       <div class="row-head"><h2>Site inspection in progress</h2><span class="pill">{{ done() }} of {{ items.length }} checked</span></div>
@@ -109,7 +116,8 @@ import { raiseOrder } from '../../shared/raise-order.component';
       </div>
     } @empty { <p class="muted">No inspections recorded yet.</p> }
   </div>`,
-  styles: [`h3 { margin: 16px 0 6px; } ion-item.issue { --background: var(--crit-bg); } ion-segment { margin: 6px 0; max-width: 360px; } .cam { border: 1px solid var(--ion-color-light-shade); border-radius: 8px; padding: 6px 10px; font-size: 13px; cursor: pointer; } .cam input { display: none; }
+  styles: [`.monthly { border-radius: 12px; padding: 10px 14px; margin: 0 0 12px; font-size: 14px; border: 1px solid var(--line); } .monthly.done { background: var(--ok-bg, #e7f5ec); } .monthly.due { background: var(--warn-bg); } .monthly .missed { display: block; color: var(--crit); font-weight: 600; margin-top: 4px; } .monthly .std { display: block; font-size: 12px; color: var(--muted); margin-top: 4px; }
+    h3 { margin: 16px 0 6px; } ion-item.issue { --background: var(--crit-bg); } ion-segment { margin: 6px 0; max-width: 360px; } .cam { border: 1px solid var(--ion-color-light-shade); border-radius: 8px; padding: 6px 10px; font-size: 13px; cursor: pointer; } .cam input { display: none; }
     .rec { border-top: 1px solid var(--ion-color-light-shade); padding: 12px 0; } .lbl { font-size: 11px; letter-spacing: .06em; color: var(--ion-color-medium); margin: 10px 0 4px; }
     .iss { display: flex; justify-content: space-between; gap: 8px; align-items: center; flex-wrap: wrap; padding: 8px 0; border-bottom: 1px solid var(--ion-color-light); } .iss ion-select { min-width: 160px; } .iss .actions { flex-wrap: nowrap; }
 .wait { border: 1px dashed #e2a23b; background: var(--warn-bg); border-radius: 10px; padding: 8px 10px; margin: 6px 0; } .thumbs { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -164,6 +172,15 @@ export class InspectionComponent implements OnDestroy {
     if (next) setTimeout(() => { const el = document.getElementById('chk-' + next.key); if (!el) return; el.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' }); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }, 50);
   }
   async snap(key: string) { try { const f = await nativePhoto(); if (f) this.addWaiting(key, [f]); } catch { this.ui.say('The camera was closed.'); } }
+  // V15.3: one inspection a month is the standard
+  private readonly m0 = today().slice(0, 8) + '01';
+  readonly monthDone = computed(() => this.list().filter(i => i.status === 'Completed' && (i.completed_at ?? '') >= this.m0).sort((a, z) => (z.completed_at ?? '').localeCompare(a.completed_at ?? ''))[0] ?? null);
+  readonly missedLast = computed(() => { const p = new Date(this.m0 + 'T00:00:00Z'); p.setUTCMonth(p.getUTCMonth() - 1); const s = p.toISOString().slice(0, 10); return this.list().some(i => i.status === 'Completed' && (i.completed_at ?? '') < s) && !this.list().some(i => i.status === 'Completed' && (i.completed_at ?? '') >= s && (i.completed_at ?? '') < this.m0); });
+  monthName() { return new Date(this.m0 + 'T00:00:00Z').toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' }); }
+  lastMonthName() { const p = new Date(this.m0 + 'T00:00:00Z'); p.setUTCMonth(p.getUTCMonth() - 1); return p.toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' }); }
+  nextMonth() { const p = new Date(this.m0 + 'T00:00:00Z'); p.setUTCMonth(p.getUTCMonth() + 1); return p.toLocaleDateString('en-GB', { month: 'long', timeZone: 'UTC' }); }
+  monthEnd() { const p = new Date(this.m0 + 'T00:00:00Z'); p.setUTCMonth(p.getUTCMonth() + 1); p.setUTCDate(0); return p.toISOString().slice(0, 10); }
+  daysLeft() { return Math.max(0, Math.round((Date.parse(this.monthEnd()) - Date.parse(today())) / 864e5)); }
   readonly open = computed(() => this.list().find(i => i.status === 'In progress') ?? null);
   private period = inject(Period);
   readonly past = computed(() => this.list().filter(i => i.status === 'Completed' && this.period.in(i.completed_at)).sort((a, z) => (z.completed_at ?? '').localeCompare(a.completed_at ?? '')));

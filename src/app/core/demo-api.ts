@@ -2,7 +2,8 @@ import { emailDraft } from '../shared/email-draft';
 import { DataApi } from './api';
 import { cxAwaitingOrders, cxImpl, cxSeed, installCx } from './demo-cx';
 import { chargeFor, lineFor, seedSchedules, setYearEndIn, unitCodeOf } from './demo-sched';
-import { QUARTER_DAYS, CommercialLease, YearEndFigures, YearEndAccount, Demand, DemandRow, DemandSettings, r2d, yeMonth, checkSplits, invParts, AccFigs, AccountsVersion, Activity, LedgerCheck, Contract, Complaint, Asset, Assign, BankAccount, BoardNotice, Client, Email, NoticeRead, StaffLink, BankTx, Contractor, ManualPayment, Reconciliation, Invoice, LIMIT, Letter, MONEY, PurchaseOrder, yearEndOf, Building, BudgetLine, BuildingFacts, ComplianceItem, Doc, isStaff, isTop, KeyDate, NewTask, Profile, Table, Task, TaskFile, TaskNote, TaskStep, Unit } from './models';
+import { demoLedger, trialOf, statusOf, unitFundsOf, closingLines, grPreview } from './demo-ledger';
+import { Fund, fundName, QUARTER_DAYS, CommercialLease, YearEndFigures, YearEndAccount, Demand, DemandRow, DemandSettings, r2d, yeMonth, checkSplits, invParts, AccFigs, AccountsVersion, Activity, LedgerCheck, Contract, Complaint, Asset, Assign, BankAccount, BoardNotice, Client, Email, NoticeRead, StaffLink, BankTx, Contractor, ManualPayment, Reconciliation, Invoice, LIMIT, Letter, MONEY, PurchaseOrder, yearEndOf, Building, BudgetLine, BuildingFacts, ComplianceItem, Doc, isStaff, isTop, KeyDate, NewTask, Profile, Table, Task, TaskFile, TaskNote, TaskStep, Unit } from './models';
 import { fmtDate } from '../shared/format';
 import { addDays } from '../shared/dates';
 
@@ -17,10 +18,11 @@ const HEADS: [string, number][] = [['Cleaning and grounds', .16], ['Repairs and 
 const day = (n: number) => { const d = new Date(Date.now() + n * 864e5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const KEY = 'jfm_app_demo_v1';
 
-interface Notice { id: string; to_id: string; body: string; urgent: boolean; task_id: string | null; created_at: string; read_at: string | null; }
+interface Notice { id: string; to_id: string; body: string; urgent: boolean; task_id: string | null; created_at: string; read_at: string | null; link?: string | null; }
 interface Store {
   people: Profile[]; buildings: Building[]; staff: { building_id: string; profile_id: string }[]; units: Unit[]; budget: BudgetLine[]; tasks: Task[]; steps: TaskStep[]; notes: TaskNote[]; activity: Activity[]; seq: number;
-  files: TaskFile[]; notifications: Notice[]; assets: Asset[]; key_dates: KeyDate[]; compliance: ComplianceItem[]; inspections: any[]; documents: Doc[]; letters: Letter[]; logins?: Record<string, string>; emails: Email[]; notices: BoardNotice[]; notice_reads: NoticeRead[]; clients: Client[]; contractors: Contractor[]; purchase_orders: PurchaseOrder[]; invoices: Invoice[]; bank_accounts: BankAccount[]; bank_tx: BankTx[]; manual_payments: ManualPayment[]; reconciliations: Reconciliation[]; accounts_versions?: AccountsVersion[]; legal_matters?: any[]; contracts?: Contract[]; complaints?: Complaint[]; demands?: Demand[]; year_ends?: YearEndAccount[]; commercial?: CommercialLease[]; demand_settings?: { summary: string | null; by: string | null; at: string | null };
+  files: TaskFile[]; notifications: Notice[]; assets: Asset[]; key_dates: KeyDate[]; compliance: ComplianceItem[]; inspections: any[]; documents: Doc[]; letters: Letter[]; logins?: Record<string, string>; emails: Email[]; notices: BoardNotice[]; notice_reads: NoticeRead[]; clients: Client[]; contractors: Contractor[]; purchase_orders: PurchaseOrder[]; invoices: Invoice[]; bank_accounts: BankAccount[]; bank_tx: BankTx[]; manual_payments: ManualPayment[]; reconciliations: Reconciliation[]; accounts_versions?: AccountsVersion[]; legal_matters?: any[]; contracts?: Contract[]; complaints?: Complaint[]; demands?: Demand[]; year_ends?: YearEndAccount[]; commercial?: CommercialLease[]; demand_settings?: { summary: string | null; by: string | null; at: string | null; gr_notes?: string | null; gr_by?: string | null; gr_at?: string | null };
+  ledger_manual?: any[]; ledger_periods?: { building_id: string; year_end: string; at: string; by: string | null }[];
 }
 const COMP = ['Fire risk assessment', 'Lift thorough examination', 'Communal electrical inspection', 'Water hygiene risk assessment', 'Asbestos survey review', 'Buildings insurance renewal', 'Fire door inspection'];
 const ASSETS: [string, string, string, string, number, string][] = [['Passenger lift', 'Lift', 'Core A, all floors', 'Otis Gen2', 12, 'Northway Lifts'], ['Fire alarm system', 'Fire safety', 'Panel in main lobby', 'Gent Vigilon', 6, 'Sentinel Fire'], ['Emergency lighting', 'Fire safety', 'All stairwells and corridors', 'Mixed', 12, 'Sentinel Fire'], ['Smoke ventilation (AOV)', 'Fire safety', 'Top of each stairwell', 'SE Controls', 12, 'Sentinel Fire'], ['Door entry system', 'Security and access', 'Main entrance', 'Comelit', 12, 'Secure Access Ltd'], ['Booster pump set', 'Heating and water', 'Basement plant room', 'Grundfos', 12, 'Aqua Services'], ['CCTV', 'Security and access', 'Entrance, car park, bin store', 'Hikvision', 12, 'Secure Access Ltd'], ['Car park gate', 'Security and access', 'Car park entrance', 'FAAC', 6, 'Gatekeepers UK']];
@@ -170,6 +172,7 @@ function seed(): Store {
   };
 }
 
+export const inspTitle = (d: string) => 'Monthly site inspection: ' + new Date(d.slice(0, 10) + 'T00:00:00Z').toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const LOGINS: Record<string, string> = { maya: 'u-maya', tom: 'u-tom', dana: 'u-dana', alex: 'u-alex', kadri: 'u-kadri', jordan: 'u-jordan', naim: 'u-naim', marc: 'u-marc', 'flat42.patel': 'u-priya', 'flat18.reed': 'u-sam' };
 
 export class DemoApi extends DataApi {
@@ -559,6 +562,7 @@ export class DemoApi extends DataApi {
         if (r.date > day(0)) throw new Error('The invoice date cannot be in the future.');
         if (!(r.amount > 0)) throw new Error('Enter the amount.');
         if (!r.po_id) throw new Error('Every invoice must be against a works order. If there was none, raise one retrospectively from the invoice.');
+        r.fund = r.fund === 'RF' ? 'RF' : 'SC';
         const th = checkSplits(r.splits, r.amount); if (th) r.heading = th; else r.splits = null;
         r.status = 'Awaiting approval'; r.requested_by = me.id; r.amend_log = []; r.amend_note = null; r.amended_by = null; r.amended_at = null;
         const ap = this.s.people.find(p => p.id === r.approver_id);
@@ -567,7 +571,7 @@ export class DemoApi extends DataApi {
         return;
       }
       if (JSON.stringify(r.amend_log ?? []) !== JSON.stringify(old.amend_log ?? [])) throw new Error('The amendment record cannot be edited.');
-      const F: [string, string][] = [['supplier', 'supplier'], ['contractor_id', 'contractor'], ['inv_no', 'invoice number'], ['date', 'invoice date'], ['description', 'description'], ['amount', 'amount'], ['heading', 'heading'], ['splits', 'split'], ['po_id', 'works order'], ['approver_id', 'approver']];
+      const F: [string, string][] = [['supplier', 'supplier'], ['contractor_id', 'contractor'], ['inv_no', 'invoice number'], ['date', 'invoice date'], ['description', 'description'], ['amount', 'amount'], ['heading', 'heading'], ['splits', 'split'], ['po_id', 'works order'], ['approver_id', 'approver'], ['fund', 'fund']];
       const changed = F.filter(([k]) => JSON.stringify(r[k] ?? null) !== JSON.stringify(old[k] ?? null)).map(([, l]) => l);
       if (changed.length) {
         if (old.status !== 'Awaiting approval') throw new Error(`Only invoices waiting for approval can be amended. This one is ${old.status.toLowerCase()}.`);
@@ -642,7 +646,11 @@ export class DemoApi extends DataApi {
     const r = this.rows(table).find(x => x.id === id); if (!r || !this.canRead(table, r)) throw new Error('Not found.');
     this.mustEdit(r.building_id); const before = this.clone(r); const next = { ...r, ...patch, id: r.id, building_id: r.building_id };
     this.checkRow(table, next); this.money(table, next, r); this.ledger(table, next, r); delete next.balanceChanged; Object.assign(r, next);
-    if (['bank_tx', 'manual_payments'].includes(table)) this.save('units'); this.log(table, r, 'update', before, this.clone(r)); this.save(table); return this.clone(r) as T;
+    if (['bank_tx', 'manual_payments'].includes(table)) this.save('units'); this.log(table, r, 'update', before, this.clone(r)); this.save(table);
+    if (table === 'inspections' && r.status === 'Completed' && before.status !== 'Completed') { // V15.3: completes the month's inspection work
+      const t = inspTitle((r.completed_at ?? new Date().toISOString()).slice(0, 10)); for (const x of this.s.tasks) if (x.building_id === r.building_id && x.title === t && x.stage < 4) x.stage = 4; this.save('tasks');
+    }
+    return this.clone(r) as T;
   }
   async remove(table: Table, id: string) {
     const list = this.rows(table), i = list.findIndex(x => x.id === id); if (i < 0) return; this.mustEdit(list[i].building_id);
@@ -758,9 +766,111 @@ export class DemoApi extends DataApi {
     this.save('demands'); this.save('units');
   }
   async demandsEmailed(ids: string[]) { let n = 0; for (const d of this.s.demands ?? []) if (ids.includes(d.id)) { try { this.mustEdit(d.building_id); d.emailed_at = new Date().toISOString(); n++; } catch { /* not theirs */ } } this.save('demands'); return n; }
-  async demandSettings(): Promise<DemandSettings> { const d = this.s.demand_settings ?? { summary: null, by: null, at: null }; return { ...d, by: this.s.people.find(p => p.id === d.by)?.short_name ?? null, org: 'JFM' }; }
+  async demandSettings(): Promise<DemandSettings> { const d = this.s.demand_settings ?? { summary: null, by: null, at: null }; return { ...d, by: this.s.people.find(p => p.id === d.by)?.short_name ?? null, gr_by: this.s.people.find(p => p.id === d.gr_by)?.short_name ?? null, org: 'JFM' }; }
+
+  // V16: the double entry ledger, worked out from the demo's records with the database's rules.
+  private ledgerSees(b: string) { const bl = this.s.buildings.find(x => x.id === b); return !!bl && isStaff(this.me) && this.seesBuilding(bl); }
+  private top3() { return ['ceo', 'senior', 'admin'].includes(this.me?.role ?? ''); }
+  async ledgerTrial(b: string, from: string, to: string) { return this.ledgerSees(b) ? trialOf(demoLedger(this.s, b), from, to) : []; }
+  async ledgerJournal(b: string, o: { fund?: Fund | null; account?: string | null; unitId?: string | null; limit?: number; beforeNo?: number | null } = {}) {
+    if (!this.ledgerSees(b)) return [];
+    const by = new Map((this.s.ledger_manual ?? []).map((m: any) => [m.at, this.s.people.find(p => p.id === m.by)?.short_name ?? null]));
+    return demoLedger(this.s, b).filter(e => (!o.beforeNo || e.no < o.beforeNo) && (!o.fund && !o.account && !o.unitId || e.lines.some(l => (!o.fund || l.fund === o.fund) && (!o.account || l.account === o.account) && (!o.unitId || l.unit_id === o.unitId))))
+      .sort((a, z) => z.no - a.no).slice(0, Math.min(o.limit ?? 100, 500)).map(e => ({ ...e, by: by.get(e.at) ?? e.by }));
+  }
+  async ledgerStatus(b: string) { return this.ledgerSees(b) ? statusOf(demoLedger(this.s, b), this.s, b, this.platformBalance(b, day(0))) : null; }
+  private ledgerKeep(b: string, date: string, memo: string, src_type: string, lines: any[]) {
+    for (const f of ['SC', 'RF', 'GR']) if (Math.abs(lines.filter(l => l.fund === f).reduce((n, l) => n + +l.amount, 0)) > 0.004) throw new Error(`Ledger entry does not balance in the ${f} fund.`);
+    const at = new Date().toISOString(); (this.s.ledger_manual ??= []).push({ building_id: b, date, memo, src_type, src_id: null, at, by: this.me!.id, lines: lines.map(l => ({ account: l.account, fund: l.fund, unit_id: null, heading: l.heading || null, amount: r2d(+l.amount) })) });
+    this.save('ledger_manual'); return at;
+  }
+  async ledgerTransfer(b: string, from: Fund, to: Fund, amt: number, date: string, memo: string) {
+    this.mustEdit(b);
+    if (!from || !to || from === to) throw new Error('Choose two different funds.');
+    if (!(amt > 0)) throw new Error('Enter an amount above £0.');
+    if (date > day(0)) throw new Error('A transfer cannot be dated in the future.');
+    if (!memo?.trim()) throw new Error('Say what the transfer is for.');
+    this.ledgerKeep(b, date, `Transfer from ${fundName(from).toLowerCase()} to ${fundName(to).toLowerCase()}: ${memo.trim()}`, 'transfer',
+      [{ account: '1000', fund: to, amount: amt }, { account: '3100', fund: to, amount: -amt }, { account: '1000', fund: from, amount: -amt }, { account: '3100', fund: from, amount: amt }]);
+    this.log('ledger_entries', { id: b, building_id: b }, 'insert', null, { summary: `Moved £${amt.toFixed(2)} from the ${fundName(from).toLowerCase()} to the ${fundName(to).toLowerCase()}: ${memo.trim()}` }, b);
+  }
+  async ledgerJournalPost(b: string, date: string, memo: string, lines: { account: string; fund: Fund; heading?: string | null; amount: number }[]) {
+    if (!(this.top3() && this.ledgerSees(b))) throw new Error('Only the CEO, a senior manager or a master admin can post a journal.');
+    if (!memo?.trim()) throw new Error('Say what the journal is for.');
+    if (date > day(0)) throw new Error('A journal cannot be dated in the future.');
+    if ((lines ?? []).length < 2) throw new Error('A journal needs at least two lines.');
+    for (const l of lines) {
+      if (['1000', '1100'].includes(l.account)) throw new Error("The bank and leaseholder debtors follow the statement and the flats' accounts, so they cannot be journalled.");
+      if (l.account === '5000' && !String(l.heading ?? '').trim()) throw new Error('Give the budget heading for expenditure.');
+    }
+    this.ledgerKeep(b, date, 'Journal: ' + memo.trim(), 'journal', lines);
+    this.log('ledger_entries', { id: b, building_id: b }, 'insert', null, { summary: `Journal posted: ${memo.trim()}` }, b);
+  }
+  async ledgerCloseYear(b: string, ye: string) {
+    if (!(this.top3() && this.ledgerSees(b))) throw new Error('Only the CEO, a senior manager or a master admin can close a year.');
+    if (ye > day(0)) throw new Error('That year has not ended yet.');
+    const P = (this.s.ledger_periods ?? []).filter(p => p.building_id === b).map(p => p.year_end).sort(), last = P[P.length - 1] ?? null;
+    if (last && ye <= last) throw new Error(`The ledger is already closed to ${last}.`);
+    const lines = closingLines(demoLedger(this.s, b), ye, last);
+    const at = new Date().toISOString(); (this.s.ledger_manual ??= []).push({ building_id: b, date: ye, memo: `Year end ${ye}: income and expenditure carried to each fund`, src_type: 'close', src_id: b, at, by: this.me!.id, lines });
+    (this.s.ledger_periods ??= []).push({ building_id: b, year_end: ye, at, by: this.me!.short_name });
+    this.save('ledger_manual'); this.save('ledger_periods');
+    this.log('ledger_periods', { id: b, building_id: b }, 'insert', null, { summary: `Ledger closed to ${ye}` }, b);
+  }
+  async ledgerAlign(b: string) { if (!(this.top3() && this.ledgerSees(b))) throw new Error('Only the CEO, a senior manager or a master admin can do this.'); return 0; }
+  async unitFunds(u: string) {
+    const un = this.s.units.find(x => x.id === u); if (!un) return null; const bl = this.s.buildings.find(x => x.id === un.building_id)!;
+    if (!((isStaff(this.me) && this.seesBuilding(bl)) || (this.me?.role === 'leaseholder' && this.me.unit_id === u))) return null;
+    return unitFundsOf(demoLedger(this.s, un.building_id), u);
+  }
+  async groundRentPreview(b: string, from: string, to: string) { return this.ledgerSees(b) && to >= from ? grPreview(this.s, b, from, to) : []; }
+  async issueGroundRent(b: string, from: string, to: string, issued: string, due: string) {
+    this.mustEdit(b); const bl = this.s.buildings.find(x => x.id === b)!;
+    if (!bl.landlord_name?.trim() || !bl.landlord_address?.trim()) throw new Error("Add the landlord's name and address for this building first.");
+    if (!this.s.demand_settings?.gr_notes?.trim()) throw new Error('Enter the notes for ground rent notices in Settings first. The notice must be in the prescribed form.');
+    const yr = new Date(from + 'T00:00:00Z'); yr.setUTCFullYear(yr.getUTCFullYear() + 1); yr.setUTCDate(yr.getUTCDate() - 1);
+    if (to < from || to > yr.toISOString().slice(0, 10)) throw new Error('The period must end after it starts, and be a year or less.');
+    const dd = (d: string, n: number) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+    if (due < dd(issued, 30) || due > dd(issued, 60)) throw new Error('The date due must be between 30 and 60 days after the notice (section 166).');
+    const rows = grPreview(this.s, b, from, to).filter(r => !r.done && r.amount > 0);
+    if (!rows.length) throw new Error('Nothing to issue: no flat with a ground rent is left to demand for that period.');
+    const code = bl.code ?? bl.name.replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase(), at = new Date().toISOString(), f = (d: string) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+    for (const r of rows) {
+      (this.s.demands ??= []).push({ id: this.id('dem'), building_id: b, unit_id: r.unit_id, ref: `${code}/GR/${from.slice(2).replace(/-/g, '')}/${r.unit_code ?? r.unit}`, kind: 'Ground rent', year_end: to, period: `${from} to ${to}`,
+        issue_date: issued, due_date: due, lines: [{ no: 1, name: `Ground rent, ${f(from)} to ${f(to)}`, amount: r.amount }], amount: r.amount, status: 'Issued', issued_by: this.me!.id, issued_at: at, cancelled_by: null, cancelled_at: null, cancelled_reason: null, emailed_at: null });
+      const u = this.s.units.find(x => x.id === r.unit_id)!; u.balance = r2d(u.balance + r.amount);
+    }
+    const total = r2d(rows.reduce((n, r) => n + r.amount, 0));
+    this.log('demands', { id: b, building_id: b }, 'insert', null, { summary: `Issued ${rows.length} ground rent notice${rows.length === 1 ? '' : 's'}, ${f(from)} to ${f(to)}, £${total.toFixed(2)} in total, due ${f(due)}` }, b);
+    this.save('demands'); this.save('units'); return { issued: rows.length, total };
+  }
+  async setGroundRentNotes(t: string) {
+    if (!this.top3()) throw new Error('Only the CEO, a senior manager or a master admin can change the ground rent notes.');
+    if ((t ?? '').trim().length < 100) throw new Error('Paste the full notes for the notice; that looks too short.');
+    this.s.demand_settings = { ...(this.s.demand_settings ?? { summary: null, by: null, at: null }), gr_notes: t.trim(), gr_by: this.me!.id, gr_at: new Date().toISOString() };
+    this.log('organisations', { id: 'org' }, 'update', null, { summary: 'Notes for ground rent notices updated' }, null); this.save('demand_settings');
+  }
 
 
+  /** V15.3: every building is inspected once a month; this month's inspection work for each building not yet inspected. */
+  async inspectionCheck() {
+    if (!isStaff(this.me)) return 0; const t0 = new Date().toISOString().slice(0, 10), m = t0.slice(0, 8) + '01', t = inspTitle(t0); let n = 0;
+    const last = new Date(Date.UTC(+t0.slice(0, 4), +t0.slice(5, 7), 0)).toISOString().slice(0, 10), now = new Date().toISOString();
+    for (const b of this.s.buildings) {
+      if (this.s.inspections.some(i => i.building_id === b.id && i.status === 'Completed' && (i.completed_at ?? '') >= m) || this.s.tasks.some(x => x.building_id === b.id && x.title === t)) continue;
+      this.s.tasks.push({ id: this.id('t'), org_id: ORG, building_id: b.id, ref: null, title: t, category: 'Compliance', priority: 'Medium', stage: 0, due: last, owner_id: b.lead_id, visibility: 'Internal',
+        description: "Every building is inspected once a month as standard. Do it on the building's Site inspection tab; this work completes itself when the inspection is finished.", internal_note: null, repeat: null, created_by: null, created_at: now, updated_at: now, updated_by: null } as any); n++;
+    }
+    if (n) this.save('tasks'); return n;
+  }
+  async setupCheck() {
+    if (!isStaff(this.me) || this.s.demand_settings?.summary?.trim()) return 0; let n = 0;
+    for (const p of this.s.people.filter(x => x.role === 'ceo' && x.active !== false)) {
+      if (this.s.notifications.some(x => x.to_id === p.id && x.link === '/settings?sec=demands' && !x.read_at)) continue;
+      this.s.notifications.unshift({ id: this.id('nt'), to_id: p.id, body: "Action needed before any demand can be issued: enter the Summary of tenants' rights and obligations. Tap to do it now.", urgent: true, task_id: null, link: '/settings?sec=demands', read_at: null, created_at: new Date().toISOString() }); n++;
+    }
+    if (n) this.save('notifications'); return n;
+  }
   // V15.3: commercial leases
   async commercialLeases(b: string) { const bl = this.s.buildings.find(x => x.id === b); if (!bl || !isStaff(this.me) || !this.seesBuilding(bl)) return []; return this.clone((this.s.commercial ?? []).filter(c => c.building_id === b)); }
   async saveCommercialLease(unitId: string, l: Partial<CommercialLease>) {
@@ -864,6 +974,7 @@ export class DemoApi extends DataApi {
     if (!['ceo', 'senior', 'admin'].includes(this.me?.role ?? '')) throw new Error('Only the CEO, a senior manager or a master admin can change the summary of rights.');
     if ((t ?? '').trim().length < 200) throw new Error('Paste the full summary of rights; that looks too short.');
     const had = !!this.s.demand_settings?.summary; this.s.demand_settings = { summary: t.trim(), by: this.me!.id, at: new Date().toISOString() };
+    for (const x of this.s.notifications) if (x.link === '/settings?sec=demands' && !x.read_at) x.read_at = new Date().toISOString(); this.save('notifications');
     this.log('organisations', { id: 'org' }, 'update', { had_summary: had }, { summary: "Summary of tenants' rights and obligations updated" }, null); this.save('demand_settings');
   }
   async setYearEnd(b: string, m: number) {

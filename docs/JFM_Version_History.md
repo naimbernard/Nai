@@ -1,6 +1,6 @@
 # JFM Property Platform: version history
 
-**Current version: V14.1** (9 Dec 2026). V14 is live at nai-jet.vercel.app. V13.13 is the last V13 version: it stays available at nai-jet.vercel.app/v13/.
+**Current version: V16** (16 Dec 2026). V15.1 is live at nai-jet.vercel.app (pushed 14 Dec 2026). V13.13 is the last V13 version: it stays available at nai-jet.vercel.app/v13/.
 
 ## How versions are numbered
 
@@ -560,17 +560,213 @@ JFM's Asana and Blockman subscriptions are being removed. The platform is now th
 * The database setup now comes in 4 parts small enough to paste from a phone.
 * 161 automatic database checks pass.
 
-## Where we are (9 Dec 2026)
+### V14.2: works orders from emails, notice boards, contracts downloads (9 Dec 2026)
 
-* V14 is live at nai-jet.vercel.app. It is the task manager (instead of Asana) and the finance system (instead of Blockman), with every change confirmed live and sealed with its exact time.
+* Raise works order from any email (building inbox and Outlook), any work, any site inspection check and Accounts. The contractor is picked out of the email automatically.
+* The works order now matches JFM's own layout: JFM letterhead and office, numbered from 23501, their quote ref, line items with quantity and price, sub total, VAT and grand total, deadline, special terms, expense account, invoice to, and the note to send invoices in PDF to invoices@jfm-management.co.uk. Check your work before raising, then Download works order, PDF.
+* Site inspection report PDF now matches the Battersea Reach layout: a cover with building, date, time and issues found, then four checks a page with the photo beside each.
+* Contracts: Contracts PDF and Excel for the building, plus All buildings PDF and Excel. Insurance renewals also downloads as PDF and Excel.
+* Insurance renewals are listed most urgent first: red for lapsed or no policy, orange for renewing within 60 days, green for in force, with a colour key. The menu badge follows the same colours.
+* New Notice board on every building, and the first tab for residents. Residents raise a complaint (with a check step), follow each step (Received, Acknowledged, In progress, Resolved) with a timeline, acknowledge notices, and see progress only on works the JFM team posts and updates.
+* Staff answer complaints with Acknowledge, In progress, Post an update, Create a work, Resolved or Close, each with a note and a check step. Resolving or closing needs a response. Staff see who acknowledged each notice.
+* New Notice boards page in the menu for Kadri: post to one building, several or All my buildings, with a check screen listing every building, who sees it and how many households before posting. Each building's board is shown separately under its own labelled band, with a red count of new complaints.
+* The database setup is run from GitHub (Actions, Set up V14 database) using the SUPABASE_DB_URL secret, in 12 parts.
+* 171 automatic database checks pass.
+
+### V14.3: amend and split invoices, every invoice against a works order, contractor accounts (10 Dec 2026)
+
+**Invoices**
+* An invoice waiting for approval can be amended from Invoice approvals or Accounts: supplier, invoice number, date, total, description, works order, approver and headings. A reason is required, and the check screen shows every change as before and after.
+* Every amendment is kept on the invoice with who, the exact time, the reason, what changed and the figures before. It cannot be edited or wiped, and also goes into the sealed change record. Once approved, an invoice can no longer be amended.
+* Split an invoice across budget headings and service charge schedules (Schedule A Estate, B Block, C Car park, D Commercial units, or type another). Enter amounts or percentages, Split evenly, or put the rest on one part. It cannot be saved unless the parts add up exactly. On approval each part is added to its own heading. The heading breakdown, Accounts (spend by schedule), the Excel and the leaseholder's view all show the parts.
+* New rule: every invoice is against a works order. Approve stays switched off until one is linked, and the database refuses an invoice without one. If there was none, raise one retrospectively from the invoice with the reason. It gets the next number, is marked Retrospective (also on its PDF), and is not emailed to the contractor. Over £5,000 the order is approved first.
+* Record invoice on every issued works order.
+
+**Invoice approvals** (renamed from Approvals)
+* Tap a tile to jump to that list. Tap any invoice or order for its full breakdown: every detail, line items and totals, PDF and Excel, the invoice file if the contractor uploaded one, and Amend, Approve or Reject in the same window.
+
+**Works orders**
+* Each order has a service charge schedule as well as its budget heading, shown on the PDF ("Budget Heading & Schedule"), in the email and in approvals. An invoice against the order starts on the same heading and schedule.
+
+**Contractors** (brought into the source from the preview build made earlier today)
+* New Contractors page for JFM staff: details, insurance (public and employers liability, professional indemnity), health and safety, certificates with expiry, workers with site cards, works orders, messages, and portal access. The menu badge counts contractors with insurance expired or due within 30 days.
+* Contractor accounts (demo sign ins northway, sentinel, brightside, password jfm2026): a contractor sees only their own works orders, accepts them, posts progress with a percentage, uploads their invoice PDF when the job is done (this closes the order and sends the invoice to Invoice approvals with its schedule), keeps their workers list and contact details, and messages JFM. They cannot open any staff page or see any building, flat or other contractor.
+* Issuing a works order shows it in the contractor's account straight away and notifies them. JFM is notified of every update, invoice and message.
+
+**Also**
+* Documents: more space between the upload fields.
+* The database setup is now 15 parts. 203 automatic database checks pass.
+
+### V14.4: service charge schedules, apportionments and unique unit codes (11 Dec 2026)
+
+From Kadri's notes, with JFM's Battersea Reach, Saffron Square and Tamesis Place budgets as the examples.
+
+* Every flat now has a unit code that is unique across JFM, for example SAF-0042. It shows on the People tab (and can be searched), on the flat, on the leaseholder's account and on every statement. A code can be changed, but never to one another flat already has.
+* Each building can have numbered service charge schedules (Schedule 1 Estate, Schedule 2 Residential blocks, Schedule 3 Car park…), each with its own headings, expense codes and reserve fund contribution. Accounts shows the budget grouped by schedule with a subtotal for each.
+* Each flat pays a percentage of every schedule it belongs to. The leaseholder's account, and the flat's Account tab for staff, show "How your service charge is worked out": each schedule, the percentage, the schedule budget, the part that goes to reserves and their share, with the total for the year, as on MyBlockman. Statements now charge each flat its own share instead of an equal split.
+* Schedules and apportionments panel on Accounts: every schedule with its budget, reserve, spend, the number of flats paying and how much of 100% is shared out. Schedules that do not add up to 100% are flagged, as are flats with no share.
+* Upload budget: reads the platform template, a development budget with the schedules across the top and an apportionment matrix (the Battersea Reach layout), or a site budget with schedules one under another (the Tamesis Place layout). Matrix columns are matched to schedules by name. A check screen shows every schedule, its budget, reserve, flats and percentage before anything is saved. Flats in the matrix that are not on the platform yet can be added with their unit codes. Spend already recorded is kept.
+* Tested with the real Battersea Reach budget: 65 schedules, 593 budget lines, £8,451,370 in total (matching the workbook), 1,404 units and 6,192 shares, read in under 2 seconds and saved in about 4. Three repeated unit codes in the matrix were found and given their own codes, so each flat is unique.
+* Invoice splits and works orders now offer the building's own schedules. Approving an invoice counts each part on its own schedule's line.
+* Download budget template, prefilled with what is set up now.
+* 215 automatic database checks pass. The database setup is now 17 parts.
+
+### V14.5: lease schedules as on MyBlockman (11 Dec 2026)
+
+From Kadri's MyBlockman screenshot (unit P11CEF/023).
+
+* The flat's Account tab and the leaseholder's own account now show the lease schedules exactly as MyBlockman does: Name, Method, Frequency, Status, Lease (for example "0.9434% of £177,328.00"), Yearly charge, and Q1 to Q4, with totals.
+* Schedules a flat belongs to but is not charged for are shown greyed out as "Unit not charged", as in the screenshot.
+* Method can be a percentage, a fixed yearly amount or an equal share. Frequency can be yearly (all in Q1), half yearly (Q1 and Q3) or quarterly.
+* New "Edit unit lease schedules" for staff: tick the schedules the flat belongs to, set the method, percentage or fixed amount, frequency and whether it is charged. Check your work lists every change as before and after, and it is kept in the history.
+* Statements of account now raise a demand each quarter from the flat's own schedules and frequencies, so they always agree with the breakdown.
+* The budget upload asks how often the shares are charged (for every flat, changeable per flat afterwards).
+* Unit codes in the MyBlockman style (P11CEF/023) work as they are.
+* 222 automatic database checks pass.
+
+### V16: a double entry ledger for every building (16 Dec 2026, major)
+
+Checked against what block management accounting needs: a double entry ledger per building with the service charge, reserve fund and ground rent kept separate.
+
+**The ledger**
+* Every building has its own double entry ledger. Each entry is numbered, dated, balances to the penny in each fund, and can never be changed or deleted. A correction is a new entry, so the full trail stays.
+* Three funds are kept apart in every entry: Service charge, Reserve fund and Ground rent (commercial rent goes with ground rent). Each fund has its own balance sheet and its own income and expenditure.
+* The platform posts the entries itself, from what staff already do:
+  * Service charge demands are split between the service charge and the reserve fund, using each schedule's reserve fund contribution.
+  * Balancing charges and credits, ground rent and commercial rent (with VAT kept separately) are posted to their own accounts.
+  * An approved invoice is posted to expenditure and owed to the supplier; paying it clears the supplier.
+  * Bank lines and cheques or cash entered by hand are posted when they come in. Money received is split across the funds the flat owes, in proportion; anything over is a credit on the service charge.
+  * A cancelled demand, an undone match or a bounced cheque is reversed in the ledger, never removed.
+* Invoices can now be paid from the service charge or the reserve fund (Paid from, on the invoice). It can only be changed while the invoice waits for approval.
+* A chart of 17 accounts: client bank account, payments not yet banked, supplier payments not yet on the statement, leaseholder debtors, supplier creditors, VAT on rent, bank lines to identify, fund brought forward, transfers between funds, service charge, reserve fund contributions, ground rent, commercial rent, balancing charges, other income, expenditure by budget heading, and bank charges.
+
+**On the Accounts tab: Ledger**
+* Three checks at the top, always live: debits equal credits in every fund; the ledger's bank balance equals the client account; every flat's balance equals the ledger. If anything ever differs, it says which flats, and the CEO, a senior manager or a master admin can bring the ledger into line with an adjustment kept in the history.
+* A card for each fund: what is in the bank, owed by leaseholders, owed to suppliers, the fund balance, then brought forward, transfers, income, expenditure and the surplus or deficit for the year. Filter by fund.
+* Trial balance at the year end, and the journal with every entry and its lines, filtered by fund, account or flat.
+* Transfer between funds, for example the year's contribution into the reserve fund (staff on the building).
+* Manual journal for accruals, prepayments and corrections (CEO, senior manager or master admin). It must balance in each fund, and the bank and leaseholder debtors cannot be journalled.
+* Close the year (CEO, senior manager or master admin): each fund's income and expenditure is carried into its balance brought forward, so the reserve fund carries forward year to year. Nothing can then be posted in the closed year; anything late goes into the next year.
+* Download ledger, Excel: trial balance, balance sheet of each fund, income and expenditure, and every entry in the year, for the accountant and the auditor.
+
+**Ground rent notices**
+* Accounts, Demands, Ground rent notices: choose the period, preview each flat's ground rent from its lease (whole months as twelfths), then issue. Each notice is posted to the flat's balance and to the ground rent fund.
+* The notice follows section 166 of the Commonhold and Leasehold Reform Act 2002: the landlord's name and address, the period, and a date due between 30 and 60 days after the notice (the platform refuses anything else).
+* The prescribed notes are pasted once by the CEO, a senior manager or a master admin in Settings, Demands, and print on their own page. The platform never writes them itself.
+
+**Leaseholders**
+* "What you owe, by fund" under How your service charge is worked out: service charge, reserve fund and ground rent. Staff see the same on each flat.
+
+**Live database**
+* Run supabase/JFM_V16_update.sql once (after JFM_V15.3_update.sql). It brings every building's existing figures into the ledger as opening balances: the client account's opening balance (the building's reserve, up to that balance, goes to the reserve fund), every demand, invoice, bank line and payment, then an opening balance for each flat so the ledger agrees with today's balances. Safe to run again: it only posts what is missing. Tested twice on a copy of the V15.3 database: every building balanced and agreed with the bank and every flat.
+* Fresh installs: supabase/JFM_clean_setup.sql (now 25 parts).
+* 336 automatic database checks pass, plus a browser test of the ledger, transfers, journals, ground rent notices, closing a year and the leaseholder's view.
+
+### V15.3: one site inspection a month for every building (15 Dec 2026)
+
+* Every building is inspected once a month, as standard across the board.
+* At the start of each month every building gets a work, "Monthly site inspection: December 2026", owned by its lead and due on the last day of the month. It is created when staff open the app (and every morning where the database runs scheduled jobs), and never twice for the same building and month.
+* Finishing a site inspection completes that month's work by itself. A month that is missed shows as an overdue work on Portfolio's Needs attention.
+* Site inspection tab: a banner shows this month's status ("due by 31 Dec 2026, 16 days left" or "done 15 Dec by Kadri, next due in January") and flags the month before if it was missed.
+* Portfolio: a tile "Inspected this month: 3 of 9". In the last week of the month every building not yet inspected is listed under Needs attention, opening straight on its Site inspection tab.
+* Includes V15.2 (rebuilt after a workspace reset).
+* 294 automatic database checks pass. Live database: run supabase/JFM_V15.3_update.sql once (it includes V15.2).
+
+### V15.2: urgent set up reminder for the CEO (14 Dec 2026)
+
+* Until the Summary of tenants' rights and obligations is entered, the CEO gets an urgent red pop up (and a phone alert if alerts are on): "Action needed before any demand can be issued". Do it now opens Settings straight at Demands: summary of rights. Later hides it until next time; it keeps coming back until the summary is saved, then clears itself for everyone.
+* Others do not get it; leaseholders never trigger it.
+* Live database: included in supabase/JFM_V15.3_update.sql.
+
+### V15.1: documents on insurance, contractors by distance, clearer works order items (13 Dec 2026)
+
+* Insurance renewals: each building's card lists the documents uploaded to its insurance renewal task. Tap one to open it. Upload policy document adds a new one (it creates the renewal task if there is none), and Open renewal task opens the task.
+* Contractors is no longer in the main menu. Each building's Accounts tab has Contractors with a search (name or trade), a trade filter, and Nearest first: each contractor shows how many miles they are from the building, from the building's postcode (its address on the Site tab) and the contractor's base postcode (new field on the contractor). Distances use postcodes.io, free UK open data, and are remembered on the device. All contractors is one tap away from there.
+* Raise works order: every item is now its own numbered box with labels (Item and description, Quantity, Price each, Line total), empty boxes show an example, the price starts empty instead of 0, and + Add another item is clear. Checked on a phone in dark mode.
+* Live check, 13 Dec 2026: the View as bar works on the live site (seen viewing as Kadri on a phone).
+* Pushed live with V15, 14 Dec 2026, 11:53 (Nai commit 0aa3525, Vercel success). The live database needs JFM_V15_update.sql.
+
+### V15: closing the gaps with Blockman, Cortile and Re-Leased (13 Dec 2026)
+
+A major version: everything still missing before Blockman, Cortile and Re-Leased can be switched off, apart from the Xero sync (decided later).
+
+**Issuing demands (Blockman)**
+* Accounts, Demands: choose the quarter, the date of demand and the due date, Preview each flat's demand (its share of each schedule for the quarter, from its lease schedules), then Issue. Each demand is posted to the flat's balance and kept in the history. A quarter cannot be demanded twice.
+* Every demand carries the landlord's name and address (Landlord and Tenant Act 1987, section 47) and the address for notices (section 48). Staff enter them per building. Residential demands also carry the Summary of tenants' rights and obligations on its own page: the CEO, a senior manager or a master admin pastes the exact wording once in Settings, Demands. The platform will not issue a residential demand without these, because a demand without them can be withheld.
+* PDF of one demand or the whole run; Email to leaseholders from the building inbox (the full demand, how to pay, the landlord details and the summary); flats with no email address are listed to post.
+* A wrong demand is cancelled with a reason, never deleted; the balance goes back down and that flat can be demanded again.
+* Statements now show exactly what was demanded once demands are issued for the year. Leaseholders see My demands and download each one.
+
+**Year end accounts (Blockman)**
+* Accounts, Year end accounts: for each year, budget against actual for every schedule (reserve contributions count as spent as budgeted), the deficit or surplus, and each flat's balancing charge or credit from its lease schedules.
+* Download accounts pack, Excel: summary, income and expenditure, balancing per flat, demands, receipts and the audit trail, for the accountant and auditor.
+* Record the certified accounts (accountant and date), then Issue balancing: charges and credits become demands on each balance, once only. A warning shows if the year ended more than 18 months ago (section 20B).
+
+**Alerts when JFM is closed (Cortile)**
+* Phone and computer alerts now arrive even when JFM is closed (Web Push), and tapping one opens JFM. On iPhone, JFM must be added to the Home Screen first.
+* Needs the send-push function on Supabase; a master admin then taps Set up alerts when JFM is closed in Settings, once. No keys to copy: the function makes its own and keeps them in the database.
+
+**Commercial leases (Re-Leased)**
+* Accounts, Commercial leases: tenant company, term, yearly rent, quarterly (quarter days) or monthly, VAT at 20% if the landlord has opted to tax, rent review date and basis, break date and notice, deposit.
+* Coming up: lease ends within a year, rent reviews within six months, and the last day to serve break notice.
+* Rent demands for a quarter day or the 1st of the month, with VAT shown separately, posted to the unit's balance and listed under Demands. Commercial units get no residential summary of rights.
+
+* 284 automatic database checks pass, plus browser tests of every new screen and all earlier ones.
+* Live database: run supabase/JFM_V15_update.sql once. Fresh installs: supabase/JFM_clean_setup.sql (now 21 parts).
+
+### V14.7: View as switch at the top (12 Dec 2026)
+
+* Master admins (Naim, Marc) get a bar at the top of every page: View as Me, CEO, Kadri, Account manager, Tenant. One tap shows the platform exactly as that person sees it, with their access; the button you are on is lit. Me takes you back.
+* You can hop straight from one person to another without going back to yourself first. Every switch is written to the change record.
+* New demo person: Jordan Hale, Account Manager, on Saffron Square and Spline Place (sign in: jordan).
+* Live site needs two things in Supabase: the view-as function (Edge Functions, deploy, name view-as, paste supabase/functions/view-as/index.ts), and supabase/JFM_V14.7_account_manager.sql run once in the SQL editor. Without the function, the bar says switching is not set up yet.
+* The clean setup file is now supabase/JFM_clean_setup.sql.
+* Pushed live 12 Dec 2026, 18:49 (Nai commit 7ca203c, Vercel success).
+* view-as function deployed and account manager added to the live database, 12 Dec 2026, 18:52.
+
+### V14.6.1: pages blank on the live site (12 Dec 2026)
+
+* Fixed: on the live site, Site inspection and several other building tabs showed nothing, while Works and Invoice approvals worked. Each page opened its own live update link under the same name; Supabase hands back the one already running, and it refuses new listeners once started, so those pages failed to draw. The preview never showed it because the demo has no live updates.
+* Now the whole app shares one live update link and tells each page which table changed. Same for your own activity feed.
+* Pushed live 12 Dec 2026, 16:33 (Nai commit 9d240de, Vercel success).
+
+### V14.6: each building's own service charge year (11 Dec 2026)
+
+Pushed live 12 Dec 2026, 12:43 (Nai commit 68cf0b9, Vercel success). Includes V14.4 and V14.5.
+Live database set up to V14.6 on 12 Dec 2026, 16:21, with the clean setup file (supabase/JFM_V14.6_clean_setup.sql), which clears a half finished V14 setup first. Setup files can now run again safely.
+
+Kadri confirmed the year end varies by building, set by the terms of the lease.
+
+* Every building has its own service charge year end (the last day of any month). Battersea Reach and Tamesis Place run January to December. In the demo, Spline Place now runs January to December too.
+* Accounts shows "Service charge year: 1 Jan 2026 to 31 Dec 2026, set by the lease", with Change year end. Changing it moves the budget years with it: the current budget becomes the year ending on the new date, and each earlier year the one before. Check your work first, and it is kept in the history.
+* Everything follows the building's own year: budgets and the year chips, spend to date, approving invoices, the leaseholder's breakdown and spend, contracts paid this year, client packs, all buildings accounts and statements.
+* Statements and quarters: Q1 starts on the first day of the building's year (for a December year end: January, April, July, October).
+* Budget upload: reads the year from the file. If the file's year ends in a different month, it offers to change the building's year end first. You choose whether the budget is for this year or next year, and a budget titled for a later year (Battersea Reach 2027) goes into next year by default.
+* 228 automatic database checks pass. The database setup is now 18 parts.
+
+## Where we are (16 Dec 2026)
+
+* V15.1 is live at nai-jet.vercel.app (pushed 14 Dec 2026), with its own live database. It is the task manager (instead of Asana) and the finance system (instead of Blockman), with every change confirmed live and sealed with its exact time.
+* V15.2, V15.3 and V16 are built and in the preview, waiting for "Push".
 * V13.13 is at nai-jet.vercel.app/v13/.
-* V14 shares the Supabase project with V13. Until install_v14.sql is run in the Supabase SQL editor, V14 runs as the demo.
-* All people, buildings and figures are fictional demo data. Change the demo passwords before any real data.
+* Asana and Blockman: replaced in the platform (V15 added issuing demands and year end accounts; V16 the double entry ledger with separate funds and ground rent). Cortile: replaced, including alerts when the app is closed (V15). Re-Leased: replaced for flats and commercial leases (V15). Still to do: the Xero sync, real JFM data and the pilot.
+* All people, buildings and figures are still fictional demo data. Change the demo passwords before any real data.
 
 ## Where to go next
 
 1. Run install_v14.sql so V14 shares changes live, then test with JFM. Done: everything moved into V14 (Ionic, Angular, Supabase). Done: works, tasks, site inspection, compliance, documents, site, assets, calendar, people, leaseholder record, mail merge, accounts, invoices, orders, contractors, client account, reconciliation, team, assignment, bell, clients, inboxes, Outlook, notices, settings and the phone app. Every V13 feature is now in V14, and every smaller V13 detail followed in alphas 9 to 13. Next: put V14 online (GitHub repository, Supabase London project, Vercel), test with JFM, then switch off V13. New features go into V14 only.
 2. Real data: JFM's buildings, flats, leaseholders and bank statements, once the new sign in and security are in place.
-3. Accounting still to build: issuing demands, year end accounts, Xero sync.
-4. Asana and Blockman are replaced (V14 alpha 15). Next: Cortile, then Re Leased.
+3. Accounting: issuing demands and year end accounts built in V15; the double entry ledger with separate funds in V16. Xero sync still to decide.
+4. Asana and Blockman are replaced (V14 alpha 15, V15). Cortile and Re-Leased gaps closed in V15.
 5. Pilot with one JFM team, then the PHM rollout.
+6. Company sign up form (at the end of the build): every new company answers it, and the platform is set up from the answers. Things known so far to vary by company or building:
+   * Service charge year end per building, from the lease (built in V14.6).
+   * Service charge schedules, apportionment method (percentage, fixed, equal) and demand frequency (yearly, half yearly, quarterly).
+   * Unit code format (for example SAF-0042, 70605/536, P11CEF/023).
+   * Approval limit for invoices and works orders (£5,000 at JFM) and who approves above it.
+   * Positions and who sees which buildings; client money account per building; Direct Debit or standing order.
+   * Which systems are being replaced (Asana, Blockman, Re-Leased, Cortile) and which stay connected (Outlook).
+   * Branding and letterhead for works orders, statements and letters.
+   * Site inspection frequency: monthly is the standard (V15.3); a company could choose a different standard at sign up.
+   * Which funds each building keeps (service charge, reserve fund, ground rent), how much of the opening bank balance is reserve, and how money received is split between funds (in proportion at JFM).
+   * Release rule: anything a company must set up before going live (summary of rights first) reaches its CEO as an urgent pop up that opens the exact setting (built in V15.2).

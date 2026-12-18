@@ -2,7 +2,7 @@ import { Component, computed, effect, inject, input, OnInit, output, signal } fr
 import { FormsModule } from '@angular/forms';
 import { IonButton, IonButtons, IonCheckbox, IonContent, IonHeader, IonInput, IonSelect, IonSelectOption, IonTitle, IonToolbar, ModalController } from '@ionic/angular';
 import { DataApi } from '../core/api';
-import { ChargeLine, Frequency, FREQUENCIES, Schedule } from '../core/models';
+import { UnitFunds, ChargeLine, Frequency, FREQUENCIES, Schedule } from '../core/models';
 import { fmtDate } from './format';
 import { Ui } from './ui';
 
@@ -32,6 +32,9 @@ const pc = (p: number) => (Math.round(p * 10000) / 10000).toLocaleString('en-GB'
             @if (reserve() > 0) { <tr class="muted"><td colspan="5">Of which towards the reserve funds</td><td class="n">{{ m2(reserve()) }}</td><td colspan="4"></td></tr> }</tfoot>
         </table></div>
       } @else { <p class="muted small">No lease schedules are set for this flat yet.@if (canEdit()) { Use Edit unit lease schedules, or the budget upload on Accounts. }</p> }
+      @if (funds(); as F) { @if (F.SC || F.RF || F.GR) {
+        <p class="small funds"><b>{{ mine() ? 'What you owe' : 'Owed' }}, by fund:</b> Service charge {{ m2(F.SC) }} · Reserve fund {{ m2(F.RF) }} · Ground rent {{ m2(F.GR) }}<span class="muted"> (a minus figure is in credit)</span></p>
+      } }
     </div>
   }`,
   styles: [`
@@ -41,6 +44,7 @@ const pc = (p: number) => (Math.round(p * 10000) / 10000).toLocaleString('en-GB'
     td { padding: 7px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; } .n { text-align: right; }
     tbody tr:nth-child(even) td { background: var(--accent-soft); }
     tr.off td { color: var(--muted); font-style: italic; }
+    .funds { margin: 10px 0 0; }
     tfoot td { font-weight: 700; border-bottom: 0; border-top: 2px solid var(--ink); } tfoot tr.muted td { font-weight: 400; color: var(--muted); border-top: 0; }
   `],
 })
@@ -51,7 +55,7 @@ export class ChargeBreakdownComponent {
   readonly changed = output<void>();
   readonly title = computed(() => this.mine() ? 'How your service charge is worked out' : 'Lease schedules');
   readonly m2 = m2; readonly fmtDate = fmtDate;
-  readonly lines = signal<ChargeLine[]>([]); readonly loaded = signal(false); private tick = signal(0);
+  readonly lines = signal<ChargeLine[]>([]); readonly loaded = signal(false); readonly funds = signal<UnitFunds | null>(null); private tick = signal(0);
   readonly total = computed(() => Math.round(this.lines().reduce((n, l) => n + l.share, 0) * 100) / 100);
   readonly reserve = computed(() => Math.round(this.lines().reduce((n, l) => n + (l.charged && l.budget ? l.share * l.reserve / l.budget : 0), 0) * 100) / 100);
   qt(k: 1 | 2 | 3 | 4) { return Math.round(this.lines().reduce((n, l) => n + (l as any)['q' + k], 0) * 100) / 100; }
@@ -62,7 +66,7 @@ export class ChargeBreakdownComponent {
     if (l.method === 'Equal') return `Equal share of ${m2(l.budget)}`;
     return `${pc(l.pct)} of ${m2(l.budget)}`;
   }
-  constructor() { effect(() => { const u = this.unitId(), ye = this.yearEnd(); this.tick(); this.loaded.set(false); this.api.unitCharge(u, ye).then(l => { this.lines.set(l); this.loaded.set(true); }).catch(() => this.loaded.set(true)); }); }
+  constructor() { effect(() => { const u = this.unitId(), ye = this.yearEnd(); this.tick(); this.loaded.set(false); this.api.unitCharge(u, ye).then(l => { this.lines.set(l); this.loaded.set(true); }).catch(() => this.loaded.set(true)); this.api.unitFunds(u).then(f => this.funds.set(f)).catch(() => this.funds.set(null)); }); }
   async edit() {
     const b = this.buildingId(); if (!b) return;
     const m = await this.modal.create({ component: LeaseSchedulesEditorComponent, componentProps: { unitId: this.unitId(), buildingId: b, code: this.code() ?? null, current: this.lines() } });

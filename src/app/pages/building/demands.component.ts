@@ -2,7 +2,7 @@ import { Component, computed, effect, inject, input, output, signal } from '@ang
 import { FormsModule } from '@angular/forms';
 import { IonButton, IonInput, IonSelect, IonSelectOption, IonTextarea } from '@ionic/angular';
 import { DataApi } from '../../core/api';
-import { BankAccount, Building, Demand, DemandRow, DemandSettings, quarterStart, Unit, yearEndOf, yeMonth } from '../../core/models';
+import { BankAccount, Building, Demand, DemandRow, DemandSettings, GroundRentRow, quarterStart, Unit, yearEndOf, yeMonth } from '../../core/models';
 import { Session } from '../../core/session';
 import { payRef } from '../../shared/bank';
 import { fmtDate, today } from '../../shared/format';
@@ -12,7 +12,7 @@ import { Ui } from '../../shared/ui';
 const gbp = (n: number) => new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' }).format(n);
 const addDays = (d: string, n: number) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 
-/** V15: issuing service charge demands. Staff preview a quarter, issue it to every flat in one step (posted to each balance),
+/** V15: issuing service charge demands. V16: ground rent notices (s166). Staff preview a quarter, issue it to every flat in one step (posted to each balance),
  * download the demands as PDF, email them, and cancel a wrong one with a reason. */
 @Component({
   selector: 'app-demands',
@@ -71,6 +71,36 @@ const addDays = (d: string, n: number) => { const x = new Date(d + 'T00:00:00Z')
       }
     }
 
+
+    @if (canEdit() && hasGr()) {
+      <h3>Ground rent notices</h3>
+      @if (!settings()?.gr_notes) { <p class="small warn">The notes for ground rent notices have not been entered. The notice must be in the prescribed form, so the CEO, a senior manager or a master admin pastes the notes once in Settings.</p> }
+      <div class="run">
+        <ion-input fill="outline" type="date" label="Period from" labelPlacement="stacked" [(ngModel)]="grFrom" (ionChange)="grTo = grEnd(); grRows.set(null)" />
+        <ion-input fill="outline" type="date" label="Period to" labelPlacement="stacked" [(ngModel)]="grTo" (ionChange)="grRows.set(null)" />
+        <ion-input fill="outline" type="date" label="Date of notice" labelPlacement="stacked" [(ngModel)]="grIssued" (ionChange)="grDue = addDays(grIssued, 30); grRows.set(null)" />
+        <ion-input fill="outline" type="date" label="Date due (30 to 60 days after)" labelPlacement="stacked" [(ngModel)]="grDue" [min]="addDays(grIssued, 30)" [max]="addDays(grIssued, 60)" />
+        <ion-button (click)="grLoad()" [disabled]="busy()">Preview</ion-button>
+      </div>
+      <p class="small muted">Each flat with a ground rent in its lease is charged for the period: whole months as twelfths of the yearly rent. Ground rent is kept in its own fund in the ledger.</p>
+      @if (grRows(); as G) {
+        @if (G.length) {
+          <div class="tiles">
+            <div class="tile"><span>Notices to issue</span><b>{{ grTodo().length }}</b></div>
+            <div class="tile"><span>Total</span><b>{{ gbp(grTotal()) }}</b></div>
+            <div class="tile"><span>Already issued</span><b>{{ G.length - grTodo().length }}</b></div>
+          </div>
+          <div class="scroll"><table>
+            <thead><tr><th>Flat</th><th>Unit code</th><th>Leaseholder</th><th class="n">Yearly rent</th><th class="n">This period</th><th></th></tr></thead>
+            <tbody>@for (r of G.slice(0, show()); track r.unit_id) {
+              <tr [class.done]="r.done"><td>{{ r.unit }}</td><td>{{ r.unit_code }}</td><td>{{ r.leaseholder }}</td><td class="n">{{ gbp(r.ground_rent) }}</td><td class="n">{{ gbp(r.amount) }}</td><td>{{ r.done ? 'Issued' : '' }}</td></tr>
+            }</tbody>
+          </table></div>
+          @if (grTodo().length) { <div class="actions"><ion-button (click)="grIssue()" [disabled]="busy()">Issue {{ grTodo().length }} notice{{ grTodo().length === 1 ? '' : 's' }}</ion-button></div> }
+          @else { <p class="small">Every flat already has its notice for this period.</p> }
+        } @else { <p class="small">No flat here has a ground rent in its lease. Add it to the lease on the People tab.</p> }
+      }
+    }
     <h3>Issued</h3>
     @if (groups().length) {
       @for (g of groups(); track g.key) {
@@ -120,6 +150,13 @@ export class DemandsComponent {
   ll = { name: '', address: '', notices: '' };
   q = 1; issued = today(); due = today();
   readonly canEdit = computed(() => this.session.staff());
+  readonly addDays = addDays;
+  readonly grRows = signal<GroundRentRow[] | null>(null);
+  readonly hasGr = computed(() => this.units().some(u => +(u.ground_rent ?? 0) > 0 && (u.use ?? 'Residential') === 'Residential'));
+  readonly grTodo = computed(() => (this.grRows() ?? []).filter(r => !r.done && r.amount > 0));
+  readonly grTotal = computed(() => Math.round(this.grTodo().reduce((n, r) => n + r.amount, 0) * 100) / 100);
+  grFrom = (() => { const t = today(); return `${t.slice(0, 4)}-${+t.slice(5, 7) <= 6 ? '07' : '01'}-01`.replace(/^(\d{4})-01/, (_, y) => `${+y + 1}-01`); })();
+  grTo = ''; grIssued = today(); grDue = addDays(today(), 30);
   readonly yearEnd = computed(() => yearEndOf(today(), yeMonth(this.b())));
   readonly todo = computed(() => (this.preview() ?? []).filter(r => !r.done));
   readonly todoTotal = computed(() => Math.round(this.todo().reduce((n, r) => n + r.amount, 0) * 100) / 100);
@@ -128,14 +165,28 @@ export class DemandsComponent {
     for (const d of this.list()) { const k = `${d.year_end}|${d.kind}|${d.period}`; m.set(k, [...(m.get(k) ?? []), d]); }
     return [...m.entries()].map(([key, list]) => {
       const [ye, kind, period] = key.split('|'), live = list.filter(d => d.status === 'Issued');
-      return { key, list, live, label: kind === 'Rent' ? `Rent due ${fmtDate(period)}` : period === 'YE' ? `Year end balancing charges and credits, year to ${fmtDate(ye)}` : `${kind}, ${period.replace(/^Q(\d)$/, 'quarter $1')} of the year to ${fmtDate(ye)}`, total: Math.round(live.reduce((n, d) => n + d.amount, 0) * 100) / 100,
+      return { key, list, live, label: kind === 'Ground rent' ? `Ground rent, ${period.split(' to ').map(fmtDate).join(' to ')}` : kind === 'Rent' ? `Rent due ${fmtDate(period)}` : period === 'YE' ? `Year end balancing charges and credits, year to ${fmtDate(ye)}` : `${kind}, ${period.replace(/^Q(\d)$/, 'quarter $1')} of the year to ${fmtDate(ye)}`, total: Math.round(live.reduce((n, d) => n + d.amount, 0) * 100) / 100,
         cancelled: list.length - live.length, emailed: live.filter(d => d.emailed_at).length, ye };
     }).sort((a, z) => z.ye.localeCompare(a.ye) || z.key.localeCompare(a.key));
   });
 
   constructor() {
     effect(() => { this.b(); this.reload(); });
+    this.grTo = this.grEnd();
     this.api.demandSettings().then(s => this.settings.set(s)).catch(() => this.settings.set(null));
+  }
+  grEnd() { const d = new Date(this.grFrom + 'T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() + 6); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); }
+  async grLoad() {
+    if (!this.grTo) this.grTo = this.grEnd();
+    this.busy.set(true); this.show.set(200);
+    try { this.grRows.set(await this.api.groundRentPreview(this.b().id, this.grFrom, this.grTo)); } catch (e: any) { this.ui.say(e?.message ?? 'Could not prepare the notices.', true); } finally { this.busy.set(false); }
+  }
+  async grIssue() {
+    const T = this.grTodo(); if (!T.length) return;
+    if (!await this.ui.sure(`Issue ${T.length} ground rent notice${T.length === 1 ? '' : 's'}?`, [['Building', this.b().name], ['Period', `${fmtDate(this.grFrom)} to ${fmtDate(this.grTo)}`], ['Date of notice', fmtDate(this.grIssued)], ['Date due', fmtDate(this.grDue)], ['Total', gbp(this.grTotal())], ['Then', "Each notice is added to the flat's balance and to the ground rent fund. A wrong one can be cancelled with a reason."]], 'Yes, issue them')) return;
+    this.busy.set(true);
+    try { if (await this.ui.run(() => this.api.issueGroundRent(this.b().id, this.grFrom, this.grTo, this.grIssued, this.grDue), 'Ground rent notices issued')) { this.grRows.set(null); await this.reload(); this.changed.emit(); } }
+    finally { this.busy.set(false); }
   }
   qs(n: number) { return quarterStart(this.yearEnd(), n); }
   setDue() { const s = this.qs(this.q); this.due = s > this.issued ? s : addDays(this.issued, 14); }
@@ -171,7 +222,7 @@ export class DemandsComponent {
   }
   private docs(list: Demand[]) {
     const st = this.settings(), b = this.b();
-    return list.map(d => { const u = this.unitOf(d)!; return { d, b, u, bank: this.bank(), ref: payRef(b, u), summary: (u.use ?? 'Residential') === 'Residential' && d.kind !== 'Rent' && d.amount > 0 ? st?.summary ?? null : null }; }).filter(x => x.u);
+    return list.map(d => { const u = this.unitOf(d)!; return { d, b, u, bank: this.bank(), ref: payRef(b, u), summary: d.kind === 'Ground rent' ? st?.gr_notes ?? null : (u.use ?? 'Residential') === 'Residential' && d.kind !== 'Rent' && d.amount > 0 ? st?.summary ?? null : null }; }).filter(x => x.u);
   }
   async pdf(list: Demand[]) {
     const D = this.docs(list); if (!D.length) return;

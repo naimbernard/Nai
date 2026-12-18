@@ -35,6 +35,7 @@ interface Part { heading: string; schedule: string; other: string; amount: numbe
         @if (+(f.amount || 0) > limit) { <ion-select fill="outline" label="Approver (over £5,000)" labelPlacement="stacked" interface="popover" [(ngModel)]="f.approver_id">@for (p of approvers(); track p.id) { <ion-select-option [value]="p.id">{{ p.short_name }} ({{ p.title }})</ion-select-option> }</ion-select> }
       </div>
       <ion-textarea fill="outline" label="What it is for" labelPlacement="stacked" [(ngModel)]="f.description" [autoGrow]="true" maxlength="500" />
+      <ion-select fill="outline" label="Paid from" labelPlacement="stacked" interface="popover" [(ngModel)]="f.fund"><ion-select-option value="SC">Service charge</ion-select-option><ion-select-option value="RF">Reserve fund (major works, replacements)</ion-select-option></ion-select>
       @if (f.po_id === RETRO) {
         <div class="retro">
           <b>Retrospective works order</b>
@@ -96,7 +97,7 @@ export class InvoiceEditComponent implements OnInit {
   readonly m2 = m2; readonly fmtDate = fmtDate; readonly limit = LIMIT; readonly today = today(); readonly RETRO = RETRO; readonly OTHER = OTHER;
   readonly b = signal<Building | null>(null); readonly contractors = signal<Contractor[]>([]); readonly pos = signal<PurchaseOrder[]>([]);
   readonly budget = signal<BudgetLine[]>([]); readonly people = signal<Profile[]>([]); readonly invoices = signal<Invoice[]>([]); readonly busy = signal(false);
-  f: any = { contractor_id: '', supplier: '', inv_no: '', date: today(), amount: null, po_id: null, approver_id: null, description: '', retro_reason: '', note: '' };
+  f: any = { contractor_id: '', supplier: '', inv_no: '', date: today(), amount: null, po_id: null, approver_id: null, description: '', retro_reason: '', note: '', fund: 'SC' };
   parts: Part[] = [];
   private tick = signal(0);
   bump() { this.tick.update(n => n + 1); }
@@ -120,7 +121,7 @@ export class InvoiceEditComponent implements OnInit {
     this.contractors.set(C); this.pos.set(P); this.budget.set(L); this.people.set(H); this.invoices.set(I);
     const v = this.inv;
     if (v) {
-      this.f = { contractor_id: v.contractor_id ?? '', supplier: v.supplier, inv_no: v.inv_no ?? '', date: v.date, amount: +v.amount, po_id: v.po_id, approver_id: v.approver_id, description: v.description ?? '', retro_reason: '', note: '' };
+      this.f = { contractor_id: v.contractor_id ?? '', supplier: v.supplier, inv_no: v.inv_no ?? '', date: v.date, amount: +v.amount, po_id: v.po_id, approver_id: v.approver_id, description: v.description ?? '', retro_reason: '', note: '', fund: v.fund ?? 'SC' };
       this.parts = invParts(v).map(p => this.part(p.heading, p.schedule ?? '', p.amount));
     } else {
       this.f.po_id = this.poId; this.parts = [this.part(this.heads()[0] ?? 'Repairs and maintenance', '', null)];
@@ -184,14 +185,14 @@ export class InvoiceEditComponent implements OnInit {
       const was = invParts(v), now = splits ?? [{ heading, schedule: null, amount }], diff: [string, string][] = [];
       const ch = (label: string, a: any, z: any) => { if (String(a ?? '') !== String(z ?? '')) diff.push([label, `${a || 'None'} → ${z || 'None'}`]); };
       ch('Supplier', v.supplier, supplier); ch('Invoice no.', v.inv_no, invNo); ch('Invoice date', fmtDate(v.date), fmtDate(f.date)); ch('Total', m2(+v.amount), m2(amount));
-      ch('Works order', this.pos().find(x => x.id === v.po_id)?.ref ?? 'None', retro ? 'New retrospective order' : po?.ref); ch('What it is for', v.description, String(f.description ?? '').trim());
+      ch('Works order', this.pos().find(x => x.id === v.po_id)?.ref ?? 'None', retro ? 'New retrospective order' : po?.ref); ch('What it is for', v.description, String(f.description ?? '').trim()); ch('Paid from', (v.fund ?? 'SC') === 'RF' ? 'Reserve fund' : 'Service charge', f.fund === 'RF' ? 'Reserve fund' : 'Service charge');
       ch('Approver', v.approver_id ? this.who(v.approver_id) : '', f.approver_id && amount > LIMIT ? this.who(f.approver_id) : v.approver_id ? this.who(v.approver_id) : '');
       if (split(was) !== split(now)) diff.push(['Headings', `${split(was)} → ${split(now)}`]);
       if (!diff.length) return this.ui.say('Nothing has changed.', true);
       lines = [['Invoice', `${v.supplier} ${v.inv_no ?? ''}, ${b.name}`], ...diff, ['Reason', note], ['What happens', 'The invoice stays waiting for approval with these details. The figures before, your name, the time and your reason are kept on it.']];
       if (!await this.ui.sure('Amend this invoice?', lines, 'Yes, amend it')) return;
     } else {
-      lines = [['Building', b.name], ['Supplier', supplier], ['Invoice no.', invNo], ['Total', m2(amount)], ['Invoice date', fmtDate(f.date)], ['Works order', orderLine], ['Headings', split(splits ?? [{ heading, schedule: null, amount }])],
+      lines = [['Building', b.name], ['Supplier', supplier], ['Invoice no.', invNo], ['Total', m2(amount)], ['Invoice date', fmtDate(f.date)], ['Works order', orderLine], ['Headings', split(splits ?? [{ heading, schedule: null, amount }])], ['Paid from', f.fund === 'RF' ? 'Reserve fund' : 'Service charge'],
         ['What happens', amount > LIMIT ? 'It waits for approval by ' + this.who(f.approver_id) : 'It waits for approval before it counts as spent']];
       if (!await this.ui.sure('Enter this invoice?', lines, 'Yes, enter it')) return;
     }
@@ -207,7 +208,7 @@ export class InvoiceEditComponent implements OnInit {
         if (p.status === 'Awaiting approval') for (const a of this.approvers().filter(x => x.id !== this.session.me()?.id)) await this.api.notify(a.id, `${this.session.label()} raised retrospective works order ${p.ref} for ${m2(amount)} at ${b.name}. It needs your approval.`).catch(() => undefined);
       }
       const row: Partial<Invoice> = { inv_no: invNo, supplier, contractor_id: cid, po_id: poId, heading, splits, description: String(f.description ?? '').trim() || null, amount, date: f.date,
-        approver_id: amount > LIMIT ? f.approver_id : v?.approver_id ?? null };
+        approver_id: amount > LIMIT ? f.approver_id : v?.approver_id ?? null, fund: f.fund === 'RF' ? 'RF' : 'SC' };
       const saved = v
         ? await this.ui.run(() => this.api.update<Invoice>('invoices', v.id, { ...row, amend_note: String(f.note).trim() }), 'Invoice amended')
         : await this.ui.run(() => this.api.insert<Invoice>('invoices', { ...row, building_id: b.id }), 'Invoice saved');

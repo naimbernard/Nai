@@ -1,5 +1,6 @@
 import { Component, computed, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { Router } from '@angular/router';
 import { IonBadge, IonButton, IonIcon, ModalController } from '@ionic/angular';
 import { addIcons } from 'ionicons';
 import { notificationsOutline } from 'ionicons/icons';
@@ -37,7 +38,7 @@ import { buzz, chime } from './feel';
       </div>
     }
     @for (n of popNotes(); track n.id) {
-      <div class="pop" [class.red]="n.urgent" role="status"><p>{{ n.body }}</p><div class="row">@if (n.task_id) { <ion-button size="small" fill="outline" (click)="go(n)">Open</ion-button> }<ion-button size="small" fill="clear" (click)="dismiss(n)">OK</ion-button></div></div>
+      <div class="pop" [class.red]="n.urgent" role="status"><p>{{ n.body }}</p><div class="row">@if (n.link) { <ion-button size="small" (click)="go(n)">Do it now</ion-button> } @else if (n.task_id) { <ion-button size="small" fill="outline" (click)="go(n)">Open</ion-button> }<ion-button size="small" fill="clear" (click)="dismiss(n)">{{ n.link ? 'Later' : 'OK' }}</ion-button></div></div>
     }
   </div>`,
   styles: [`.bell { position: fixed; top: 14px; right: 16px; z-index: 1000; width: 46px; height: 46px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-size: 22px; display: grid; place-items: center; cursor: pointer; box-shadow: 0 4px 14px rgba(20,22,24,.16); }
@@ -54,7 +55,7 @@ import { buzz, chime } from './feel';
     @keyframes up { from { transform: translateY(12px); opacity: 0; } } @media (prefers-reduced-motion: reduce) { .pop { animation: none; } }`],
 })
 export class BellComponent implements OnInit, OnDestroy {
-  private api = inject(DataApi);
+  private api = inject(DataApi); private router = inject(Router);
   private session = inject(Session);
   private asg = inject(Assigner);
   private modal = inject(ModalController);
@@ -83,9 +84,11 @@ export class BellComponent implements OnInit, OnDestroy {
   name(id?: string | null) { const p = this.people().find(x => x.id === id); return p ? `${p.short_name} (${p.title})` : 'A colleague'; }
   toggle() { this.open.set(!this.open()); }
   async readAll() { await this.api.markRead(this.unread().map(n => n.id)); this.load(); }
-  async dismiss(n: Notice) { this.dismissed.set([...this.dismissed(), n.id]); await this.api.markRead([n.id]); this.load(); }
+  async dismiss(n: Notice) { this.dismissed.set([...this.dismissed(), n.id]); if (n.link) return; await this.api.markRead([n.id]); this.load(); } // a set up reminder comes back next time until it is done
   async go(n: Notice) {
-    this.open.set(false); await this.api.markRead([n.id]);
+    this.open.set(false);
+    if (n.link) { this.dismissed.set([...this.dismissed(), n.id]); await this.router.navigateByUrl(n.link); return; } // a set up reminder stays until the job is done
+    await this.api.markRead([n.id]);
     if (n.task_id) { const t = (await this.api.tasks({})).find(x => x.id === n.task_id) ?? this.mine().find(x => x.id === n.task_id); if (t) openTask(this.modal, t, this.people()); }
     this.load();
   }

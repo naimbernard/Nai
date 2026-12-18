@@ -1,6 +1,6 @@
 import { DraftTask } from '../shared/survey';
 import { emailDraft } from '../shared/email-draft';
-import { CommercialLease, YearEndFigures, YearEndAccount, Demand, DemandRow, DemandSettings, Apportionment, ChargeLine, Frequency, Schedule, Activity, BankAccount, Building, Client, Contractor, Email, Notice, NoticeRead, StaffLink, BudgetLine, BuildingFacts, NewTask, Profile, Table, Task, TaskFile, TaskNote, TaskStep, Unit , AccFigs, AccountsVersion, Spend, LedgerCheck, Complaint } from './models';
+import { LedgerEntry, LedgerStatus, TrialRow, GroundRentRow, UnitFunds, Fund, CommercialLease, YearEndFigures, YearEndAccount, Demand, DemandRow, DemandSettings, Apportionment, ChargeLine, Frequency, Schedule, Activity, BankAccount, Building, Client, Contractor, Email, Notice, NoticeRead, StaffLink, BudgetLine, BuildingFacts, NewTask, Profile, Table, Task, TaskFile, TaskNote, TaskStep, Unit , AccFigs, AccountsVersion, Spend, LedgerCheck, Complaint } from './models';
 
 /** Everything the app reads or writes goes through this. Two versions: the real Supabase one and an in memory demo. */
 export abstract class DataApi {
@@ -102,6 +102,23 @@ export abstract class DataApi {
   abstract demandsEmailed(ids: string[]): Promise<number>;
   abstract demandSettings(): Promise<DemandSettings>;
   abstract setDemandSummary(text: string): Promise<void>;
+  /** V15.2: urgent set up reminders for the CEO (summary of rights not entered). Returns how many were sent. */
+  abstract setupCheck(): Promise<number>;
+  /** V15.3: creates this month's inspection work for buildings not yet inspected (one inspection a month is the standard). */
+  abstract inspectionCheck(): Promise<number>;
+  /** V16: the double entry ledger for each building. */
+  abstract ledgerTrial(buildingId: string, from: string, to: string): Promise<TrialRow[]>;
+  abstract ledgerJournal(buildingId: string, o?: { fund?: Fund | null; account?: string | null; unitId?: string | null; limit?: number; beforeNo?: number | null }): Promise<LedgerEntry[]>;
+  abstract ledgerStatus(buildingId: string): Promise<LedgerStatus | null>;
+  abstract ledgerTransfer(buildingId: string, from: Fund, to: Fund, amount: number, date: string, memo: string): Promise<void>;
+  abstract ledgerJournalPost(buildingId: string, date: string, memo: string, lines: { account: string; fund: Fund; heading?: string | null; amount: number }[]): Promise<void>;
+  abstract ledgerCloseYear(buildingId: string, yearEnd: string): Promise<void>;
+  abstract ledgerAlign(buildingId: string): Promise<number>;
+  abstract unitFunds(unitId: string): Promise<UnitFunds | null>;
+  /** V16: ground rent notices (s166). */
+  abstract groundRentPreview(buildingId: string, from: string, to: string): Promise<GroundRentRow[]>;
+  abstract issueGroundRent(buildingId: string, from: string, to: string, issued: string, due: string): Promise<{ issued: number; total: number }>;
+  abstract setGroundRentNotes(text: string): Promise<void>;
   /** V15.3: commercial leases and rent demands. */
   abstract commercialLeases(buildingId: string): Promise<CommercialLease[]>;
   abstract saveCommercialLease(unitId: string, l: Partial<CommercialLease>): Promise<string>;

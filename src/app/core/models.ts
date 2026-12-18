@@ -159,7 +159,9 @@ export interface PurchaseOrder {
 export interface WoLine { d: string; qty: number; price: number; }
 export interface Invoice {
   id: string; org_id?: string; building_id: string; supplier: string; contractor_id: string | null; po_id: string | null; heading: string; description: string | null; amount: number; date: string; inv_no?: string | null;
-  status: 'Awaiting approval' | 'Approved' | 'Rejected' | 'Paid'; approver_id: string | null; requested_by: string | null; decided_by: string | null; decided_at: string | null; reason: string | null; paid_on: string | null; created_at: string;
+  status: 'Awaiting approval' | 'Approved' | 'Rejected' | 'Paid'; approver_id: string | null;
+  /** V16: paid from the service charge (SC) or the reserve fund (RF). */
+  fund?: 'SC' | 'RF'; requested_by: string | null; decided_by: string | null; decided_at: string | null; reason: string | null; paid_on: string | null; created_at: string;
   /** V14.3: parts of the invoice on different headings and schedules, adding up to the amount. Null means all on its heading. */
   splits?: InvSplit[] | null; file_name?: string | null; file_path?: string | null; from_contractor?: boolean; amend_note?: string | null; amended_by?: string | null; amended_at?: string | null; amend_log?: InvAmend[];
 }
@@ -207,7 +209,7 @@ export interface Reconciliation { id: string; org_id?: string; building_id: stri
 /* ---------- V14 alpha 6: team, assignment, bell, clients ---------- */
 export type AssignStatus = 'Sent' | 'Accepted' | 'Declined' | 'Escalated' | 'Taken back' | 'Handed back';
 export interface Assign { status: AssignStatus; from?: string; to?: string | null; note?: string; at?: string; seen_at?: string | null; reason?: string; answered_at?: string; new_due?: string | null; new_due_ok?: boolean | null; escalated_at?: string; }
-export interface Notice { id: string; to_id: string; body: string; urgent: boolean; task_id: string | null; read_at: string | null; created_at: string; }
+export interface Notice { id: string; to_id: string; body: string; urgent: boolean; task_id: string | null; read_at: string | null; created_at: string; link?: string | null; }
 export interface Client { id: string; org_id?: string; name: string; kind: string | null; contact: string | null; email: string | null; phone: string | null; address: string | null; company_no: string | null; client_since: string | null; renewal: string | null; fee: number | null; manager_id: string | null; notes?: string | null; }
 export interface StaffLink { building_id: string; profile_id: string; }
 export const DECLINE_REASONS = ['Not my building', 'On leave', 'Too busy this week', 'Not my area of work'];
@@ -232,14 +234,16 @@ export interface Spend { heading: string; supplier: string; description: string 
 /** V15: a demand issued to one flat. Cancelled demands stay on record with the reason. */
 export interface DemandLine { no: number; name: string; amount: number; }
 export interface Demand {
-  id: string; building_id: string; unit_id: string; ref: string; kind: 'Service charge' | 'Balancing charge' | 'Rent' | 'Other';
+  id: string; building_id: string; unit_id: string; ref: string; kind: 'Service charge' | 'Balancing charge' | 'Rent' | 'Ground rent' | 'Other';
   year_end: string; period: string; issue_date: string; due_date: string; lines: DemandLine[]; amount: number;
   status: 'Issued' | 'Cancelled'; issued_by: string | null; issued_at: string; cancelled_by: string | null; cancelled_at: string | null; cancelled_reason: string | null; emailed_at: string | null;
 }
 /** One flat in a quarter's run, before issuing. done: already demanded for that quarter. */
 export interface DemandRow { unit_id: string; unit: string; unit_code: string | null; leaseholder: string | null; use: 'Residential' | 'Commercial'; lines: DemandLine[]; amount: number; done: boolean; }
 /** The company's Summary of tenants' rights and obligations, entered once by the CEO, a senior manager or a master admin. */
-export interface DemandSettings { summary: string | null; by: string | null; at: string | null; org: string; }
+export interface DemandSettings { summary: string | null; by: string | null; at: string | null; org: string;
+  /** V16: the company's notes for ground rent notices (s166), pasted as prescribed. */
+  gr_notes?: string | null; gr_by?: string | null; gr_at?: string | null; }
 export const r2d = (n: number) => Math.round(n * 100) / 100;
 
 /** V15.1: a year's service charge accounts: each schedule's budget against actual, and each flat's balancing charge (positive) or credit (negative). */
@@ -254,3 +258,50 @@ export interface CommercialLease { id: string; building_id: string; unit_id: str
   break_date: string | null; break_notice_months: number | null; deposit: number | null; notes: string | null; updated_at?: string; }
 /** The English quarter days, when quarterly rent falls due. */
 export const QUARTER_DAYS = ['03-25', '06-24', '09-29', '12-25'];
+
+/** V16: the double entry ledger. Three funds, each balancing on its own. Amounts: debit positive, credit negative. */
+export type Fund = 'SC' | 'RF' | 'GR';
+export const FUNDS: { code: Fund; name: string }[] = [{ code: 'SC', name: 'Service charge' }, { code: 'RF', name: 'Reserve fund' }, { code: 'GR', name: 'Ground rent' }];
+export const fundName = (f: string) => FUNDS.find(x => x.code === f)?.name ?? f;
+export type AccType = 'Asset' | 'Liability' | 'Fund' | 'Income' | 'Expense';
+export const ACCOUNTS: { code: string; name: string; type: AccType }[] = [
+  { code: '1000', name: 'Client bank account', type: 'Asset' },
+  { code: '1050', name: 'Payments received, not yet banked', type: 'Asset' },
+  { code: '1060', name: 'Supplier payments, not yet on the statement', type: 'Asset' },
+  { code: '1100', name: 'Leaseholder debtors', type: 'Asset' },
+  { code: '2000', name: 'Supplier creditors', type: 'Liability' },
+  { code: '2200', name: 'VAT on rent', type: 'Liability' },
+  { code: '2900', name: 'Bank lines to identify', type: 'Liability' },
+  { code: '3000', name: 'Fund brought forward', type: 'Fund' },
+  { code: '3100', name: 'Transfers between funds', type: 'Fund' },
+  { code: '4000', name: 'Service charge demanded', type: 'Income' },
+  { code: '4100', name: 'Reserve fund contributions', type: 'Income' },
+  { code: '4200', name: 'Ground rent', type: 'Income' },
+  { code: '4210', name: 'Commercial rent', type: 'Income' },
+  { code: '4300', name: 'Balancing charges and credits', type: 'Income' },
+  { code: '4900', name: 'Other income', type: 'Income' },
+  { code: '5000', name: 'Expenditure', type: 'Expense' },
+  { code: '5900', name: 'Bank charges', type: 'Expense' },
+];
+export const accName = (c: string) => ACCOUNTS.find(a => a.code === c)?.name ?? c;
+export const accType = (c: string): AccType => ACCOUNTS.find(a => a.code === c)?.type ?? 'Asset';
+/** Accounts a manual journal may use: never the bank or the leaseholder debtors. */
+export const JOURNAL_ACCOUNTS = ACCOUNTS.filter(a => !['1000', '1100'].includes(a.code));
+export interface LedgerLine { account: string; fund: Fund; unit_id: string | null; unit?: string | null; heading: string | null; amount: number; }
+export type LedgerSrc = 'opening' | 'balance' | 'demand' | 'invoice' | 'invoice_paid' | 'bank' | 'manual' | 'transfer' | 'journal' | 'close';
+export interface LedgerEntry { id: string; no: number; date: string; memo: string; src_type: LedgerSrc; src_id: string | null; reversal: boolean; by: string | null; at: string; lines: LedgerLine[]; }
+export interface TrialRow { account: string; fund: Fund; heading: string; opening: number; debit: number; credit: number; closing: number; }
+export interface LedgerStatus {
+  funds: { fund: Fund; debits: number; credits: number }[]; bank_ledger: number; bank_platform: number;
+  units_out: number; units: { unit_id: string; unit: string; balance: number; ledger: number }[];
+  periods: { year_end: string; at: string; by: string | null }[]; entries: number;
+}
+export interface GroundRentRow { unit_id: string; unit: string; unit_code: string | null; leaseholder: string | null; ground_rent: number; amount: number; done: boolean; }
+export type UnitFunds = Record<Fund, number>;
+/** Ground rent for a period: whole months as twelfths, a full year as the year's rent, otherwise by the day. */
+export function grAmount(rent: number, from: string, to: string): number {
+  const f = new Date(from + 'T00:00:00Z'), t = new Date(to + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + 1);
+  const months = (t.getUTCFullYear() - f.getUTCFullYear()) * 12 + t.getUTCMonth() - f.getUTCMonth();
+  if (t.getUTCDate() === f.getUTCDate() && months > 0) return r2d(rent * months / 12);
+  return r2d(rent * ((t.getTime() - f.getTime()) / 86400000) / 365);
+}

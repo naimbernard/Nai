@@ -1,7 +1,7 @@
 import { emailDraft } from '../shared/email-draft';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { DataApi } from './api';
-import { CommercialLease, YearEndFigures, YearEndAccount, Demand, DemandRow, DemandSettings, Apportionment, ChargeLine, Schedule, Activity, BankAccount, Building, Client, Contractor, Invoice, Email, Notice, NoticeRead, StaffLink, BudgetLine, BuildingFacts, NewTask, Profile, Table, Task, TaskFile, TaskNote, TaskStep, Unit , AccFigs, AccountsVersion, LedgerCheck, Complaint, Spend } from './models';
+import { LedgerEntry, LedgerStatus, TrialRow, GroundRentRow, UnitFunds, Fund, CommercialLease, YearEndFigures, YearEndAccount, Demand, DemandRow, DemandSettings, Apportionment, ChargeLine, Schedule, Activity, BankAccount, Building, Client, Contractor, Invoice, Email, Notice, NoticeRead, StaffLink, BudgetLine, BuildingFacts, NewTask, Profile, Table, Task, TaskFile, TaskNote, TaskStep, Unit , AccFigs, AccountsVersion, LedgerCheck, Complaint, Spend } from './models';
 
 const yeNum = (f: any): YearEndFigures | null => f ? ({ year_end: f.year_end, schedules: (f.schedules ?? []).map((x: any) => ({ ...x, budget: +x.budget, reserve: +x.reserve, actual: +x.actual, variance: +x.variance })), flats: (f.flats ?? []).map((x: any) => ({ ...x, amount: +x.amount, lines: (x.lines ?? []).map((l: any) => ({ ...l, amount: +l.amount })) })) }) : null;
 
@@ -191,6 +191,23 @@ export class SupabaseApi extends DataApi {
   async cancelDemand(d: string, reason: string) { await this.must(this.sb.rpc('cancel_demand', { d, reason })); }
   demandsEmailed(ids: string[]) { return this.must<number>(this.sb.rpc('demands_emailed', { ids })); }
   demandSettings() { return this.must<DemandSettings>(this.sb.rpc('demand_settings')).then(r => r ?? { summary: null, by: null, at: null, org: '' }); }
+  ledgerTrial(b: string, dfrom: string, dto: string) { return this.must<TrialRow[]>(this.sb.rpc('ledger_trial', { b, dfrom, dto })).then(r => r.map(x => ({ ...x, opening: +x.opening, debit: +x.debit, credit: +x.credit, closing: +x.closing }))); }
+  ledgerJournal(b: string, o: { fund?: Fund | null; account?: string | null; unitId?: string | null; limit?: number; beforeNo?: number | null } = {}) {
+    return this.must<LedgerEntry[]>(this.sb.rpc('ledger_journal', { b, f: o.fund ?? null, acct: o.account ?? null, u: o.unitId ?? null, lim: o.limit ?? 100, before_no: o.beforeNo ?? null }))
+      .then(r => (r ?? []).map(e => ({ ...e, no: +e.no, lines: (e.lines ?? []).map((l: any) => ({ ...l, amount: +l.amount })) })));
+  }
+  ledgerStatus(b: string) { return this.must<any>(this.sb.rpc('ledger_check', { b })).then(r => r && ({ ...r, bank_ledger: +r.bank_ledger, bank_platform: +r.bank_platform, entries: +r.entries,
+    funds: r.funds.map((f: any) => ({ ...f, debits: +f.debits, credits: +f.credits })), units: r.units.map((u: any) => ({ ...u, balance: +u.balance, ledger: +u.ledger })) }) as LedgerStatus | null); }
+  async ledgerTransfer(b: string, f_from: Fund, f_to: Fund, amt: number, d: string, memo: string) { await this.must(this.sb.rpc('ledger_transfer', { b, f_from, f_to, amt, d, memo })); }
+  async ledgerJournalPost(b: string, d: string, memo: string, lines: any[]) { await this.must(this.sb.rpc('ledger_journal_post', { b, d, memo, lines })); }
+  async ledgerCloseYear(b: string, ye: string) { await this.must(this.sb.rpc('ledger_close_year', { b, ye })); }
+  ledgerAlign(b: string) { return this.must<number>(this.sb.rpc('ledger_align', { b })); }
+  unitFunds(u: string) { return this.must<any>(this.sb.rpc('unit_funds', { u })).then(r => r ? { SC: +r.SC, RF: +r.RF, GR: +r.GR } as UnitFunds : null); }
+  groundRentPreview(b: string, pfrom: string, pto: string) { return this.must<GroundRentRow[]>(this.sb.rpc('ground_rent_preview', { b, pfrom, pto })).then(r => r.map(x => ({ ...x, ground_rent: +x.ground_rent, amount: +x.amount }))); }
+  issueGroundRent(b: string, pfrom: string, pto: string, issued: string, due: string) { return this.must<any>(this.sb.rpc('issue_ground_rent', { b, pfrom, pto, issued, due })).then(r => ({ issued: +r.issued, total: +r.total })); }
+  async setGroundRentNotes(t: string) { await this.must(this.sb.rpc('set_ground_rent_notes', { t })); }
+  inspectionCheck() { return this.must<number>(this.sb.rpc('inspection_check')); }
+  setupCheck() { return this.must<number>(this.sb.rpc('setup_check')); }
   commercialLeases(b: string) { return this.must<CommercialLease[]>(this.sb.from('commercial_leases').select('*').eq('building_id', b)).then(r => r.map(x => ({ ...x, rent: +x.rent, deposit: x.deposit == null ? null : +x.deposit }))); }
   saveCommercialLease(u: string, l: Partial<CommercialLease>) { return this.must<string>(this.sb.rpc('save_commercial_lease', { u, l })); }
   issueRentDemands(b: string, rent_day: string, due: string) { return this.must<any>(this.sb.rpc('issue_rent_demands', { b, rent_day, due })).then(r => ({ issued: +r.issued, total: +r.total })); }

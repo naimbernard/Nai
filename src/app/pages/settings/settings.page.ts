@@ -11,7 +11,7 @@ import { Ui } from '../../shared/ui';
 import { chime, confirmFx } from '../../shared/feel';
 import { outlookConnected, outlookReady, outlookSignIn, outlookSignOut } from '../../shared/outlook';
 import { DomSanitizer } from '@angular/platform-browser';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 
 /** Settings: look and feel, away and cover, phone number. Saved to your profile so they follow you to any device. */
 @Component({
@@ -86,6 +86,13 @@ import { RouterLink } from '@angular/router';
                 <ion-button size="small" (click)="saveSummary()">Save summary</ion-button>
               } @else { <p class="small muted">Only the CEO, a senior manager or a master admin can change it.</p> @if (dset()?.summary) { <pre style="white-space: pre-wrap; font: 12px var(--body);">{{ dset()!.summary }}</pre> } }
               @if (dset()?.at) { <p class="small muted">Last changed{{ dset()?.by ? ' by ' + dset()!.by : '' }} on {{ dset()!.at!.slice(0, 10) }}.</p> }
+              <p class="setgroup">GROUND RENT NOTICES</p>
+              <p class="small">A ground rent notice must be in the prescribed form (Commonhold and Leasehold Reform Act 2002, section 166, and the Landlord and Tenant (Notice of Rent) (England) Regulations 2004). Paste the notes for leaseholders exactly as prescribed, from legislation.gov.uk or your current notice. They print on their own page with every ground rent notice.</p>
+              @if (canSummary()) {
+                <label class="lbl">Notes for ground rent notices<textarea rows="10" [(ngModel)]="grNotes" maxlength="20000" style="font: inherit; font-size: 13px; padding: 10px; border: 1px solid var(--line); border-radius: 8px;"></textarea></label>
+                <ion-button size="small" (click)="saveGrNotes()">Save notes</ion-button>
+              } @else if (dset()?.gr_notes) { <pre style="white-space: pre-wrap; font: 12px var(--body);">{{ dset()!.gr_notes }}</pre> }
+              @if (dset()?.gr_at) { <p class="small muted">Last changed{{ dset()?.gr_by ? ' by ' + dset()!.gr_by : '' }} on {{ dset()!.gr_at!.slice(0, 10) }}.</p> }
             }
             @case ('details') {
               <p>{{ me()?.full_name }} · {{ me()?.title }}</p>
@@ -123,11 +130,15 @@ export class SettingsPage implements OnInit {
   readonly session = inject(Session);
   readonly me = this.session.me; readonly staff = this.session.staff;
   readonly people = signal<Profile[]>([]);
-  readonly dset = signal<DemandSettings | null>(null); summary = '';
+  readonly dset = signal<DemandSettings | null>(null); summary = ''; grNotes = '';
   readonly canSummary = computed(() => ['ceo', 'senior', 'admin'].includes(this.me()?.role ?? ''));
   async saveSummary() {
     if (!await this.ui.sure('Save the summary of rights?', [['Used on', 'Every residential demand from now on'], ['Length', `${this.summary.trim().length} characters`]], 'Yes, save it')) return;
     if (await this.ui.run(() => this.api.setDemandSummary(this.summary).then(() => true), 'Summary saved')) this.dset.set(await this.api.demandSettings());
+  }
+  async saveGrNotes() {
+    if (!await this.ui.sure('Save the notes for ground rent notices?', [['Used on', 'Every ground rent notice from now on'], ['Length', `${this.grNotes.trim().length} characters`]], 'Yes, save them')) return;
+    if (await this.ui.run(() => this.api.setGroundRentNotes(this.grNotes).then(() => true), 'Notes saved')) this.dset.set(await this.api.demandSettings());
   }
   readonly p = computed<Prefs>(() => this.me()?.prefs ?? {});
   readonly colleagues = computed(() => this.people().filter(x => isStaff(x) && x.id !== this.me()?.id && x.role !== 'admin' && !x.away));
@@ -146,7 +157,8 @@ export class SettingsPage implements OnInit {
     const r = await this.ui.run(() => this.api.setupPush());
     if (r) this.ui.say(r.already ? 'Alerts when JFM is closed were already set up.' : 'Alerts when JFM is closed are set up. Each person turns Phone alerts on to get them.');
   }
-  async ngOnInit() { if (this.staff()) this.api.demandSettings().then(d => { this.dset.set(d); this.summary = d.summary ?? ''; }).catch(() => null); this.people.set(await this.api.people()); this.phone = this.me()?.phone ?? ''; }
+  private route = inject(ActivatedRoute);
+  async ngOnInit() { this.route.queryParamMap.subscribe(q => { const k = q.get('sec'); if (k) this.sec.set(k); }); if (this.staff()) this.api.demandSettings().then(d => { this.dset.set(d); this.summary = d.summary ?? ''; this.grNotes = d.gr_notes ?? ''; }).catch(() => null); this.people.set(await this.api.people()); this.phone = this.me()?.phone ?? ''; }
   private async save(patch: Partial<Profile>, done?: string) { const r = await this.ui.run(() => this.api.updateProfile(this.me()!.id, patch), done); if (r) { this.session.me.set(r); applyPrefs(r.prefs); } }
   set(x: Prefs) { this.save({ prefs: { ...this.p(), ...x } }); }
   away(on: boolean) { this.save({ away: on, cover_id: on ? this.me()?.cover_id ?? null : null }, on ? 'You are marked away' : 'Welcome back'); }
@@ -168,7 +180,7 @@ export class SettingsPage implements OnInit {
       { key: 'sound', title: 'Sound & haptics', icon: 'sound', color: '#d6409f', sum: 'Sound ' + (p.sound ? 'on' : 'off') + ' · Vibration ' + (this.canVibrate ? (p.haptics === 'on' ? 'on' : 'off') : 'not supported') },
       { key: 'appearance', title: 'Appearance', icon: 'sun', color: '#3e63dd', sum: ({ system: 'Match device', light: 'Light', dark: 'Dark' } as Record<string, string>)[p.theme ?? 'system'] },
       { key: 'accessibility', title: 'Accessibility', icon: 'access', color: '#30a46c', sum: 'Reduce motion ' + (p.reduceMotion ? 'on' : 'off') },
-      ...(this.staff() ? [{ key: 'demands', title: 'Demands: summary of rights', icon: 'mail', color: '#8e4ec6', sum: this.dset()?.summary ? 'Entered' + (this.dset()?.by ? ' by ' + this.dset()!.by : '') : 'Not entered yet' }] : []),
+      ...(this.staff() ? [{ key: 'demands', title: 'Demands: summary of rights and ground rent notes', icon: 'mail', color: '#8e4ec6', sum: this.dset()?.summary ? 'Entered' + (this.dset()?.by ? ' by ' + this.dset()!.by : '') : 'Not entered yet' }] : []),
       { key: 'details', title: 'Your details', icon: 'user', color: '#6e56cf', sum: me?.phone ? 'Phone ' + me.phone : 'Add your phone' },
     ];
     return L;
