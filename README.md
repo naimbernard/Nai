@@ -1,4 +1,4 @@
-# JFM Platform (V16, Ionic, Angular and Supabase)
+# JFM Platform (V17, Ionic, Angular and Supabase)
 
 The scalable rebuild of the JFM Property Platform. Standard for every project: **Ionic, Angular, Supabase, TypeScript**.
 
@@ -216,3 +216,10 @@ Before any real resident data: change the demo passwords, and tighten V13's open
 9. Every smaller V13 detail (alphas 9 to 13) ✓
 10. Replace Asana and Blockman: live confirmation and the sealed record (alpha 15) ✓
 11. Switch off V13
+
+## Added in V17: the contractor account
+
+* Migration 0026 `contractor_v17`: new columns on purchase_orders (`cx_visit`, `cx_declined`, `cx_photos`, `cx_signoff`, `cx_nudged_at`) and `notifications.emailed_at`. Functions `cx_decline`, `cx_book`, `cx_add_file`, `cx_done`, `cx_compliance`, `cx_reassign` (staff), `cx_checks` (24 hour reminders and 30 day expiry warnings, pg_cron `jfm-contractor-checks` and on open); `cx_progress`, `cx_invoice` and `cx_portal` rebuilt; trigger `cx_invoice_news` tells the contractor about approval, rejection and payment; `push_notify` also calls send-push for contractors with an email.
+* `supabase/functions/send-push/index.ts` emails contractors through Resend when RESEND_API_KEY and MAIL_FROM_DOMAIN are set.
+* App: `src/app/pages/contractors/portal.page.ts` (route `/contractor`) replaces the old portal; the staff page (`contractors.page.ts`) shows visits, photos, sign off and declined jobs with Send to this contractor; visits on the building calendar. Demo: `src/app/core/demo-cx17.ts`.
+* `supabase/JFM_V17_update.sql` moves a V16 database to V17. 366 database checks pass.

@@ -147,9 +147,9 @@ interface JLine { account: string; fund: Fund; heading: string; dr: number | nul
     .fund { border: 1px solid var(--line, #e3e5e8); border-radius: 12px; padding: 10px 12px; } .fund h3 { margin: 0 0 6px; }
     .fund table { width: 100%; border-collapse: collapse; font-size: 13px; } .fund td { padding: 4px 0; } .fund .ie { margin-top: 8px; }
     .tot td { font-weight: 700; border-top: 1px solid var(--ink, #222); }
-    .run { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; align-items: end; }
+    .run { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 16px 12px; align-items: end; padding-top: 10px; margin-bottom: 8px; }
     .box { border: 1px solid var(--line, #e3e5e8); border-radius: 12px; padding: 10px 12px; margin: 10px 0; }
-    .jl { display: grid; grid-template-columns: 2fr 1.2fr 1.4fr 1fr 1fr auto; gap: 8px; align-items: end; margin: 6px 0; }
+    .jl { display: grid; grid-template-columns: 2fr 1.2fr 1.4fr 1fr 1fr auto; gap: 14px 8px; align-items: end; margin: 6px 0; padding-top: 10px; }
     @media (max-width: 700px) { .jl { grid-template-columns: 1fr 1fr; } }
     .scroll { overflow-x: auto; } .tb { width: 100%; border-collapse: collapse; font-size: 13px; } .tb th, .tb td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line, #e3e5e8); }
     .tb tfoot td { font-weight: 700; border-top: 2px solid var(--ink, #222); }

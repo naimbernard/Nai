@@ -1,6 +1,6 @@
 # JFM Property Platform: version history
 
-**Current version: V16** (16 Dec 2026). V15.1 is live at nai-jet.vercel.app (pushed 14 Dec 2026). V13.13 is the last V13 version: it stays available at nai-jet.vercel.app/v13/.
+**Current version: V17** (18 Dec 2026). V16 is live at nai-jet.vercel.app (pushed 18 Dec 2026). V13.13 is the last V13 version: it stays available at nai-jet.vercel.app/v13/.
 
 ## How versions are numbered
 
@@ -624,6 +624,54 @@ From Kadri's MyBlockman screenshot (unit P11CEF/023).
 * Unit codes in the MyBlockman style (P11CEF/023) work as they are.
 * 222 automatic database checks pass.
 
+### V17: the contractor account, to the standard of the rest (18 Dec 2026, major)
+
+Contractors sign in to their own account (for example northway, password jfm2026, in the demo). It is rebuilt in the platform's own style, with Check your work before anything is sent.
+
+**Alerts**
+* Every new works order, message, reminder, invoice decision and payment reaches the contractor in their account straight away, with a bell and a count.
+* "Turn on alerts" in their account: alerts on their phone or computer even when the page is closed.
+* By email too, once email is connected (the same Resend settings the building inboxes use). Without it, nothing else changes.
+
+**The job, step by step**
+* A new job shows first: Accept, or Decline with a reason. A declined job goes straight back to JFM as urgent, and staff send it to another contractor in one tap (Contractors, Works orders, Send to this contractor). The new contractor is told at once.
+* Book the visit: date, time and who is coming. JFM is told, and the visit shows on the building's Calendar.
+* Update progress: on site, in progress, waiting for parts, with a note.
+* Add photos and files: before, after, certificates or reports, from the phone's camera.
+* Job done: needs at least one photo of the finished work and who signed it off on site (for example the concierge).
+* Send the invoice with the PDF. If it is more than 10% over the order, the contractor is warned first and JFM is told, as urgent.
+* A step bar on every job: New, Accepted, Visit booked, On site, Job done, Invoiced, Approved, Paid.
+
+**On every job**
+* The building's address with Open in Maps, the access details (key safe, entry), parking and site contacts from the Site tab, and the JFM contact with their phone.
+* The order's items and total, their quote reference and terms, and Download works order, PDF.
+* The full history of the job.
+
+**Money**
+* Invoices tab: every invoice with its status: With JFM for approval, Approved (payment follows), Not approved (with the reason), or Paid with the date. The contractor is told at each change.
+* The same invoice number cannot be sent twice.
+
+**Their own compliance**
+* Your company tab: contact details, insurance (insurer, policy, public and employers liability cover and expiry), certificates with expiry, documents (insurance certificate, accreditations, RAMS, health and safety policy), and their workers with site card expiry. JFM is told what changed.
+* Warnings 30 days before, and on the day, that insurance, a certificate or a worker's site card expires: to the contractor and to the CEO and senior managers, each once.
+
+**For JFM**
+* A job not accepted within 24 hours: a reminder to the contractor and a note to JFM.
+* Contractors, Works orders shows the booked visit, a declined job with its reason, photos, and the sign off. Insurance shows the contractor's own documents and when they last updated them.
+* Adding a contractor asks for the name in the platform's own dialog.
+* The reminders and warnings run every morning, and whenever staff or a contractor open the app.
+
+**Live database and email**
+* Run supabase/JFM_V17_update.sql once (after V16). Tested twice on a copy of the V16 database.
+* For emails to contractors: in Supabase, set the RESEND_API_KEY and MAIL_FROM_DOMAIN secrets (and SITE_URL if the site moves), and redeploy send-push with the new supabase/functions/send-push/index.ts.
+* 366 automatic database checks pass, plus a browser test of the whole job from accepting to the invoice, the staff view and the calendar, on computer and phone.
+
+### V16.1: spacing on Demands (18 Dec 2026)
+
+* Demands: the heading no longer runs into the landlord's name box; there is room above every outlined box (landlord details, new demands, ground rent notices) and between them, on computer and phone.
+* The same room above the boxes in the Ledger (transfer, journal, filters), and below every section heading on a building's tabs.
+* Ground rent: the date due box is labelled "Date due" (it was cut off), with the 30 to 60 days rule in the note under it.
+
 ### V16: a double entry ledger for every building (16 Dec 2026, major)
 
 Checked against what block management accounting needs: a double entry ledger per building with the service charge, reserve fund and ground rent kept separate.
@@ -660,6 +708,7 @@ Checked against what block management accounting needs: a double entry ledger pe
 **Live database**
 * Run supabase/JFM_V16_update.sql once (after JFM_V15.3_update.sql). It brings every building's existing figures into the ledger as opening balances: the client account's opening balance (the building's reserve, up to that balance, goes to the reserve fund), every demand, invoice, bank line and payment, then an opening balance for each flat so the ledger agrees with today's balances. Safe to run again: it only posts what is missing. Tested twice on a copy of the V15.3 database: every building balanced and agreed with the bank and every flat.
 * Fresh installs: supabase/JFM_clean_setup.sql (now 25 parts).
+* Pushed live with V15.2 and V15.3, 18 Dec 2026, 17:38 (Nai commit a6e8ce6, Vercel success). The live database needs JFM_V15_update.sql, JFM_V15.3_update.sql and JFM_V16_update.sql, in that order.
 * 336 automatic database checks pass, plus a browser test of the ledger, transfers, journals, ground rent notices, closing a year and the leaseholder's view.
 
 ### V15.3: one site inspection a month for every building (15 Dec 2026)
@@ -746,8 +795,7 @@ Kadri confirmed the year end varies by building, set by the terms of the lease.
 
 ## Where we are (16 Dec 2026)
 
-* V15.1 is live at nai-jet.vercel.app (pushed 14 Dec 2026), with its own live database. It is the task manager (instead of Asana) and the finance system (instead of Blockman), with every change confirmed live and sealed with its exact time.
-* V15.2, V15.3 and V16 are built and in the preview, waiting for "Push".
+* V16 is live at nai-jet.vercel.app (pushed 18 Dec 2026), with its own live database. V16.1 and V17 are built and in the preview, waiting for "Push". It is the task manager (instead of Asana) and the finance system (instead of Blockman), with every change confirmed live and sealed with its exact time.
 * V13.13 is at nai-jet.vercel.app/v13/.
 * Asana and Blockman: replaced in the platform (V15 added issuing demands and year end accounts; V16 the double entry ledger with separate funds and ground rent). Cortile: replaced, including alerts when the app is closed (V15). Re-Leased: replaced for flats and commercial leases (V15). Still to do: the Xero sync, real JFM data and the pilot.
 * All people, buildings and figures are still fictional demo data. Change the demo passwords before any real data.
@@ -768,5 +816,6 @@ Kadri confirmed the year end varies by building, set by the terms of the lease.
    * Which systems are being replaced (Asana, Blockman, Re-Leased, Cortile) and which stay connected (Outlook).
    * Branding and letterhead for works orders, statements and letters.
    * Site inspection frequency: monthly is the standard (V15.3); a company could choose a different standard at sign up.
+   * Contractor rules: how long a contractor has to accept a job (24 hours at JFM), how much over the order an invoice can be before it is flagged (10%), and whether a finished job needs photos and a sign off.
    * Which funds each building keeps (service charge, reserve fund, ground rent), how much of the opening bank balance is reserve, and how money received is split between funds (in proportion at JFM).
    * Release rule: anything a company must set up before going live (summary of rights first) reaches its CEO as an urgent pop up that opens the exact setting (built in V15.2).

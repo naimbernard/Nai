@@ -1,5 +1,5 @@
--- JFM V14 setup, part 12 of 25. Run the parts in order. This part runs as one step: if it fails, nothing in it is changed.
--- When it works, the result shows: Part 12 of 25 done
+-- JFM V14 setup, part 12 of 28. Run the parts in order. This part runs as one step: if it fails, nothing in it is changed.
+-- When it works, the result shows: Part 12 of 28 done
 begin;
 
 -- Issuing an order shows it in the contractor's account straight away and tells them.
@@ -140,5 +140,5 @@ begin
 end $$;
 
 commit;
-select 'Part 12 of 25 done' as result;
--- END OF PART 12 OF 25
+select 'Part 12 of 28 done' as result;
+-- END OF PART 12 OF 28

@@ -268,6 +268,23 @@ export class SupabaseApi extends DataApi {
   }
   cxMsg(body: string) { return this.must<any>(this.sb.rpc('cx_msg', { body })); }
   cxWorkers(list: any[], contact?: any) { return this.must<Contractor>(this.sb.rpc('cx_workers', { list, contact: contact ?? {} })); }
+  /* V17: the contractor job flow. Files go to the contractor's own folder first; the database checks the folder. */
+  private async cxUpload(sub: string, file: File) {
+    const path = `${this.me?.contractor_id}/${sub}/${Date.now()}_${file.name.replace(/[^\w.]+/g, '_').slice(-80)}`;
+    const up = await this.sb.storage.from('v14-contractor-invoices').upload(path, file, { contentType: file.type || 'application/octet-stream' });
+    if (up.error) throw new Error(up.error.message); return path;
+  }
+  cxDecline(po: string, why: string) { return this.must<any>(this.sb.rpc('cx_decline', { po, why })); }
+  cxBook(po: string, at: string, note: string) { return this.must<any>(this.sb.rpc('cx_book', { po, at: new Date(at).toISOString(), note })); }
+  async cxAddFile(po: string, kind: string, file: File) { const fpath = await this.cxUpload(`jobs/${po}`, file); return this.must<any>(this.sb.rpc('cx_add_file', { po, kind, fname: file.name, fpath })); }
+  cxDone(po: string, signed: string, note: string) { return this.must<any>(this.sb.rpc('cx_done', { po, signed, note })); }
+  async cxCompliance(ins: any | null, certs: any[] | null, files: { kind: string; file: File }[]) {
+    const docs = []; for (const f of files ?? []) docs.push({ kind: f.kind, name: f.file.name, path: await this.cxUpload('docs', f.file) });
+    return this.must<Contractor>(this.sb.rpc('cx_compliance', { ins, certs, docs }));
+  }
+  cxReassign(po: string, cid: string) { return this.must<any>(this.sb.rpc('cx_reassign', { po, cid })); }
+  cxChecks() { return this.must<number>(this.sb.rpc('cx_checks')).catch(() => 0); }
+  async cxFile(path: string) { const { data } = await this.sb.storage.from('v14-contractor-invoices').createSignedUrl(path, 600); return data?.signedUrl ?? null; }
   async verifyLedger() { const r = await this.must<LedgerCheck[]>(this.sb.rpc('verify_ledger')); return r[0] ?? { entries: 0, intact: true, broken_at: null, last_at: null }; }
   /** One live channel for the whole app. Supabase returns the same channel for the same name, and a channel
    * cannot take new listeners once it has started, so every page shares this one and gets told which table changed. */

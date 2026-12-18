@@ -114,6 +114,7 @@ ion-searchbar.searchbar-has-focus .searchbar-input-container { border-color: var
   .row-head { gap: 10px; }
 }
 .row-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 14px; }
+.card-pad > .row-head { margin-bottom: 12px; }
 .row-head > h2 { margin: 0; }
 ion-fab { margin-bottom: env(safe-area-inset-bottom); }
 .pill { white-space: nowrap; }

@@ -4,6 +4,8 @@
 //    saves them in push_config with its own address, and returns the public key. Nothing has to be copied by hand.
 //  * Deliver: the database calls it with { notification_id } and the x-hook-secret header after a notification is written.
 //    It sends the alert to each of that person's devices and forgets devices that no longer exist.
+//  * V17: contractors also get the alert by email, when email is connected (the RESEND_API_KEY and MAIL_FROM_DOMAIN
+//    secrets, the same ones send-email uses). Without them nothing changes.
 // Settings for this function: turn "Verify JWT with legacy secret" off (it checks who is calling itself).
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import webpush from 'npm:web-push@3.6.7';
@@ -33,17 +35,26 @@ Deno.serve(async req => {
 
   const { data: c } = await admin.from('push_config').select('*').eq('id', 1).maybeSingle();
   if (!c || req.headers.get('x-hook-secret') !== c.hook_secret) return json({ message: 'Not allowed.' }, 403);
-  const { data: n } = await admin.from('notifications').select('id, to_id, body, urgent, task_id').eq('id', body.notification_id).single();
+  const { data: n } = await admin.from('notifications').select('id, to_id, body, urgent, task_id, link, emailed_at').eq('id', body.notification_id).single();
   if (!n) return json({ message: 'Nothing to send' });
-  const { data: p } = await admin.from('profiles').select('prefs').eq('id', n.to_id).single();
-  if (p?.prefs?.phoneAlerts === false) return json({ message: 'Alerts are off for this person' });
+  const { data: p } = await admin.from('profiles').select('prefs, role, email, full_name').eq('id', n.to_id).single();
+  // V17: contractors get every alert by email too, once.
+  let emailed = false;
+  const rk = Deno.env.get('RESEND_API_KEY'), dom = Deno.env.get('MAIL_FROM_DOMAIN'), site = Deno.env.get('SITE_URL') ?? 'https://nai-jet.vercel.app';
+  if (p?.role === 'contractor' && rk && dom && /@/.test(p.email ?? '') && !n.emailed_at && p?.prefs?.emailAlerts !== false) {
+    const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: `Bearer ${rk}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from: `JFM Works <works@${dom}>`, to: [p.email], subject: (n.urgent ? 'Action needed: ' : 'JFM: ') + n.body.slice(0, 90),
+        text: `Hello ${(p.full_name ?? '').split(' ')[0] || 'there'},\n\n${n.body}\n\nOpen your JFM contractor account: ${site}/contractor\n\nJFM Management` }) }).catch(() => null);
+    if (r?.ok) { emailed = true; await admin.from('notifications').update({ emailed_at: new Date().toISOString() }).eq('id', n.id); }
+  }
+  if (p?.prefs?.phoneAlerts === false) return json({ message: 'Alerts are off for this person', emailed });
   const { data: subs } = await admin.from('push_subscriptions').select('id, endpoint, p256dh, auth').eq('profile_id', n.to_id);
   webpush.setVapidDetails('mailto:alerts@jfm.example', c.public_key, c.private_key);
-  const payload = JSON.stringify({ title: n.urgent ? 'JFM: urgent' : 'JFM', body: n.body, url: n.task_id ? `/my-tasks?task=${n.task_id}` : '/', tag: n.id });
+  const payload = JSON.stringify({ title: n.urgent ? 'JFM: urgent' : 'JFM', body: n.body, url: n.link ?? (n.task_id ? `/my-tasks?task=${n.task_id}` : p?.role === 'contractor' ? '/contractor' : '/'), tag: n.id });
   let sent = 0, gone = 0;
   for (const s of subs ?? []) {
     try { await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 86400, urgency: n.urgent ? 'high' : 'normal' }); sent++; }
     catch (e: any) { if (e?.statusCode === 404 || e?.statusCode === 410) { await admin.from('push_subscriptions').delete().eq('id', s.id); gone++; } }
   }
-  return json({ sent, gone });
+  return json({ sent, gone, emailed });
 });

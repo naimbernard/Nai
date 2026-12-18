@@ -10,6 +10,8 @@ import { nextService } from './site.component';
 
 const KINDS = ['Asset', 'Compliance', 'Key date', 'Works', 'Inspection'] as const;
 type Kind = (typeof KINDS)[number];
+/** V17: a contractor visit's day in local time. */
+const localDay = (iso: string) => { const d = new Date(iso); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 interface Ev { d: string; t: string; k: Kind; tone: '' | 'danger' | 'success'; tab: string; id: string; }
 /** Where an event leads: the tab, and the item to highlight there (or a work to open). */
 export interface CalGo { tab: string; id: string; }
@@ -74,13 +76,14 @@ export class CalendarComponent implements OnDestroy {
   readonly filters: ('All' | Kind)[] = ['All', ...KINDS];
   readonly month = signal(today().slice(0, 7));
   readonly kind = signal<'All' | Kind>('All');
-  readonly assets = signal<Asset[]>([]); readonly comp = signal<ComplianceItem[]>([]); readonly dates = signal<KeyDate[]>([]); readonly insp = signal<Inspection[]>([]);
+  readonly assets = signal<Asset[]>([]); readonly comp = signal<ComplianceItem[]>([]); readonly dates = signal<KeyDate[]>([]); readonly insp = signal<Inspection[]>([]); readonly visits = signal<any[]>([]);
   what = ''; date = ''; yearly = false;
   readonly events = computed<Ev[]>(() => [
     ...this.assets().flatMap(a => { const n = nextService(a); return n ? [{ d: n, t: a.name + ' service', k: 'Asset' as Kind, tone: n < today() ? 'danger' as const : '' as const, tab: 'site', id: a.id }] : []; }),
     ...this.comp().filter(c => c.due).map(c => ({ d: c.due!, t: c.item, k: 'Compliance' as Kind, tone: c.due! < today() ? 'danger' as const : '' as const, tab: 'compliance', id: c.id })),
     ...this.dates().map(k => ({ d: k.date, t: k.what, k: 'Key date' as Kind, tone: '' as const, tab: 'overview', id: k.id })),
     ...this.tasks().filter(t => t.stage < 4 && t.due).map(t => ({ d: t.due!, t: t.title, k: 'Works' as Kind, tone: t.due! < today() ? 'danger' as const : '' as const, tab: 'works', id: t.id })),
+    ...this.visits().filter(p => p.cx_visit && p.cx_status !== 'Declined').map(p => ({ d: localDay(p.cx_visit), t: `Contractor visit ${new Date(p.cx_visit).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}: ${p.scope}`, k: 'Works' as Kind, tone: '' as const, tab: 'accounts', id: p.id })),
     ...this.insp().filter(i => i.completed_at).map(i => ({ d: i.completed_at!.slice(0, 10), t: 'Site inspection', k: 'Inspection' as Kind, tone: 'success' as const, tab: 'inspection', id: i.id })),
   ]);
   readonly inMonth = computed(() => this.events().filter(e => e.d.slice(0, 7) === this.month()).sort((a, z) => a.d.localeCompare(z.d)));
@@ -90,13 +93,13 @@ export class CalendarComponent implements OnDestroy {
     const [y, m] = this.month().split('-').map(Number), first = new Date(Date.UTC(y, m - 1, 1)), days = new Date(Date.UTC(y, m, 0)).getUTCDate(), lead = (first.getUTCDay() + 6) % 7;
     return [...Array(lead).fill(null), ...Array.from({ length: days }, (_, k) => { const date = `${this.month()}-${String(k + 1).padStart(2, '0')}`; return { n: k + 1, date, ev: this.shown().filter(e => e.d === date) }; })];
   });
-  private off = this.api.onChange(t => { if (['assets', 'compliance', 'key_dates', 'inspections', 'all'].includes(t)) this.load(); });
+  private off = this.api.onChange(t => { if (['assets', 'compliance', 'key_dates', 'inspections', 'purchase_orders', 'all'].includes(t)) this.load(); });
   constructor() { effect(() => { this.b(); this.load(); }); }
   ngOnDestroy() { this.off(); }
   async load() {
     const id = this.b().id;
-    const [a, c, d, i] = await Promise.all([this.api.list<Asset>('assets', id), this.api.list<ComplianceItem>('compliance', id), this.api.list<KeyDate>('key_dates', id), this.api.list<Inspection>('inspections', id)]);
-    this.assets.set(a); this.comp.set(c); this.dates.set(d); this.insp.set(i);
+    const [a, c, d, i, v] = await Promise.all([this.api.list<Asset>('assets', id), this.api.list<ComplianceItem>('compliance', id), this.api.list<KeyDate>('key_dates', id), this.api.list<Inspection>('inspections', id), this.api.list<any>('purchase_orders', id).catch(() => [])]);
+    this.assets.set(a); this.comp.set(c); this.dates.set(d); this.insp.set(i); this.visits.set(v);
   }
   count(k: string) { return this.inMonth().filter(e => e.k === k).length; }
   move(n: number) { const [y, m] = this.month().split('-').map(Number); this.month.set(new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7)); }

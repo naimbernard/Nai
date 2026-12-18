@@ -1,5 +1,5 @@
--- JFM V14 setup, part 19 of 25. Run the parts in order. This part runs as one step: if it fails, nothing in it is changed.
--- When it works, the result shows: Part 19 of 25 done
+-- JFM V14 setup, part 19 of 28. Run the parts in order. This part runs as one step: if it fails, nothing in it is changed.
+-- When it works, the result shows: Part 19 of 28 done
 begin;
 
 -- ===== 20261216000025_ledger.sql =====
@@ -195,5 +195,5 @@ end $$;
 revoke execute on function public.ledger_set(uuid, date, text, text, uuid, text, jsonb) from public, authenticated;
 
 commit;
-select 'Part 19 of 25 done' as result;
--- END OF PART 19 OF 25
+select 'Part 19 of 28 done' as result;
+-- END OF PART 19 OF 28

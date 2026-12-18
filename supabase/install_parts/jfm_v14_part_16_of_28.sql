@@ -1,5 +1,5 @@
--- JFM V14 setup, part 16 of 25. Run the parts in order. This part runs as one step: if it fails, nothing in it is changed.
--- When it works, the result shows: Part 16 of 25 done
+-- JFM V14 setup, part 16 of 28. Run the parts in order. This part runs as one step: if it fails, nothing in it is changed.
+-- When it works, the result shows: Part 16 of 28 done
 begin;
 
 /* Issues a quarter's service charge demands for every flat not yet demanded. Returns how many and the total. */
@@ -168,5 +168,5 @@ end $$;
 grant execute on function public.year_end_figures(uuid, date) to authenticated;
 
 commit;
-select 'Part 16 of 25 done' as result;
--- END OF PART 16 OF 25
+select 'Part 16 of 28 done' as result;
+-- END OF PART 16 OF 28

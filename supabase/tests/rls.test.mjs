@@ -8,7 +8,7 @@ create schema auth; create table auth.users(id uuid primary key, email text);
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true),'')::uuid $$;
 create role authenticated; create role anon;`;
 await db.exec(stub);
-for (const m of ['20261208000001_core.sql','20261209000001_operations.sql','20261209000002_people.sql','20261209000003_accounts.sql','20261209000004_client_account.sql','20261209000005_team.sql','20261209000006_comms.sql','20261209000007_tasks_more.sql','20261209000008_accounts_more.sql','20261209000009_reminders.sql','20261209000010_live_ledger.sql','20261209000011_contracts.sql','20261209000012_works_orders.sql','20261209000013_complaints.sql','20261210000014_invoice_amend.sql','20261210000015_contractor_portal.sql','20261211000016_schedules.sql','20261211000017_lease_schedules.sql','20261211000018_year_end.sql','20261213000019_demands.sql','20261213000020_year_end_accounts.sql','20261213000021_push.sql','20261213000022_commercial.sql','20261214000023_setup_alerts.sql','20261215000024_monthly_inspections.sql','20261216000025_ledger.sql']) await db.exec(fs.readFileSync(new URL('../migrations/'+m, import.meta.url), 'utf8'));
+for (const m of ['20261208000001_core.sql','20261209000001_operations.sql','20261209000002_people.sql','20261209000003_accounts.sql','20261209000004_client_account.sql','20261209000005_team.sql','20261209000006_comms.sql','20261209000007_tasks_more.sql','20261209000008_accounts_more.sql','20261209000009_reminders.sql','20261209000010_live_ledger.sql','20261209000011_contracts.sql','20261209000012_works_orders.sql','20261209000013_complaints.sql','20261210000014_invoice_amend.sql','20261210000015_contractor_portal.sql','20261211000016_schedules.sql','20261211000017_lease_schedules.sql','20261211000018_year_end.sql','20261213000019_demands.sql','20261213000020_year_end_accounts.sql','20261213000021_push.sql','20261213000022_commercial.sql','20261214000023_setup_alerts.sql','20261215000024_monthly_inspections.sql','20261216000025_ledger.sql','20261218000026_contractor_v17.sql']) await db.exec(fs.readFileSync(new URL('../migrations/'+m, import.meta.url), 'utf8'));
 await db.exec(fs.readFileSync(new URL('../seed.sql', import.meta.url), 'utf8'));
 const ORG='00000000-0000-0000-0000-00000000a001', S='00000000-0000-0000-0000-0000000b0000';
 const ids={dana:'10000000-0000-0000-0000-000000000001',kadri:'10000000-0000-0000-0000-000000000003',stella:'10000000-0000-0000-0000-000000000004',priya:'10000000-0000-0000-0000-000000000006',sam:'10000000-0000-0000-0000-000000000007',other:'10000000-0000-0000-0000-000000000009'};
@@ -552,4 +552,53 @@ ok(C_16.funds.every(f=>Math.abs(+f.debits-+f.credits)<0.005)&&C_16.units_out===0
 r=await as('kadri',`select * from public.ledger_trial($1,current_date-400,current_date)`,[S]);
 ok(!r.error&&n(r)>5&&Math.abs(r.reduce((a,x)=>a+ +x.debit-+x.credit,0))<0.01,'Trial balance: debits equal credits');
 r=await as('kadri',`select public.ledger_journal($1,'GR',null,null,50,null) j`,[S]);ok(!r.error&&r[0].j.length>=1&&r[0].j.every(e=>e.lines.some(l=>l.fund==='GR')),'The journal can be filtered by fund');
+
+// V17: the contractor account to the standard of the rest
+{
+const NW17=(await db.query(`select id from contractors where name='Northway Lifts'`)).rows[0].id;
+const CF17=(await db.query(`select id from contractors where name='ClearFlow Drainage'`)).rows[0].id;
+await db.query(`update buildings set site = site || '{"access":"Key safe 4471 by the bin store","parking":"Visitor bays 1 and 2","contacts":"Concierge 020 7946 0000"}'::jsonb where id=$1`,[S]);
+let r17=await as('kadri',`insert into purchase_orders(building_id,contractor_id,scope,heading,amount) values ($1,$2,'Lift 2 door sensor','Lifts',400) returning id`,[S,NW17]);const p1=r17[0]?.id;
+r17=await as('ravi',`select public.cx_portal() p`);const o1=r17[0]?.p.orders.find(o=>o.id===p1);
+ok(!r17.error&&o1?.b_site?.access?.includes('Key safe')&&o1?.b_site?.parking&&o1?.issued_by?.name,'Each open job shows the access details, parking, site contacts and who issued it');
+r17=await as('ravi',`select public.cx_done($1,'Concierge','')`,[p1]);ok(r17.error&&/Accept/.test(r17.error),'A job cannot be finished before it is accepted');
+r17=await as('ravi',`select public.cx_book($1,now()-interval '2 days','')`,[p1]);ok(r17.error,'A visit cannot be booked in the past');
+r17=await as('ravi',`select public.cx_book($1,now()+interval '2 days','Engineer Jon, 9am') o`,[p1]);ok(!r17.error&&r17[0].o.cx_status==='Scheduled'&&r17[0].o.cx_visit,'The contractor books the visit');
+ok(n(await as('kadri',`select id from notifications where body like 'Northway Lifts booked a visit%'`))>=1,'JFM is told the visit date');
+r17=await as('ravi',`select public.cx_add_file($1,'after','after.jpg','someone-else/after.jpg')`,[p1]);ok(r17.error,'Files must be in the contractor\'s own folder');
+r17=await as('ravi',`select public.cx_done($1,'Concierge','')`,[p1]);ok(r17.error&&/photo/.test(r17.error),'Finishing needs a photo of the finished work');
+r17=await as('ravi',`select public.cx_add_file($1,'after','after.jpg',$2) o`,[p1,NW17+'/jobs/after.jpg']);ok(!r17.error&&r17[0].o.cx_photos.length===1,'They add a photo of the finished work');
+r17=await as('ravi',`select public.cx_done($1,'Maria, concierge','Tested with the concierge') o`,[p1]);ok(!r17.error&&r17[0].o.cx_status==='Completed'&&r17[0].o.cx_signoff.name==='Maria, concierge'&&r17[0].o.status==='Issued','Job done with a sign off; the order waits for the invoice');
+r17=await as('ravi',`select public.cx_invoice($1,'NL-4471',current_date,400,'','a.pdf',null)`,[p1]);ok(r17.error&&/already sent/.test(r17.error),'The same invoice number cannot be sent twice');
+r17=await as('ravi',`select public.cx_invoice($1,'NL-5001',current_date,480,'','a.pdf',null) v`,[p1]);const v17=r17[0]?.v?.id;ok(!r17.error,'They send the invoice');
+ok(n(await as('kadri',`select id from notifications where body like '%NL-5001%20% over the order%' and urgent`))>=1,'An invoice more than 10% over the order is flagged to JFM');
+r17=await as('dana',`update invoices set status='Approved', decided_by=$2, decided_at=now() where id=$1 returning id`,[v17,ids.dana]);
+ok(!r17.error&&n(await as('ravi',`select id from notifications where body like 'Invoice NL-5001%approved%'`))===1,'The contractor is told when their invoice is approved');
+r17=await as('dana',`update invoices set status='Paid', paid_on=current_date where id=$1 returning id`,[v17]);
+ok(!r17.error&&n(await as('ravi',`select id from notifications where body like 'Invoice NL-5001%paid%'`))===1,'and when it is paid');
+r17=await as('ravi',`select public.cx_portal() p`);ok(r17[0].p.invoices.some(v=>v.inv_no==='NL-5001'&&v.status==='Paid'&&v.paid_on),'Their account shows each invoice\'s status and the date paid');
+// declining and sending to someone else
+r17=await as('kadri',`insert into purchase_orders(building_id,contractor_id,scope,heading,amount) values ($1,$2,'Lift pit clean','Lifts',250) returning id`,[S,NW17]);const p2=r17[0]?.id;
+r17=await as('ravi',`select public.cx_decline($1,'')`,[p2]);ok(r17.error,'Declining needs a reason');
+r17=await as('ravi',`select public.cx_decline($1,'No engineer free this month') o`,[p2]);if(r17.error)console.log('DEC',r17.error);ok(!r17.error&&r17[0].o.cx_status==='Declined','The contractor declines with a reason');
+ok(n(await as('kadri',`select id from notifications where body like 'Northway Lifts declined works order%' and urgent`))>=1,'JFM is told at once, as urgent');
+r17=await as('ravi',`select public.cx_progress($1,'In progress','',10)`,[p2]);ok(r17.error,'A declined job cannot be worked on');
+r17=await as('priya',`select public.cx_reassign($1,$2)`,[p2,CF17]);ok(r17.error,'A leaseholder cannot reassign a job');
+r17=await as('kadri',`select public.cx_reassign($1,$2) o`,[p2,CF17]);ok(!r17.error&&r17[0].o.contractor_id===CF17&&r17[0].o.cx_status==='New','Staff send the declined job to another contractor');
+ok(n(await as('ravi',`select id from purchase_orders where id=$1`,[p2]))===0,'The first contractor no longer sees it');
+// reminders and expiry warnings
+r17=await as('kadri',`insert into purchase_orders(building_id,contractor_id,scope,heading,amount) values ($1,$2,'Lift alarm test','Lifts',150) returning id`,[S,NW17]);const p3=r17[0]?.id;
+await db.query(`update purchase_orders set cx_sent=now()-interval '30 hours' where id=$1`,[p3]);
+await db.query(`update contractors set details = details || jsonb_build_object('certs', jsonb_build_array(jsonb_build_object('name','LEIA member','number','L1','expiry',(current_date+10)::text))) where id=$1`,[NW17]);
+r17=await as('kadri',`select public.cx_checks() n`);ok(!r17.error&&r17[0].n>=2,'The daily check runs');
+ok(n(await as('ravi',`select id from notifications where body like 'Reminder: works order%'`))===1,'A job not accepted within 24 hours gets a reminder');
+ok(n(await as('ravi',`select id from notifications where body like 'LEIA member expires on%'`))===1&&n(await as('dana',`select id from notifications where body like 'Northway Lifts: LEIA member expires%'`))===1,'The contractor and JFM are warned 30 days before a certificate expires');
+await as('kadri',`select public.cx_checks()`);ok(n(await as('ravi',`select id from notifications where body like 'Reminder: works order%' or body like 'LEIA member expires on%'`))===2,'Each reminder and warning is sent once');
+// their own compliance
+r17=await as('ravi',`select public.cx_compliance('{"insurer":"Aviva","policy":"PL 9","pl_cover":"10000000","pl_expiry":"2028-01-31"}'::jsonb,'[{"name":"LEIA member","number":"L2","expiry":"2028-02-28"}]'::jsonb,$1::jsonb) c`,[JSON.stringify([{kind:'Insurance',name:'PL.pdf',path:NW17+'/docs/PL.pdf'}])]);
+ok(!r17.error&&r17[0].c.insurance_expiry==='2028-01-31'&&r17[0].c.details.certs[0].number==='L2'&&r17[0].c.details.docs.length===1,'The contractor updates their own insurance, certificates and documents');
+ok(n(await as('dana',`select id from notifications where body like 'Northway Lifts updated their insurance and certificates and documents%'`))===1,'JFM is told what they changed');
+r17=await as('ravi',`select public.cx_compliance(null,null,$1::jsonb)`,[JSON.stringify([{kind:'Insurance',name:'x.pdf',path:'other/x.pdf'}])]);ok(r17.error,'Documents must be in their own folder');
+r17=await as('kadri',`select public.cx_compliance(null,null,'[]'::jsonb)`);ok(r17.error,'Staff cannot use the contractor\'s own update');
+}
 console.log(fails?`\n${fails} FAILED`:'\nAll checks passed');process.exit(fails?1:0);

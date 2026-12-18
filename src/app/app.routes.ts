@@ -3,7 +3,7 @@ import { contractorOnly, signedIn, signedOut } from './core/guards';
 
 export const routes: Routes = [
   { path: 'login', canActivate: [signedOut], loadComponent: () => import('./pages/login/login.page').then(m => m.LoginPage) },
-  { path: 'contractor', canActivate: [contractorOnly], loadComponent: () => import('./pages/contractors/contractors.page').then(m => m.ContractorPortalPage) },
+  { path: 'contractor', canActivate: [contractorOnly], loadComponent: () => import('./pages/contractors/portal.page').then(m => m.CxPortalPage) },
   {
     path: '', canActivate: [signedIn], loadComponent: () => import('./pages/shell/shell.component').then(m => m.ShellComponent),
     children: [

@@ -133,7 +133,7 @@ export class ShellComponent implements OnInit, OnDestroy {
   readonly noLead = computed(() => this.buildings().filter(b => !b.lead_id).length);
   private off?: () => void;
   async ngOnInit() {
-    if (this.session.staff()) { this.api.setupCheck().catch(() => 0); this.api.inspectionCheck().catch(() => 0); } // V15.2 CEO set up reminders; V15.3 monthly inspection work
+    if (this.session.staff()) { this.api.setupCheck().catch(() => 0); this.api.inspectionCheck().catch(() => 0); this.api.cxChecks().catch(() => 0); } // V15.2 CEO set up reminders; V15.3 monthly inspection work
     addEventListener('online', () => this.offline.set(false)); addEventListener('offline', () => this.offline.set(true));
     if (this.isAdmin() || this.from()) this.people.set(await this.api.people());
     await this.load(); this.off = this.api.onChange(t => { if (t === 'buildings' || t === 'building_staff' || t === 'clients' || t === 'all') this.load(); else this.recount(); }); }

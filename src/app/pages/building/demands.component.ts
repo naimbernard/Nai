@@ -79,10 +79,10 @@ const addDays = (d: string, n: number) => { const x = new Date(d + 'T00:00:00Z')
         <ion-input fill="outline" type="date" label="Period from" labelPlacement="stacked" [(ngModel)]="grFrom" (ionChange)="grTo = grEnd(); grRows.set(null)" />
         <ion-input fill="outline" type="date" label="Period to" labelPlacement="stacked" [(ngModel)]="grTo" (ionChange)="grRows.set(null)" />
         <ion-input fill="outline" type="date" label="Date of notice" labelPlacement="stacked" [(ngModel)]="grIssued" (ionChange)="grDue = addDays(grIssued, 30); grRows.set(null)" />
-        <ion-input fill="outline" type="date" label="Date due (30 to 60 days after)" labelPlacement="stacked" [(ngModel)]="grDue" [min]="addDays(grIssued, 30)" [max]="addDays(grIssued, 60)" />
+        <ion-input fill="outline" type="date" label="Date due" labelPlacement="stacked" [(ngModel)]="grDue" [min]="addDays(grIssued, 30)" [max]="addDays(grIssued, 60)" />
         <ion-button (click)="grLoad()" [disabled]="busy()">Preview</ion-button>
       </div>
-      <p class="small muted">Each flat with a ground rent in its lease is charged for the period: whole months as twelfths of the yearly rent. Ground rent is kept in its own fund in the ledger.</p>
+      <p class="small muted">The date due must be 30 to 60 days after the notice. Each flat with a ground rent in its lease is charged for the period: whole months as twelfths of the yearly rent. Ground rent is kept in its own fund in the ledger.</p>
       @if (grRows(); as G) {
         @if (G.length) {
           <div class="tiles">
@@ -125,9 +125,9 @@ const addDays = (d: string, n: number) => { const x = new Date(d + 'T00:00:00Z')
     } @else { <p class="small">No demands issued yet.</p> }
   </div>`,
   styles: [`
-    .ll { margin-bottom: 8px; } .warn { color: var(--danger, #b42318); }
-    .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
-    .run { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; align-items: end; }
+    .row-head { margin-bottom: 14px; } .ll { margin: 0 0 12px; } .warn { color: var(--danger, #b42318); }
+    .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px 12px; padding-top: 10px; }
+    .run { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 16px 12px; align-items: end; padding-top: 10px; }
     .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin: 10px 0; }
     .tile { border: 1px solid var(--line, #e3e5e8); border-radius: 10px; padding: 10px; } .tile span { display: block; font-size: 12px; opacity: .7; } .tile b { font-size: 18px; }
     .scroll { overflow-x: auto; } table { width: 100%; border-collapse: collapse; font-size: 13px; } th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line, #e3e5e8); vertical-align: top; }

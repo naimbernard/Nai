@@ -1,5 +1,5 @@
--- JFM V14 setup, part 21 of 25. Run the parts in order. This part runs as one step: if it fails, nothing in it is changed.
--- When it works, the result shows: Part 21 of 25 done
+-- JFM V14 setup, part 21 of 28. Run the parts in order. This part runs as one step: if it fails, nothing in it is changed.
+-- When it works, the result shows: Part 21 of 28 done
 begin;
 
 /* Posts everything for a building that is not in the ledger yet, then brings each flat's debtor balance in line with
@@ -119,5 +119,5 @@ end $$;
 grant execute on function public.ledger_transfer(uuid, text, text, numeric, date, text) to authenticated;
 
 commit;
-select 'Part 21 of 25 done' as result;
--- END OF PART 21 OF 25
+select 'Part 21 of 28 done' as result;
+-- END OF PART 21 OF 28

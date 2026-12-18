@@ -1,5 +1,5 @@
--- JFM V14 setup, part 7 of 25. Run the parts in order. This part runs as one step: if it fails, nothing in it is changed.
--- When it works, the result shows: Part 7 of 25 done
+-- JFM V14 setup, part 7 of 28. Run the parts in order. This part runs as one step: if it fails, nothing in it is changed.
+-- When it works, the result shows: Part 7 of 28 done
 begin;
 
 drop policy if exists reads_own on public.notice_reads;
@@ -178,5 +178,5 @@ end $$;
 grant execute on function public.want_direct_debit(boolean) to authenticated;
 
 commit;
-select 'Part 7 of 25 done' as result;
--- END OF PART 7 OF 25
+select 'Part 7 of 28 done' as result;
+-- END OF PART 7 OF 28

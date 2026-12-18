@@ -1,5 +1,5 @@
--- JFM V14 setup, part 15 of 25. Run the parts in order. This part runs as one step: if it fails, nothing in it is changed.
--- When it works, the result shows: Part 15 of 25 done
+-- JFM V14 setup, part 15 of 28. Run the parts in order. This part runs as one step: if it fails, nothing in it is changed.
+-- When it works, the result shows: Part 15 of 28 done
 begin;
 
 -- ===== 20261211000018_year_end.sql =====
@@ -176,5 +176,5 @@ end $$;
 grant execute on function public.demand_preview(uuid, date, int) to authenticated;
 
 commit;
-select 'Part 15 of 25 done' as result;
--- END OF PART 15 OF 25
+select 'Part 15 of 28 done' as result;
+-- END OF PART 15 OF 28

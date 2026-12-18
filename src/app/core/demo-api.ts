@@ -2,6 +2,7 @@ import { emailDraft } from '../shared/email-draft';
 import { DataApi } from './api';
 import { cxAwaitingOrders, cxImpl, cxSeed, installCx } from './demo-cx';
 import { chargeFor, lineFor, seedSchedules, setYearEndIn, unitCodeOf } from './demo-sched';
+import { cx17 } from './demo-cx17';
 import { demoLedger, trialOf, statusOf, unitFundsOf, closingLines, grPreview } from './demo-ledger';
 import { Fund, fundName, QUARTER_DAYS, CommercialLease, YearEndFigures, YearEndAccount, Demand, DemandRow, DemandSettings, r2d, yeMonth, checkSplits, invParts, AccFigs, AccountsVersion, Activity, LedgerCheck, Contract, Complaint, Asset, Assign, BankAccount, BoardNotice, Client, Email, NoticeRead, StaffLink, BankTx, Contractor, ManualPayment, Reconciliation, Invoice, LIMIT, Letter, MONEY, PurchaseOrder, yearEndOf, Building, BudgetLine, BuildingFacts, ComplianceItem, Doc, isStaff, isTop, KeyDate, NewTask, Profile, Table, Task, TaskFile, TaskNote, TaskStep, Unit } from './models';
 import { fmtDate } from '../shared/format';
@@ -218,6 +219,12 @@ export class DemoApi extends DataApi {
       this.s.people.push({ ...k, id: 'u-jordan', full_name: 'Jordan Hale', short_name: 'Jordan', role: 'staff', title: 'Account Manager', email: 'jordan@jfm.example', sees_all: false, prefs: {} } as Profile);
       this.s.staff.push({ building_id: 'b0', profile_id: 'u-jordan' }, { building_id: 'b1', profile_id: 'u-jordan' });
     }
+    if (this.s.purchase_orders && !this.s.purchase_orders.some((x: any) => x.id === 'demo-cx-po1') && this.s.contractors.some((c: any) => c.id === 'con0')) { // V17: a new job waiting for Northway
+      const at = new Date(Date.now() - 2 * 36e5).toISOString(), nd = new Date(Date.now() + 10 * 864e5).toISOString().slice(0, 10);
+      (this.s.purchase_orders as any[]).push({ id: 'demo-cx-po1', building_id: 'b0', ref: '23598', lines: [{ d: 'Lift 2 landing door sensor, replace', qty: 1, price: 420 }, { d: 'Engineer call out and testing', qty: 1, price: 95 }], quote_ref: 'Q330', invoice_to: null, task_id: null, contractor_id: 'con0', scope: 'Lift 2 landing door sensor replacement', schedule: 'Schedule B, Block', heading: 'Lifts', amount: 515, needed_by: nd, status: 'Issued', raised_by: 'u-kadri', decided_by: 'u-kadri', decided_at: at, reason: null, created_at: at, cx_sent: at, cx_status: 'New', cx_pct: null, cx_updates: [{ at, by: 'JFM', status: 'New', note: 'Works order issued to you' }], cx_photos: [] });
+      (this.s.notifications as any[]).unshift({ id: 'nt-demo-cx1', to_id: 'u-con0', body: 'New works order 23598 at Saffron Square: Lift 2 landing door sensor replacement. £515.00 + VAT.', urgent: false, link: '/contractor', task_id: null, created_at: at, read_at: null });
+    }
+    { const b0 = this.s.buildings.find(x => x.id === 'b0') as any; if (b0 && !b0.site?.access) b0.site = { ...(b0.site ?? {}), access: 'Key safe by the bin store; the concierge gives the code', parking: b0.site?.parking ?? 'Visitor bays 1 and 2, sign in with the concierge', contacts: 'Concierge 020 7946 0000, 8am to 8pm' }; }
     if (this.s.activity.some(a => a.seq == null)) { let prev = 'start', n = 0; for (const a of [...this.s.activity].reverse()) { a.seq = ++n; a.hash = this.seal(prev, a); prev = a.hash; } }
     if (this.bc) this.bc.onmessage = e => { this.reload(); this.subs.forEach(cb => cb(String(e.data))); };
     setTimeout(() => this.reminders(), 3000); setInterval(() => this.reminders(), 15 * 60e3); setInterval(() => this.taskReminders(), 20e3);
@@ -230,6 +237,7 @@ export class DemoApi extends DataApi {
   }
   private id(p: string) { return `${p}-${Date.now().toString(36)}-${(this.s.seq++).toString(36)}`; }
   private log(table: string, row: { id: string; building_id?: string | null; [k: string]: any }, action: string, before: any, after: any, buildingId?: string | null) {
+    if (table === 'invoices' && before && after && before.status !== after.status) (cx17 as any).cxInvoiceNews.apply(this, [after]);
     const last = this.s.activity.find(x => x.seq != null);
     const a: Activity = { id: this.s.seq++, building_id: buildingId ?? row.building_id ?? null, table_name: table, row_id: row.id, action, actor_id: this.me?.id ?? null, at: new Date().toISOString(), before, after, seq: (last?.seq ?? 0) + 1 };
     a.hash = this.seal(last?.hash ?? 'start', a);
@@ -1035,14 +1043,26 @@ export class DemoApi extends DataApi {
   async cxLogin(...a: any[]): Promise<any> { return (cxImpl as any).cxLogin.apply(this, a); }
   async cxStaffMsg(...a: any[]): Promise<any> { return (cxImpl as any).cxStaffMsg.apply(this, a); }
   async cxInvoiceFile(...a: any[]): Promise<any> { return (cxImpl as any).cxInvoiceFile.apply(this, a); }
-  async cxPortal(...a: any[]): Promise<any> { return (cxImpl as any).cxPortal.apply(this, a); }
+  async cxPortal(...a: any[]): Promise<any> { (this as any).cxPortalOld = (cxImpl as any).cxPortal; return (cx17 as any).cxPortal17.apply(this, a); }
+  /* V17: the contractor job flow (demo-cx17.ts). */
+  async cxDecline(...a: any[]): Promise<any> { return (cx17 as any).cxDecline.apply(this, a); }
+  async cxBook(...a: any[]): Promise<any> { return (cx17 as any).cxBook.apply(this, a); }
+  async cxAddFile(...a: any[]): Promise<any> { return (cx17 as any).cxAddFile.apply(this, a); }
+  async cxDone(...a: any[]): Promise<any> { return (cx17 as any).cxDone.apply(this, a); }
+  async cxCompliance(...a: any[]): Promise<any> { return (cx17 as any).cxCompliance.apply(this, a); }
+  async cxReassign(...a: any[]): Promise<any> { return (cx17 as any).cxReassign.apply(this, a); }
+  async cxChecks(): Promise<number> { return (cx17 as any).cxChecks.apply(this); }
+  async cxFile(path: string): Promise<string | null> { return (cx17 as any).cxFileData.apply(this, [path]); }
   async cxSeen(...a: any[]): Promise<any> { return (cxImpl as any).cxSeen.apply(this, a); }
-  async cxProgress(...a: any[]): Promise<any> { return (cxImpl as any).cxProgress.apply(this, a); }
-  async cxInvoice(...a: any[]): Promise<any> { return (cxImpl as any).cxInvoice.apply(this, a); }
+  async cxProgress(...a: any[]): Promise<any> { return (cx17 as any).cxProgress.apply(this, a); }
+  async cxInvoice(...a: any[]): Promise<any> { (this as any).cxInvoiceOld = (cxImpl as any).cxInvoice; return (cx17 as any).cxInvoice17.apply(this, a); }
   async cxMsg(...a: any[]): Promise<any> { return (cxImpl as any).cxMsg.apply(this, a); }
   async cxWorkers(...a: any[]): Promise<any> { return (cxImpl as any).cxWorkers.apply(this, a); }
   reset() { this.s = seed(); seed4(this.s); cxSeed(this.s, LOGINS); seedSchedules(this.s); this.save('all'); }
 }
+
+/* V17: the contractor job flow helpers, without replacing the class's own methods. */
+Object.keys(cx17).forEach(k => { if (!(k in (DemoApi.prototype as any))) (DemoApi.prototype as any)[k] = (cx17 as any)[k]; });
 
 /* Demo files live in this browser's IndexedDB until the live database is connected. */
 function idb(): Promise<IDBDatabase> {

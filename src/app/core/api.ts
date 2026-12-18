@@ -151,4 +151,14 @@ export abstract class DataApi {
   abstract cxInvoice(orderId: string, f: { inv_no: string; date: string; amount: number | string; note?: string; file_name: string; file_data?: string | null; file?: File | null }): Promise<any>;
   abstract cxMsg(body: string): Promise<any>;
   abstract cxWorkers(list: any[], contact?: any): Promise<Contractor>;
+  /** V17: the contractor job flow. */
+  abstract cxDecline(po: string, why: string): Promise<any>;
+  abstract cxBook(po: string, at: string, note: string): Promise<any>;
+  abstract cxAddFile(po: string, kind: 'before' | 'after' | 'certificate' | 'other', file: File): Promise<any>;
+  abstract cxDone(po: string, signed: string, note: string): Promise<any>;
+  abstract cxCompliance(ins: any | null, certs: any[] | null, files: { kind: string; file: File }[]): Promise<Contractor>;
+  abstract cxReassign(po: string, contractorId: string): Promise<any>;
+  abstract cxChecks(): Promise<number>;
+  /** A job photo or compliance document: a link to open it (or the demo's data), or null if it was not kept. */
+  abstract cxFile(path: string): Promise<string | null>;
 }
