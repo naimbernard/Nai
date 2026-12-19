@@ -1,5 +1,5 @@
--- JFM V14 setup, part 13 of 28. Run the parts in order. This part runs as one step: if it fails, nothing in it is changed.
--- When it works, the result shows: Part 13 of 28 done
+-- JFM V14 setup, part 13 of 29. Run the parts in order. This part runs as one step: if it fails, nothing in it is changed.
+-- When it works, the result shows: Part 13 of 29 done
 begin;
 
 grant execute on function public.my_contractor(), public.cx_portal(), public.cx_seen(), public.cx_progress(uuid, text, text, int), public.cx_invoice(uuid, text, date, numeric, text, text, text),
@@ -195,5 +195,5 @@ language sql stable security definer set search_path = public as $$
    order by s.no $$;
 
 commit;
-select 'Part 13 of 28 done' as result;
--- END OF PART 13 OF 28
+select 'Part 13 of 29 done' as result;
+-- END OF PART 13 OF 29

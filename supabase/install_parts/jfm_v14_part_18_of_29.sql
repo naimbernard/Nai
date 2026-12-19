@@ -1,5 +1,5 @@
--- JFM V14 setup, part 18 of 28. Run the parts in order. This part runs as one step: if it fails, nothing in it is changed.
--- When it works, the result shows: Part 18 of 28 done
+-- JFM V14 setup, part 18 of 29. Run the parts in order. This part runs as one step: if it fails, nothing in it is changed.
+-- When it works, the result shows: Part 18 of 29 done
 begin;
 
 /* Saves a commercial unit's lease (new or changed). Staff on the building only; kept in the history. */
@@ -149,5 +149,5 @@ exception when others then raise notice 'Monthly inspection schedule not set: %'
 end $$;
 
 commit;
-select 'Part 18 of 28 done' as result;
--- END OF PART 18 OF 28
+select 'Part 18 of 29 done' as result;
+-- END OF PART 18 OF 29

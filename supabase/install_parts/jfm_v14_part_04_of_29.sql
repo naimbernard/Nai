@@ -1,5 +1,5 @@
--- JFM V14 setup, part 4 of 28. Run the parts in order. This part runs as one step: if it fails, nothing in it is changed.
--- When it works, the result shows: Part 4 of 28 done
+-- JFM V14 setup, part 4 of 29. Run the parts in order. This part runs as one step: if it fails, nothing in it is changed.
+-- When it works, the result shows: Part 4 of 29 done
 begin;
 
 create trigger no_money before insert or update on public.letters for each row execute function public.no_money_to_tenants();
@@ -203,5 +203,5 @@ create table if not exists public.bank_accounts (
 );
 
 commit;
-select 'Part 4 of 28 done' as result;
--- END OF PART 4 OF 28
+select 'Part 4 of 29 done' as result;
+-- END OF PART 4 OF 29

@@ -1,5 +1,5 @@
--- JFM V14 setup, part 14 of 28. Run the parts in order. This part runs as one step: if it fails, nothing in it is changed.
--- When it works, the result shows: Part 14 of 28 done
+-- JFM V14 setup, part 14 of 29. Run the parts in order. This part runs as one step: if it fails, nothing in it is changed.
+-- When it works, the result shows: Part 14 of 29 done
 begin;
 
 grant execute on function public.unit_charge(uuid, date) to authenticated;
@@ -154,5 +154,5 @@ end $$;
 grant execute on function public.import_frequency(uuid, text) to authenticated;
 
 commit;
-select 'Part 14 of 28 done' as result;
--- END OF PART 14 OF 28
+select 'Part 14 of 29 done' as result;
+-- END OF PART 14 OF 29

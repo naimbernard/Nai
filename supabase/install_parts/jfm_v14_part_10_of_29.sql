@@ -1,5 +1,5 @@
--- JFM V14 setup, part 10 of 28. Run the parts in order. This part runs as one step: if it fails, nothing in it is changed.
--- When it works, the result shows: Part 10 of 28 done
+-- JFM V14 setup, part 10 of 29. Run the parts in order. This part runs as one step: if it fails, nothing in it is changed.
+-- When it works, the result shows: Part 10 of 29 done
 begin;
 
 create or replace function public.complaint_rules() returns trigger language plpgsql security definer set search_path = public as $$
@@ -123,5 +123,5 @@ begin
 end $$;
 
 commit;
-select 'Part 10 of 28 done' as result;
--- END OF PART 10 OF 28
+select 'Part 10 of 29 done' as result;
+-- END OF PART 10 OF 29

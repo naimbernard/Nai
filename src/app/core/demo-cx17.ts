@@ -131,6 +131,7 @@ export const cx17 = {
   cxFileData(path) {
     for (const p of this.s.purchase_orders ?? []) for (const f of p.cx_photos ?? []) if (f.path === path) return f.data ?? null;
     for (const c of this.s.contractors) for (const f of c.details?.docs ?? []) if (f.path === path) return f.data ?? null;
+    for (const q of this.s.quotes ?? []) if (q.file_path === path) return q.file_data ?? null;
     return null;
   },
   cxPortal17() {
@@ -147,4 +148,95 @@ export const cx17 = {
     r.alerts = !!this.me?.prefs?.phoneAlerts;
     void ids; return this.clone(r);
   },
+};
+
+/* V17.1: quote requests, with the same rules as migration 0027. */
+const lineTotal = (lines) => { if (!lines?.length) return null; if (lines.some(l => !String(l.d ?? '').trim() || !(+l.qty > 0) || !(+l.price >= 0))) throw new Error('Every line needs a description, a quantity above 0 and a price.'); return Math.round(lines.reduce((n, l) => n + +l.qty * +l.price, 0) * 100) / 100; };
+export const quotes17 = {
+  qStaff(b) { if (!isStaff(this.me) || this.me.role === 'contractor') throw new Error('Only staff on this building can do this.'); const bl = this.s.buildings.find(x => x.id === b); if (!bl || !this.seesBuilding(bl)) throw new Error('Only staff on this building can do this.'); return bl; },
+  qInvite(r, cid) {
+    const c = this.s.contractors.find(x => x.id === cid); if (!c) throw new Error('Contractor not found.');
+    if (c.insurance_expiry && c.insurance_expiry < day(0)) throw new Error(`${c.name}'s insurance expired on ${fd(c.insurance_expiry)}. Choose another contractor or update it first.`);
+    this.s.quotes ??= []; if (this.s.quotes.some(q => q.request_id === r.id && q.contractor_id === cid)) return false;
+    this.s.quotes.push({ id: this.id('qt'), request_id: r.id, contractor_id: cid, status: 'Invited', amount: null, lines: [], note: null, valid_until: null, start_by: null, file_name: null, file_path: null, file_data: null, reason: null, invited_at: new Date().toISOString(), submitted_at: null, decided_at: null });
+    const b = this.s.buildings.find(x => x.id === r.building_id); this.cxTellCon(cid, `Quote request ${r.ref} at ${b?.name}: ${r.title}. Quotes due by ${fd(r.due_by)}.`); return true;
+  },
+  quoteRequest(b, f) {
+    const bl = this.qStaff(b);
+    if (String(f.title ?? '').trim().length < 3) throw new Error('Give the job a short title.');
+    if (String(f.scope ?? '').trim().length < 3) throw new Error('Describe the work to be quoted.');
+    if (!f.due_by || f.due_by < day(0)) throw new Error('Choose the date quotes are due, today or later.');
+    if (f.needed_by && f.needed_by < f.due_by) throw new Error('The job cannot be needed before the quotes are due.');
+    if (!f.contractors?.length) throw new Error('Choose at least one contractor to ask.');
+    this.s.quote_requests ??= []; this.s.quote_no = (this.s.quote_no ?? 1000) + 1;
+    const r = { id: this.id('qr'), building_id: b, ref: 'Q' + this.s.quote_no, title: f.title.trim(), scope: f.scope.trim(), heading: f.heading || 'Repairs and maintenance', schedule: f.schedule || null, task_id: f.task_id ?? null, needed_by: f.needed_by || null, due_by: f.due_by, status: 'Open', reason: null, po_id: null, created_by: this.me.id, created_at: new Date().toISOString(), closed_at: null };
+    for (const c of f.contractors) { const x = this.s.contractors.find(y => y.id === c); if (!x) throw new Error('Contractor not found.'); if (x.insurance_expiry && x.insurance_expiry < day(0)) throw new Error(`${x.name}'s insurance expired on ${fd(x.insurance_expiry)}. Choose another contractor or update it first.`); }
+    this.s.quote_requests.unshift(r); f.contractors.forEach(c => this.qInvite(r, c));
+    this.log('quote_requests', { id: r.id, building_id: b }, 'insert', null, { summary: `Asked ${f.contractors.length} contractor${f.contractors.length === 1 ? '' : 's'} to quote for ${r.title} (${r.ref}), due ${fd(r.due_by)}` }, b);
+    this.save('quote_requests'); this.save('quotes'); this.save('notifications'); void bl; return this.clone(r);
+  },
+  quoteInviteMore(req, cons) { const r = (this.s.quote_requests ?? []).find(x => x.id === req); if (!r) throw new Error('Quote request not found.'); this.qStaff(r.building_id); if (r.status !== 'Open') throw new Error('This quote request is closed.'); const n = (cons ?? []).filter(c => this.qInvite(r, c)).length; this.save('quotes'); this.save('notifications'); return n; },
+  quoteList(b) {
+    if (!isStaff(this.me) || this.me.role === 'contractor') return [];
+    return this.clone((this.s.quote_requests ?? []).filter(r => r.building_id === b).map(r => ({ ...r, by: this.s.people.find(p => p.id === r.created_by)?.short_name ?? null, po_ref: (this.s.purchase_orders ?? []).find(p => p.id === r.po_id)?.ref ?? null,
+      quotes: (this.s.quotes ?? []).filter(q => q.request_id === r.id).map(q => { const c = this.s.contractors.find(x => x.id === q.contractor_id); return { ...q, file_data: undefined, contractor: c?.name, trade: c?.trade, insurance_expiry: c?.insurance_expiry }; })
+        .sort((a, z) => (a.amount ?? 1e12) - (z.amount ?? 1e12) || String(a.contractor).localeCompare(String(z.contractor))) })));
+  },
+  quoteAccept(qid) {
+    const q = (this.s.quotes ?? []).find(x => x.id === qid); if (!q) throw new Error('Quote not found.');
+    const r = this.s.quote_requests.find(x => x.id === q.request_id); this.qStaff(r.building_id);
+    if (r.status !== 'Open') throw new Error('This quote request is closed.');
+    if (q.status !== 'Submitted') throw new Error('Only a quote that has been sent can be accepted.');
+    if (q.valid_until && q.valid_until < day(0)) throw new Error(`This quote expired on ${fd(q.valid_until)}. Ask the contractor to send it again.`);
+    const c = this.s.contractors.find(x => x.id === q.contractor_id), b = this.s.buildings.find(x => x.id === r.building_id), limit = 5000, now = new Date().toISOString();
+    this.s.purchase_orders ??= []; this.s.po_no = Math.max(this.s.po_no ?? 23600, ...this.s.purchase_orders.map(p => +p.ref || 0)) + 1;
+    const lines = q.lines?.length ? q.lines : [{ d: r.title, qty: 1, price: q.amount }], issued = q.amount <= limit;
+    const p = { id: this.id('po'), building_id: r.building_id, ref: String(this.s.po_no), lines, quote_ref: r.ref, invoice_to: null, task_id: r.task_id, contractor_id: q.contractor_id, scope: `${r.title}: ${r.scope}`.slice(0, 500), schedule: r.schedule, heading: r.heading, amount: q.amount, needed_by: r.needed_by,
+      status: issued ? 'Issued' : 'Awaiting approval', raised_by: this.me.id, decided_by: issued ? this.me.id : null, decided_at: issued ? now : null, reason: null, created_at: now, cx_sent: issued ? now : null, cx_status: issued ? 'New' : null, cx_pct: null, cx_updates: issued ? [{ at: now, by: 'JFM', status: 'New', note: `Works order issued to you from your quote ${r.ref}` }] : [], cx_photos: [] };
+    this.s.purchase_orders.push(p);
+    q.status = 'Accepted'; q.decided_at = now;
+    for (const y of this.s.quotes.filter(x => x.request_id === r.id && x.id !== qid && ['Invited', 'Submitted'].includes(x.status))) { y.status = 'Not chosen'; y.decided_at = now; this.cxTellCon(y.contractor_id, `Thank you for quoting for ${r.title} at ${b.name} (${r.ref}). JFM chose another quote this time.`); }
+    Object.assign(r, { status: 'Awarded', po_id: p.id, closed_at: now });
+    this.cxTellCon(q.contractor_id, issued ? `New works order ${p.ref} at ${b.name}: ${r.title}. ${gbp(p.amount)} + VAT. Your quote ${r.ref} was accepted.` : `Your quote for ${r.title} (${r.ref}) was chosen. The works order follows once it is approved.`);
+    this.log('quote_requests', { id: r.id, building_id: r.building_id }, 'update', null, { summary: `Accepted ${c?.name}'s quote for ${r.title} (${r.ref}), ${gbp(q.amount)} + VAT: works order ${p.ref} ${p.status.toLowerCase()}` }, r.building_id);
+    this.save('purchase_orders'); this.save('quotes'); this.save('quote_requests'); this.save('notifications'); return this.clone({ po: p, request: r.id });
+  },
+  quoteCancel(req, why) {
+    const r = (this.s.quote_requests ?? []).find(x => x.id === req); if (!r) throw new Error('Quote request not found.'); this.qStaff(r.building_id);
+    if (r.status !== 'Open') throw new Error('This quote request is closed.');
+    if (String(why ?? '').trim().length < 3) throw new Error('Say why the request is cancelled.');
+    const b = this.s.buildings.find(x => x.id === r.building_id); Object.assign(r, { status: 'Cancelled', reason: why.trim(), closed_at: new Date().toISOString() });
+    for (const y of this.s.quotes.filter(x => x.request_id === req && ['Invited', 'Submitted'].includes(x.status))) { y.status = 'Not chosen'; y.reason = 'Request cancelled'; this.cxTellCon(y.contractor_id, `Quote request ${r.ref} at ${b.name} (${r.title}) was cancelled: ${why.trim().slice(0, 100)}`); }
+    this.save('quote_requests'); this.save('quotes'); this.save('notifications');
+  },
+  cxQuotes() {
+    const c = this.cxMe();
+    return this.clone((this.s.quotes ?? []).filter(q => q.contractor_id === c.id).map(q => { const r = this.s.quote_requests.find(x => x.id === q.request_id), b = this.s.buildings.find(x => x.id === r.building_id);
+      return { ...q, file_data: undefined, ref: r.ref, title: r.title, scope: r.scope, due_by: r.due_by, needed_by: r.needed_by, req_status: r.status, b_name: b?.name, b_addr: b?.site?.address ?? b?.address ?? '', by: this.s.people.find(p => p.id === r.created_by)?.full_name }; })
+      .sort((a, z) => String(z.invited_at).localeCompare(String(a.invited_at))));
+  },
+  async cxQuoteSubmit(qid, f) {
+    const c = this.cxMe(), q = (this.s.quotes ?? []).find(x => x.id === qid && x.contractor_id === c.id); if (!q) throw new Error('Quote request not found.');
+    const r = this.s.quote_requests.find(x => x.id === q.request_id);
+    if (r.status !== 'Open') throw new Error('This quote request is closed.');
+    if (!['Invited', 'Submitted', 'Declined'].includes(q.status)) throw new Error('JFM has already decided on this quote.');
+    const tot = lineTotal(f.lines) ?? Math.round(+f.amount * 100) / 100; if (!(tot > 0)) throw new Error('Enter your price.');
+    if (f.valid_until && f.valid_until < day(0)) throw new Error('The quote cannot already have expired.');
+    const again = q.status === 'Submitted';
+    const data = f.file && f.file.size <= 700e3 ? await new Promise(res => { const x = new FileReader(); x.onload = () => res(x.result); x.onerror = () => res(null); x.readAsDataURL(f.file); }) : null;
+    Object.assign(q, { status: 'Submitted', amount: tot, lines: f.lines ?? [], note: String(f.note ?? '').trim() || null, valid_until: f.valid_until || null, start_by: f.start_by || null, reason: null, submitted_at: new Date().toISOString() });
+    if (f.file) Object.assign(q, { file_name: f.file.name, file_path: `${c.id}/quotes/${Date.now()}`, file_data: data });
+    this.cxTell({ building_id: r.building_id, raised_by: r.created_by }, `${c.name} ${again ? 'sent a new' : 'sent'} a quote for ${r.title} (${r.ref}): ${gbp(tot)} + VAT`, false, `/buildings/${r.building_id}`);
+    this.save('quotes'); this.save('notifications'); return this.clone({ ...q, file_data: undefined });
+  },
+  cxQuoteDecline(qid, why) {
+    const c = this.cxMe(), q = (this.s.quotes ?? []).find(x => x.id === qid && x.contractor_id === c.id); if (!q) throw new Error('Quote request not found.');
+    const r = this.s.quote_requests.find(x => x.id === q.request_id);
+    if (r.status !== 'Open' || !['Invited', 'Submitted'].includes(q.status)) throw new Error('This quote request is closed.');
+    if (String(why ?? '').trim().length < 3) throw new Error('Say why you cannot quote.');
+    Object.assign(q, { status: 'Declined', reason: why.trim(), decided_at: new Date().toISOString() });
+    this.cxTell({ building_id: r.building_id, raised_by: r.created_by }, `${c.name} will not quote for ${r.title} (${r.ref}): ${why.trim().slice(0, 100)}`, false, `/buildings/${r.building_id}`);
+    this.save('quotes'); this.save('notifications'); return this.clone({ ...q, file_data: undefined });
+  },
+  quoteFileData(path) { for (const q of this.s.quotes ?? []) if (q.file_path === path) return q.file_data ?? null; return null; },
 };

@@ -1,5 +1,5 @@
--- JFM V14 setup, part 20 of 28. Run the parts in order. This part runs as one step: if it fails, nothing in it is changed.
--- When it works, the result shows: Part 20 of 28 done
+-- JFM V14 setup, part 20 of 29. Run the parts in order. This part runs as one step: if it fails, nothing in it is changed.
+-- When it works, the result shows: Part 20 of 29 done
 begin;
 
 /* Splits money received from a flat across the funds it owes, in proportion to what it owes each; anything over goes
@@ -149,5 +149,5 @@ drop trigger if exists ledger_on_change on public.buildings;
 create trigger ledger_on_change after update of reserve on public.buildings for each row execute function public.ledger_on_change();
 
 commit;
-select 'Part 20 of 28 done' as result;
--- END OF PART 20 OF 28
+select 'Part 20 of 29 done' as result;
+-- END OF PART 20 OF 29

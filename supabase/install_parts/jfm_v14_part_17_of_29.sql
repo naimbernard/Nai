@@ -1,5 +1,5 @@
--- JFM V14 setup, part 17 of 28. Run the parts in order. This part runs as one step: if it fails, nothing in it is changed.
--- When it works, the result shows: Part 17 of 28 done
+-- JFM V14 setup, part 17 of 29. Run the parts in order. This part runs as one step: if it fails, nothing in it is changed.
+-- When it works, the result shows: Part 17 of 29 done
 begin;
 
 /* Records that the accountant has certified the year's accounts, keeping the figures as certified. */
@@ -186,5 +186,5 @@ create policy cl_read on public.commercial_leases for select to authenticated us
 grant select on public.commercial_leases to authenticated;
 
 commit;
-select 'Part 17 of 28 done' as result;
--- END OF PART 17 OF 28
+select 'Part 17 of 29 done' as result;
+-- END OF PART 17 OF 29

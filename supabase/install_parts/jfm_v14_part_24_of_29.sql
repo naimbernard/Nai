@@ -1,5 +1,5 @@
--- JFM V14 setup, part 24 of 28. Run the parts in order. This part runs as one step: if it fails, nothing in it is changed.
--- When it works, the result shows: Part 24 of 28 done
+-- JFM V14 setup, part 24 of 29. Run the parts in order. This part runs as one step: if it fails, nothing in it is changed.
+-- When it works, the result shows: Part 24 of 29 done
 begin;
 
 /* The invoice, as before, but not on a declined job. */
@@ -133,5 +133,5 @@ drop trigger if exists cx_invoice_news on public.invoices;
 create trigger cx_invoice_news after update of status on public.invoices for each row execute function public.cx_invoice_news();
 
 commit;
-select 'Part 24 of 28 done' as result;
--- END OF PART 24 OF 28
+select 'Part 24 of 29 done' as result;
+-- END OF PART 24 OF 29

@@ -2,7 +2,7 @@ import { emailDraft } from '../shared/email-draft';
 import { DataApi } from './api';
 import { cxAwaitingOrders, cxImpl, cxSeed, installCx } from './demo-cx';
 import { chargeFor, lineFor, seedSchedules, setYearEndIn, unitCodeOf } from './demo-sched';
-import { cx17 } from './demo-cx17';
+import { cx17, quotes17 } from './demo-cx17';
 import { demoLedger, trialOf, statusOf, unitFundsOf, closingLines, grPreview } from './demo-ledger';
 import { Fund, fundName, QUARTER_DAYS, CommercialLease, YearEndFigures, YearEndAccount, Demand, DemandRow, DemandSettings, r2d, yeMonth, checkSplits, invParts, AccFigs, AccountsVersion, Activity, LedgerCheck, Contract, Complaint, Asset, Assign, BankAccount, BoardNotice, Client, Email, NoticeRead, StaffLink, BankTx, Contractor, ManualPayment, Reconciliation, Invoice, LIMIT, Letter, MONEY, PurchaseOrder, yearEndOf, Building, BudgetLine, BuildingFacts, ComplianceItem, Doc, isStaff, isTop, KeyDate, NewTask, Profile, Table, Task, TaskFile, TaskNote, TaskStep, Unit } from './models';
 import { fmtDate } from '../shared/format';
@@ -1053,6 +1053,15 @@ export class DemoApi extends DataApi {
   async cxReassign(...a: any[]): Promise<any> { return (cx17 as any).cxReassign.apply(this, a); }
   async cxChecks(): Promise<number> { return (cx17 as any).cxChecks.apply(this); }
   async cxFile(path: string): Promise<string | null> { return (cx17 as any).cxFileData.apply(this, [path]); }
+  /* V17.1: quote requests (demo-cx17.ts). */
+  async quoteList(...a: any[]): Promise<any[]> { return (quotes17 as any).quoteList.apply(this, a); }
+  async quoteRequest(...a: any[]): Promise<any> { return (quotes17 as any).quoteRequest.apply(this, a); }
+  async quoteInviteMore(...a: any[]): Promise<number> { return (quotes17 as any).quoteInviteMore.apply(this, a); }
+  async quoteAccept(...a: any[]): Promise<any> { return (quotes17 as any).quoteAccept.apply(this, a); }
+  async quoteCancel(...a: any[]): Promise<void> { return (quotes17 as any).quoteCancel.apply(this, a); }
+  async cxQuotes(): Promise<any[]> { return (quotes17 as any).cxQuotes.apply(this); }
+  async cxQuoteSubmit(...a: any[]): Promise<any> { return (quotes17 as any).cxQuoteSubmit.apply(this, a); }
+  async cxQuoteDecline(...a: any[]): Promise<any> { return (quotes17 as any).cxQuoteDecline.apply(this, a); }
   async cxSeen(...a: any[]): Promise<any> { return (cxImpl as any).cxSeen.apply(this, a); }
   async cxProgress(...a: any[]): Promise<any> { return (cx17 as any).cxProgress.apply(this, a); }
   async cxInvoice(...a: any[]): Promise<any> { (this as any).cxInvoiceOld = (cxImpl as any).cxInvoice; return (cx17 as any).cxInvoice17.apply(this, a); }
@@ -1063,6 +1072,7 @@ export class DemoApi extends DataApi {
 
 /* V17: the contractor job flow helpers, without replacing the class's own methods. */
 Object.keys(cx17).forEach(k => { if (!(k in (DemoApi.prototype as any))) (DemoApi.prototype as any)[k] = (cx17 as any)[k]; });
+Object.keys(quotes17).forEach(k => { if (!(k in (DemoApi.prototype as any))) (DemoApi.prototype as any)[k] = (quotes17 as any)[k]; });
 
 /* Demo files live in this browser's IndexedDB until the live database is connected. */
 function idb(): Promise<IDBDatabase> {

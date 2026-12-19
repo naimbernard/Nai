@@ -1,5 +1,5 @@
--- JFM V14 setup, part 6 of 28. Run the parts in order. This part runs as one step: if it fails, nothing in it is changed.
--- When it works, the result shows: Part 6 of 28 done
+-- JFM V14 setup, part 6 of 29. Run the parts in order. This part runs as one step: if it fails, nothing in it is changed.
+-- When it works, the result shows: Part 6 of 29 done
 begin;
 
 do $$ begin
@@ -210,5 +210,5 @@ drop policy if exists notices_write on public.notices;
 create policy notices_write on public.notices for all to authenticated using (public.can_edit_building(building_id)) with check (public.can_edit_building(building_id) and org_id = public.my_org());
 
 commit;
-select 'Part 6 of 28 done' as result;
--- END OF PART 6 OF 28
+select 'Part 6 of 29 done' as result;
+-- END OF PART 6 OF 29

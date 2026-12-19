@@ -16,7 +16,7 @@ const daysTo = (d: string | null | undefined) => d ? Math.round((Date.parse(d.sl
 const exp = (d: string | null | undefined): [string, string] => { const n = daysTo(d); return n == null ? ['Not recorded', 'warn'] : n < 0 ? [`Expired ${fd(d)}`, 'bad'] : n <= 30 ? [`Expires in ${n} day${n === 1 ? '' : 's'}`, 'warn'] : [`Valid to ${fd(d)}`, 'ok']; };
 const STEPS = ['New', 'Accepted', 'Visit booked', 'On site', 'Job done', 'Invoiced', 'Approved', 'Paid'];
 const KINDS = [{ v: 'before', t: 'Before' }, { v: 'after', t: 'After (finished work)' }, { v: 'certificate', t: 'Certificate or report' }, { v: 'other', t: 'Other' }];
-type Tab = 'jobs' | 'done' | 'invoices' | 'messages' | 'company';
+type Tab = 'jobs' | 'quotes' | 'done' | 'invoices' | 'messages' | 'company';
 
 /** V17: the contractor's own account, rebuilt in the platform's own style. Jobs with their access details, the full job
  * flow (accept or decline, book the visit, progress, photos, sign off, invoice), invoices from approval to payment,
@@ -53,8 +53,10 @@ type Tab = 'jobs' | 'done' | 'invoices' | 'messages' | 'company';
           <button class="tile" (click)="tab.set('jobs')"><span>Next visit</span><b class="sm">{{ nextVisit() ? ft(nextVisit()!) : 'None booked' }}</b></button>
           <button class="tile" (click)="tab.set('invoices')"><span>Waiting for payment</span><b>{{ gbp(owed()) }}</b></button>
         </div>
+        @if (toPrice().length && tab() !== 'quotes') { <button class="card tip qtip" (click)="tab.set('quotes')"><b>{{ toPrice().length }} quote request{{ toPrice().length === 1 ? '' : 's' }} to price</b><span class="small">The next is due {{ fd(toPrice()[0].due_by) }}. Open</span></button> }
         <ion-segment [value]="tab()" (ionChange)="tab.set($any($event.detail.value))" scrollable>
           <ion-segment-button value="jobs">Jobs ({{ open().length }})</ion-segment-button>
+          <ion-segment-button value="quotes">Quotes{{ toPrice().length ? ' (' + toPrice().length + ')' : '' }}</ion-segment-button>
           <ion-segment-button value="done">Finished ({{ done().length }})</ion-segment-button>
           <ion-segment-button value="invoices">Invoices</ion-segment-button>
           <ion-segment-button value="messages">Messages</ion-segment-button>
@@ -161,6 +163,41 @@ type Tab = 'jobs' | 'done' | 'invoices' | 'messages' | 'company';
                 @if (invFor(p); as v) { <div class="small muted">Invoice {{ v.inv_no }}: {{ invState(v) }}</div> }</div><b>{{ gbp(p.amount) }}</b></div></div>
             } @empty { <section class="card muted">Nothing finished yet.</section> }
           }
+          @case ('quotes') {
+            @for (q of quotes(); track q.id) {
+              <div class="card job" [class.on]="qSel() === q.id" [class.fresh]="q.status === 'Invited' && q.req_status === 'Open'">
+                <button class="jhead" (click)="qPick(q)">
+                  <div><b>{{ q.title }}</b> <span class="muted small">{{ q.ref }}</span> <span [class]="'pill ' + qTone(q)">{{ qLabel(q) }}</span>
+                    <div class="small muted">{{ q.b_name }} · quotes due {{ fd(q.due_by) }}{{ q.needed_by ? ' · job needed by ' + fd(q.needed_by) : '' }}</div></div>
+                  @if (q.amount != null && q.status !== 'Declined') { <div class="amt"><b>{{ gbp(q.amount) }}</b><span class="small muted">+ VAT</span></div> }
+                </button>
+                @if (qSel() === q.id) {
+                  <div class="jbody">
+                    <p class="scope">{{ q.scope }}</p>
+                    <p class="small muted">{{ q.b_addr }}{{ q.by ? ' · asked by ' + q.by : '' }}</p>
+                    @if (q.reason) { <p class="small muted">{{ q.reason }}</p> }
+                    @if (q.req_status === 'Open' && ['Invited', 'Submitted', 'Declined'].includes(q.status)) {
+                      <h4>{{ q.status === 'Submitted' ? 'Change your quote' : 'Your quote' }}</h4>
+                      @if (qf.itemise) {
+                        @for (l of qf.lines; track $index; let i = $index) {
+                          <div class="qline"><ion-input label="Item" labelPlacement="stacked" [(ngModel)]="l.d" /><ion-input label="Qty" labelPlacement="stacked" type="number" min="1" [(ngModel)]="l.qty" /><ion-input label="Price each £" labelPlacement="stacked" type="number" min="0" [(ngModel)]="l.price" /><ion-button fill="clear" size="small" (click)="qf.lines.splice(i, 1)">Remove</ion-button></div>
+                        }
+                        <div class="actions"><ion-button size="small" fill="outline" (click)="qf.lines.push({ d: '', qty: 1, price: 0 })">Add item</ion-button><span class="small">Total {{ gbp(qTotal()) }} + VAT</span></div>
+                      } @else {
+                        <ion-input label="Your price, excluding VAT (£)" labelPlacement="stacked" type="number" min="1" [(ngModel)]="qf.amount" />
+                      }
+                      <ion-button size="small" fill="clear" (click)="qItemise()">{{ qf.itemise ? 'Give one price instead' : 'Break the price into items' }}</ion-button>
+                      <div class="grid2"><ion-input label="Quote valid until" labelPlacement="stacked" type="date" [min]="today" [(ngModel)]="qf.valid_until" /><ion-input label="Can start from" labelPlacement="stacked" type="date" [min]="today" [(ngModel)]="qf.start_by" /></div>
+                      <ion-textarea label="Notes for JFM" labelPlacement="stacked" placeholder="What is included, exclusions, access needed" [(ngModel)]="qf.note" [autoGrow]="true" maxlength="1000" />
+                      <label class="file">Quote PDF (optional)<input type="file" accept="application/pdf,.pdf,image/*" (change)="qf.file = $any($event.target).files?.[0] ?? null"></label>
+                      <div class="actions"><ion-button (click)="qSend(q)" [disabled]="busy()">{{ q.status === 'Submitted' ? 'Send new quote' : 'Send quote' }}</ion-button>
+                        @if (q.status !== 'Declined') { <ion-button fill="outline" color="medium" (click)="qDecline(q)" [disabled]="busy()">Cannot quote</ion-button> }</div>
+                    } @else if (q.status === 'Accepted') { <p>JFM accepted this quote. The works order is in your jobs.</p> }
+                  </div>
+                }
+              </div>
+            } @empty { <p class="muted card">No quote requests yet. When JFM asks you to price a job it appears here, with an alert.</p> }
+          }
           @case ('invoices') {
             <section class="card">
               <h2>Your invoices</h2>
@@ -215,6 +252,9 @@ type Tab = 'jobs' | 'done' | 'invoices' | 'messages' | 'company';
     </main>
   </ion-content>`,
   styles: [`
+    .qtip { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; text-align: left; border: 0; cursor: pointer; }
+    .jbody { padding: 0 14px 14px; } .jbody h4 { margin: 14px 0 4px; }
+    .qline { display: grid; grid-template-columns: 2fr 70px 1fr auto; gap: 8px; align-items: end; }
     :host { --lime: #9DC33C; --char: #3A3E42; }
     .head { position: sticky; top: 0; z-index: 5; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 18px; background: var(--char); color: #fff; border-bottom: 4px solid var(--lime); }
     .brand { font: 700 18px var(--head, Montserrat, sans-serif); } .brand span { color: var(--lime); } .brand small { display: block; font: 400 12.5px var(--body, inherit); opacity: .8; margin-top: 2px; }
@@ -259,6 +299,9 @@ export class CxPortalPage implements OnInit, OnDestroy {
   readonly d = signal<any | null>(null); readonly err = signal(''); readonly busy = signal(false);
   readonly tab = signal<Tab>('jobs'); readonly sel = signal<string | null>(null); readonly mode = signal<'visit' | 'progress' | 'photos' | 'done'>('visit');
   readonly bell = signal(false); readonly alertMsg = signal('');
+  readonly quotes = signal<any[]>([]); readonly qSel = signal<string | null>(null);
+  readonly toPrice = computed(() => this.quotes().filter(q => q.req_status === 'Open' && q.status === 'Invited').sort((a, z) => String(a.due_by).localeCompare(String(z.due_by))));
+  qf: { amount: number | string; itemise: boolean; lines: { d: string; qty: number; price: number }[]; note: string; valid_until: string; start_by: string; file: File | null } = { amount: '', itemise: false, lines: [], note: '', valid_until: '', start_by: '', file: null };
   readonly orders = computed<any[]>(() => this.d()?.orders ?? []);
   readonly open = computed(() => this.orders().filter(p => p.status === 'Issued').sort((a, z) => (a.cx_status === 'New' ? 0 : 1) - (z.cx_status === 'New' ? 0 : 1) || String(a.needed_by ?? '9').localeCompare(String(z.needed_by ?? '9'))));
   readonly done = computed(() => this.orders().filter(p => p.status !== 'Issued'));
@@ -281,7 +324,7 @@ export class CxPortalPage implements OnInit, OnDestroy {
   private editing() { const a = document.activeElement as HTMLElement | null; return !!a && /INPUT|TEXTAREA|SELECT/.test(a.tagName) || this.busy(); }
   async load(first = false) {
     try {
-      const d = await this.api.cxPortal(); this.d.set(d); this.err.set('');
+      const [d, q] = await Promise.all([this.api.cxPortal(), this.api.cxQuotes().catch(() => this.quotes())]); this.d.set(d); this.quotes.set(q); this.err.set('');
       if (first) {
         const c = d.c, x = c.details ?? {};
         this.co = { contact: x.contact ?? '', phone: c.phone ?? '', email: c.email ?? '' };
@@ -313,6 +356,27 @@ export class CxPortalPage implements OnInit, OnDestroy {
   }
   label(p: any) { return p.cx_status === 'New' ? 'New, please accept' : p.cx_status === 'Scheduled' ? 'Visit booked' : p.cx_status === 'Completed' ? 'Done, send invoice' : p.cx_status ?? p.status; }
   tone(p: any) { return p.cx_status === 'New' ? 'info' : p.cx_status === 'Declined' ? 'bad' : p.cx_status === 'Completed' ? 'ok' : p.cx_status === 'Waiting for parts' ? 'warn' : ''; }
+  qLabel(q: any) { return q.req_status === 'Cancelled' && q.status !== 'Declined' ? 'Request cancelled' : q.status === 'Invited' ? (q.due_by < this.today ? 'Overdue' : 'To price') : q.status === 'Submitted' ? 'Sent, waiting' : q.status; }
+  qTone(q: any) { return q.status === 'Accepted' ? 'success' : q.status === 'Submitted' ? 'info' : q.status === 'Invited' && q.req_status === 'Open' ? 'warning' : 'muted'; }
+  qPick(q: any) {
+    this.qSel.set(this.qSel() === q.id ? null : q.id);
+    const lines = (q.lines ?? []).map((l: any) => ({ ...l }));
+    this.qf = { amount: q.amount ?? '', itemise: lines.length > 0, lines, note: q.note ?? '', valid_until: q.valid_until ?? '', start_by: q.start_by ?? '', file: null };
+  }
+  qItemise() { this.qf.itemise = !this.qf.itemise; if (this.qf.itemise && !this.qf.lines.length) this.qf.lines = [{ d: '', qty: 1, price: +this.qf.amount || 0 }]; }
+  qTotal() { return Math.round(this.qf.lines.reduce((n, l) => n + (+l.qty || 0) * (+l.price || 0), 0) * 100) / 100; }
+  async qSend(q: any) {
+    const amt = this.qf.itemise ? this.qTotal() : Math.round((+this.qf.amount || 0) * 100) / 100;
+    if (!(amt > 0)) { this.ui.say('Enter your price.', true); return; }
+    if (!await this.ui.sure(`Send your quote for ${q.title}?`, [['Job', `${q.title} (${q.ref})`], ['Where', q.b_name], ['Price', `${gbp(amt)} + VAT`], ['Valid until', this.qf.valid_until ? fd(this.qf.valid_until) : 'Not given'], ['Then', 'JFM sees it straight away, next to the other quotes. You hear when they decide.']], 'Yes, send')) return;
+    const f = this.qf;
+    if (await this.act('Quote sent. JFM has been told.', () => this.api.cxQuoteSubmit(q.id, { amount: amt, lines: f.itemise ? f.lines.map(l => ({ d: l.d, qty: +l.qty, price: +l.price })) : [], note: f.note, valid_until: f.valid_until || null, start_by: f.start_by || null, file: f.file }))) this.qSel.set(null);
+  }
+  async qDecline(q: any) {
+    const why = await this.ui.ask('Cannot quote?', 'JFM is told, so they can ask someone else. Say why in a few words.', { placeholder: 'e.g. Fully booked until March' }, 'Tell JFM');
+    if (!why) return;
+    if (await this.act('JFM has been told.', () => this.api.cxQuoteDecline(q.id, why))) this.qSel.set(null);
+  }
   private async act(msg: string, fn: () => Promise<unknown>) {
     this.busy.set(true);
     try { const r = await this.ui.run(fn, msg); if (r !== undefined) await this.load(); return r !== undefined; } finally { this.busy.set(false); }

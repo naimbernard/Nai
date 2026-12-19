@@ -161,4 +161,13 @@ export abstract class DataApi {
   abstract cxChecks(): Promise<number>;
   /** A job photo or compliance document: a link to open it (or the demo's data), or null if it was not kept. */
   abstract cxFile(path: string): Promise<string | null>;
+  /** V17.1: quote requests. */
+  abstract quoteList(buildingId: string): Promise<any[]>;
+  abstract quoteRequest(buildingId: string, f: { title: string; scope: string; heading: string; schedule?: string | null; needed_by?: string | null; due_by: string; contractors: string[]; task_id?: string | null }): Promise<any>;
+  abstract quoteInviteMore(requestId: string, contractors: string[]): Promise<number>;
+  abstract quoteAccept(quoteId: string): Promise<any>;
+  abstract quoteCancel(requestId: string, why: string): Promise<void>;
+  abstract cxQuotes(): Promise<any[]>;
+  abstract cxQuoteSubmit(quoteId: string, f: { amount: number; lines: { d: string; qty: number; price: number }[]; note: string; valid_until: string | null; start_by: string | null; file: File | null }): Promise<any>;
+  abstract cxQuoteDecline(quoteId: string, why: string): Promise<any>;
 }

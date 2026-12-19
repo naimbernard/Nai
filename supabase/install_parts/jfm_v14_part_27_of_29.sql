@@ -1,58 +1,6 @@
--- JFM V14 setup, part 25 of 28. Run the parts in order. This part runs as one step: if it fails, nothing in it is changed.
--- When it works, the result shows: Part 25 of 28 done
+-- JFM V14 setup, part 27 of 29. Run the parts in order. This part runs as one step: if it fails, nothing in it is changed.
+-- When it works, the result shows: Part 27 of 29 done
 begin;
-
-/* The contractor's own account in one read: now with each open job's access details and the invoices' progress. */
-create or replace function public.cx_portal() returns jsonb language plpgsql stable security definer set search_path = public as $$
-declare c uuid := public.my_contractor();
-begin
-  if c is null then raise exception 'Only contractor accounts can do this.'; end if;
-  return jsonb_build_object(
-    'c', (select to_jsonb(x) - 'details' || jsonb_build_object('details', coalesce(x.details, '{}'::jsonb) - 'warned') from public.contractors x where x.id = c),
-    'me', (select jsonb_build_object('id', p.id, 'full_name', p.full_name, 'short_name', p.short_name, 'email', p.email, 'phone', p.phone) from public.profiles p where p.id = auth.uid()),
-    'orders', coalesce((select jsonb_agg(to_jsonb(o) || jsonb_build_object('b_name', b.name, 'b_addr', coalesce(b.site->>'address', b.address, ''),
-        'b_site', case when o.status = 'Issued' and coalesce(o.cx_status, 'New') <> 'Declined' then jsonb_strip_nulls(jsonb_build_object('access', b.site->>'access', 'parking', b.site->>'parking', 'contacts', b.site->>'contacts', 'notes', b.site->>'notes')) end,
-        'issued_by', (select jsonb_build_object('name', p.full_name, 'phone', p.phone, 'email', p.email) from public.profiles p where p.id = coalesce(o.decided_by, o.raised_by)))
-        order by o.created_at desc)
-       from public.purchase_orders o join public.buildings b on b.id = o.building_id where o.contractor_id = c and (o.cx_sent is not null or o.status in ('Issued','Invoiced'))), '[]'::jsonb),
-    'invoices', coalesce((select jsonb_agg(jsonb_build_object('id', v.id, 'po_id', v.po_id, 'inv_no', v.inv_no, 'amount', v.amount, 'date', v.date, 'status', v.status, 'reason', v.reason,
-        'decided_at', v.decided_at, 'paid_on', v.paid_on, 'file_name', v.file_name, 'created_at', v.created_at) order by v.created_at desc)
-       from public.invoices v where v.contractor_id = c and v.from_contractor), '[]'::jsonb),
-    'msgs', coalesce((select jsonb_agg(to_jsonb(m) order by m.at) from public.cx_msgs m where m.contractor_id = c), '[]'::jsonb),
-    'notes', coalesce((select jsonb_agg(to_jsonb(n) order by n.created_at desc) from (select * from public.notifications where to_id = auth.uid() order by created_at desc limit 40) n), '[]'::jsonb),
-    'alerts', exists (select 1 from public.push_subscriptions where profile_id = auth.uid()));
-end $$;
-
-/* Alerts when the app is closed now go to contractors by email as well (send-push sends it when email is connected). */
-create or replace function public.push_notify() returns trigger language plpgsql security definer set search_path = public as $$
-declare c public.push_config;
-begin
-  if not exists (select 1 from public.push_subscriptions where profile_id = new.to_id)
-     and not exists (select 1 from public.profiles where id = new.to_id and role::text = 'contractor' and coalesce(email, '') like '%@%') then return new; end if;
-  select * into c from public.push_config where id = 1; if c.fn_url is null then return new; end if;
-  begin
-    execute 'select net.http_post(url := $1, body := $2, headers := $3)'
-      using c.fn_url, jsonb_build_object('notification_id', new.id), jsonb_build_object('Content-Type', 'application/json', 'x-hook-secret', c.hook_secret);
-  exception when others then null;
-  end;
-  return new;
-end $$;
-
-grant execute on function public.cx_progress(uuid, text, text, int), public.cx_decline(uuid, text), public.cx_book(uuid, timestamptz, text), public.cx_add_file(uuid, text, text, text),
-  public.cx_done(uuid, text, text), public.cx_invoice(uuid, text, date, numeric, text, text, text), public.cx_compliance(jsonb, jsonb, jsonb), public.cx_reassign(uuid, uuid),
-  public.cx_checks(), public.cx_portal() to authenticated;
-
--- Every morning where the database runs scheduled jobs; otherwise when staff or contractors open the app.
-do $$ begin
-  if exists (select 1 from pg_extension where extname = 'pg_cron') then
-    perform cron.unschedule('jfm-contractor-checks') where exists (select 1 from cron.job where jobname = 'jfm-contractor-checks');
-    perform cron.schedule('jfm-contractor-checks', '10 7 * * *', 'select public.cx_checks()');
-  end if;
-exception when others then null; end $$;
-
--- ===== seed.sql =====
--- Demo data, the same fictional buildings and figures as V13. People are created by scripts/demo-users.mjs.
-insert into public.organisations (id, name) values ('00000000-0000-0000-0000-00000000a001', 'JFM Management') on conflict do nothing;
 
 insert into public.clients (id, org_id, name, kind) values
  ('00000000-0000-0000-0000-0000000c0001','00000000-0000-0000-0000-00000000a001','Saffron Square RMC Ltd','Residents management company'),
@@ -126,6 +74,53 @@ from b, items on conflict do nothing;
 
 update public.compliance set due = null where item = 'Fire door inspection' and building_id = '00000000-0000-0000-0000-0000000b0000';
 
+with a(k, name, cat, loc, make, months, con) as (values
+ (0,'Passenger lift','Lift','Core A, all floors','Otis Gen2',12,'Northway Lifts'),(1,'Fire alarm system','Fire safety','Panel in main lobby','Gent Vigilon',6,'Sentinel Fire'),
+ (2,'Emergency lighting','Fire safety','All stairwells and corridors','Mixed',12,'Sentinel Fire'),(3,'Smoke ventilation (AOV)','Fire safety','Top of each stairwell','SE Controls',12,'Sentinel Fire'),
+ (4,'Door entry system','Security and access','Main entrance','Comelit',12,'Secure Access Ltd'),(5,'Booster pump set','Heating and water','Basement plant room','Grundfos',12,'Aqua Services'),
+ (6,'CCTV','Security and access','Entrance, car park, bin store','Hikvision',12,'Secure Access Ltd'),(7,'Car park gate','Security and access','Car park entrance','FAAC',6,'Gatekeepers UK')),
+     b as (select id, units_count, (right(id::text,1))::int as i from public.buildings where org_id = '00000000-0000-0000-0000-00000000a001')
+insert into public.assets (org_id, building_id, name, category, location, make, installed, last_service, interval_months, contractor, condition)
+select '00000000-0000-0000-0000-00000000a001', b.id, a.name, a.cat, a.loc, a.make, make_date(2008 + ((b.i + a.k) % 12), 1 + a.k % 9, 1),
+       current_date - (((b.i*41) % 200) + 40) - (a.k % 4) * (a.months/4) * 30, a.months, a.con,
+       (array['Good','Good','Fair','Good','Poor'])[1 + ((b.i + a.k) % 5)]
+from b, a where a.k <> 0 or b.units_count > 30;
+
+with d(k, what, plus) as (values (0,'Buildings insurance renewal',12),(1,'Budget to leaseholders',60),(2,'Service charge year end',113),(3,'AGM',40)),
+     b as (select id, (right(id::text,1))::int as i from public.buildings where org_id = '00000000-0000-0000-0000-00000000a001')
+insert into public.key_dates (org_id, building_id, what, date, every)
+select '00000000-0000-0000-0000-00000000a001', b.id, d.what, current_date + d.plus + b.i * 9, 'year' from b, d;
+
+update public.buildings b set site = jsonb_build_object(
+  'address', (10 + (right(b.id::text,1))::int * 7) || ' ' || split_part(b.name,' ',1) || ' Road, London',
+  'bins', (array['Monday','Tuesday','Wednesday','Thursday','Friday'])[1 + (right(b.id::text,1))::int % 5] || ' morning',
+  'meters', 'Ground floor plant room', 'stopcock', 'Basement plant room, left of the door', 'alarm', 'Main entrance lobby',
+  'assembly', 'Front car park', 'parking', 'Residents only, permits required')
+where org_id = '00000000-0000-0000-0000-00000000a001' and site = '{}'::jsonb;
+
+-- V14 alpha 3: demo contact details for every flat (fictional)
+update public.units u set details = jsonb_build_object(
+  'lh_phone', '07700 9' || lpad(((u.unit::int * 37 + length(u.leaseholder)) % 100000)::text, 5, '0'),
+  'lh_email', lower(coalesce(u.leaseholder,'owner')) || '.flat' || u.unit || '@example.com',
+  'lh_addr', case when u.tenant is not null then (12 + u.unit::int) || ' Elm Grove, London' else '' end,
+  't_phone', case when u.tenant is not null then '07700 8' || lpad(((u.unit::int * 53) % 100000)::text, 5, '0') else '' end,
+  't_email', case when u.tenant is not null then lower(u.tenant) || '.flat' || u.unit || '@example.com' else '' end,
+  'occ', 1 + (u.unit::int % 4),
+  'help', case when u.unit::int % 13 = 0 then 'yes' else 'no' end,
+  'help_note', case when u.unit::int % 13 = 0 then 'Uses a wheelchair. Needs help on the stairs.' else '' end,
+  'ec_name', 'Contact for flat ' || u.unit, 'ec_rel', (array['Daughter','Son','Partner','Friend'])[1 + u.unit::int % 4],
+  'ec_phone', '07700 7' || lpad(((u.unit::int * 71) % 100000)::text, 5, '0'))
+where u.org_id = '00000000-0000-0000-0000-00000000a001' and u.details = '{}'::jsonb;
+
+-- V14 alpha 4: contractors, previous years' accounts, invoices and orders (all fictional)
+insert into public.contractors (org_id, name, trade, email, phone, insurance_expiry) values
+ ('00000000-0000-0000-0000-00000000a001','Northway Lifts','Lifts','jobs@northwaylifts.example','020 7946 0101', current_date + 200),
+ ('00000000-0000-0000-0000-00000000a001','Sentinel Fire','Fire safety','service@sentinelfire.example','020 7946 0102', current_date + 20),
+ ('00000000-0000-0000-0000-00000000a001','ClearFlow Drainage','Drainage','office@clearflow.example','020 7946 0103', current_date + 300),
+ ('00000000-0000-0000-0000-00000000a001','Brightside Cleaning','Cleaning','team@brightside.example','020 7946 0104', current_date + 150),
+ ('00000000-0000-0000-0000-00000000a001','Secure Access Ltd','Security and access','help@secureaccess.example','020 7946 0105', current_date - 10)
+on conflict do nothing;
+
 commit;
-select 'Part 25 of 28 done' as result;
--- END OF PART 25 OF 28
+select 'Part 27 of 29 done' as result;
+-- END OF PART 27 OF 29

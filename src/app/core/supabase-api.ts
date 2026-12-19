@@ -284,6 +284,17 @@ export class SupabaseApi extends DataApi {
   }
   cxReassign(po: string, cid: string) { return this.must<any>(this.sb.rpc('cx_reassign', { po, cid })); }
   cxChecks() { return this.must<number>(this.sb.rpc('cx_checks')).catch(() => 0); }
+  quoteList(b: string) { return this.must<any[]>(this.sb.rpc('quote_list', { b })).then(r => r ?? []); }
+  quoteRequest(b: string, f: any) { return this.must<any>(this.sb.rpc('quote_request_create', { b, title: f.title, scope: f.scope, heading: f.heading, sched: f.schedule ?? null, needed: f.needed_by || null, due: f.due_by, cons: f.contractors, task: f.task_id ?? null })); }
+  quoteInviteMore(req: string, cons: string[]) { return this.must<number>(this.sb.rpc('quote_invite_more', { req, cons })); }
+  quoteAccept(q: string) { return this.must<any>(this.sb.rpc('quote_accept', { q })); }
+  async quoteCancel(req: string, why: string) { await this.must(this.sb.rpc('quote_cancel', { req, why })); }
+  cxQuotes() { return this.must<any[]>(this.sb.rpc('cx_quotes')).then(r => r ?? []); }
+  async cxQuoteSubmit(q: string, f: any) {
+    const fpath = f.file ? await this.cxUpload('quotes', f.file) : null;
+    return this.must<any>(this.sb.rpc('cx_quote_submit', { q, amt: f.amount, items: f.lines ?? [], msg: f.note ?? '', valid: f.valid_until || null, start_on: f.start_by || null, fname: f.file?.name ?? null, fpath }));
+  }
+  cxQuoteDecline(q: string, why: string) { return this.must<any>(this.sb.rpc('cx_quote_decline', { q, why })); }
   async cxFile(path: string) { const { data } = await this.sb.storage.from('v14-contractor-invoices').createSignedUrl(path, 600); return data?.signedUrl ?? null; }
   async verifyLedger() { const r = await this.must<LedgerCheck[]>(this.sb.rpc('verify_ledger')); return r[0] ?? { entries: 0, intact: true, broken_at: null, last_at: null }; }
   /** One live channel for the whole app. Supabase returns the same channel for the same name, and a channel
@@ -294,7 +305,7 @@ export class SupabaseApi extends DataApi {
     this.liveCbs.add(cb);
     if (!this.live) {
       const ch = this.sb.channel('jfm-live');
-      for (const table of ['tasks', 'task_steps', 'task_notes', 'buildings', 'building_staff', 'units', 'assets', 'key_dates', 'compliance', 'inspections', 'documents', 'letters', 'invoices', 'purchase_orders', 'contractors', 'budget_lines', 'accounts_versions', 'bank_accounts', 'bank_tx', 'manual_payments', 'reconciliations', 'notifications', 'profiles', 'clients', 'emails', 'notices', 'notice_reads']) {
+      for (const table of ['tasks', 'task_steps', 'task_notes', 'buildings', 'building_staff', 'units', 'assets', 'key_dates', 'compliance', 'inspections', 'documents', 'letters', 'invoices', 'purchase_orders', 'contractors', 'budget_lines', 'accounts_versions', 'bank_accounts', 'bank_tx', 'manual_payments', 'reconciliations', 'notifications', 'profiles', 'clients', 'emails', 'notices', 'notice_reads', 'quotes', 'quote_requests']) {
         ch.on('postgres_changes', { event: '*', schema: 'public', table }, () => this.liveCbs.forEach(f => f(table)));
       }
       ch.subscribe(); this.live = ch;

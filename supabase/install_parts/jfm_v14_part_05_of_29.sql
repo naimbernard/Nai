@@ -1,5 +1,5 @@
--- JFM V14 setup, part 5 of 28. Run the parts in order. This part runs as one step: if it fails, nothing in it is changed.
--- When it works, the result shows: Part 5 of 28 done
+-- JFM V14 setup, part 5 of 29. Run the parts in order. This part runs as one step: if it fails, nothing in it is changed.
+-- When it works, the result shows: Part 5 of 29 done
 begin;
 
 create table if not exists public.manual_payments (
@@ -191,5 +191,5 @@ grant select, insert, update, delete on public.bank_accounts, public.bank_tx, pu
 grant execute on function public.platform_balance(uuid, date) to authenticated;
 
 commit;
-select 'Part 5 of 28 done' as result;
--- END OF PART 5 OF 28
+select 'Part 5 of 29 done' as result;
+-- END OF PART 5 OF 29

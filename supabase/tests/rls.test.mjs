@@ -8,7 +8,7 @@ create schema auth; create table auth.users(id uuid primary key, email text);
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true),'')::uuid $$;
 create role authenticated; create role anon;`;
 await db.exec(stub);
-for (const m of ['20261208000001_core.sql','20261209000001_operations.sql','20261209000002_people.sql','20261209000003_accounts.sql','20261209000004_client_account.sql','20261209000005_team.sql','20261209000006_comms.sql','20261209000007_tasks_more.sql','20261209000008_accounts_more.sql','20261209000009_reminders.sql','20261209000010_live_ledger.sql','20261209000011_contracts.sql','20261209000012_works_orders.sql','20261209000013_complaints.sql','20261210000014_invoice_amend.sql','20261210000015_contractor_portal.sql','20261211000016_schedules.sql','20261211000017_lease_schedules.sql','20261211000018_year_end.sql','20261213000019_demands.sql','20261213000020_year_end_accounts.sql','20261213000021_push.sql','20261213000022_commercial.sql','20261214000023_setup_alerts.sql','20261215000024_monthly_inspections.sql','20261216000025_ledger.sql','20261218000026_contractor_v17.sql']) await db.exec(fs.readFileSync(new URL('../migrations/'+m, import.meta.url), 'utf8'));
+for (const m of ['20261208000001_core.sql','20261209000001_operations.sql','20261209000002_people.sql','20261209000003_accounts.sql','20261209000004_client_account.sql','20261209000005_team.sql','20261209000006_comms.sql','20261209000007_tasks_more.sql','20261209000008_accounts_more.sql','20261209000009_reminders.sql','20261209000010_live_ledger.sql','20261209000011_contracts.sql','20261209000012_works_orders.sql','20261209000013_complaints.sql','20261210000014_invoice_amend.sql','20261210000015_contractor_portal.sql','20261211000016_schedules.sql','20261211000017_lease_schedules.sql','20261211000018_year_end.sql','20261213000019_demands.sql','20261213000020_year_end_accounts.sql','20261213000021_push.sql','20261213000022_commercial.sql','20261214000023_setup_alerts.sql','20261215000024_monthly_inspections.sql','20261216000025_ledger.sql','20261218000026_contractor_v17.sql','20261219000027_quotes.sql']) await db.exec(fs.readFileSync(new URL('../migrations/'+m, import.meta.url), 'utf8'));
 await db.exec(fs.readFileSync(new URL('../seed.sql', import.meta.url), 'utf8'));
 const ORG='00000000-0000-0000-0000-00000000a001', S='00000000-0000-0000-0000-0000000b0000';
 const ids={dana:'10000000-0000-0000-0000-000000000001',kadri:'10000000-0000-0000-0000-000000000003',stella:'10000000-0000-0000-0000-000000000004',priya:'10000000-0000-0000-0000-000000000006',sam:'10000000-0000-0000-0000-000000000007',other:'10000000-0000-0000-0000-000000000009'};
@@ -600,5 +600,37 @@ ok(!r17.error&&r17[0].c.insurance_expiry==='2028-01-31'&&r17[0].c.details.certs[
 ok(n(await as('dana',`select id from notifications where body like 'Northway Lifts updated their insurance and certificates and documents%'`))===1,'JFM is told what they changed');
 r17=await as('ravi',`select public.cx_compliance(null,null,$1::jsonb)`,[JSON.stringify([{kind:'Insurance',name:'x.pdf',path:'other/x.pdf'}])]);ok(r17.error,'Documents must be in their own folder');
 r17=await as('kadri',`select public.cx_compliance(null,null,'[]'::jsonb)`);ok(r17.error,'Staff cannot use the contractor\'s own update');
+}
+
+// V17.1: quote requests
+{
+const NW=(await db.query(`select id from contractors where name='Northway Lifts'`)).rows[0].id;
+const CF=(await db.query(`select id from contractors where name='ClearFlow Drainage'`)).rows[0].id;
+let q=await as('priya',`select public.quote_request_create($1,'Lift pit pump','Replace the sump pump','Lifts',null,null,current_date+7,$2::uuid[])`,[S,`{${NW}}`]);ok(q.error,'A leaseholder cannot ask for quotes');
+q=await as('kadri',`select public.quote_request_create($1,'Lift pit pump','Replace the sump pump','Lifts',null,null,current_date+7,'{}'::uuid[])`,[S]);ok(q.error,'A request needs at least one contractor');
+q=await as('kadri',`select public.quote_request_create($1,'Lift pit pump','Replace the sump pump in lift pit 2','Lifts',null,current_date+30,current_date+7,$2::uuid[]) r`,[S,`{${NW},${CF}}`]);
+const R=q[0]?.r?.id;ok(!q.error&&/^Q\d+/.test(q[0].r.ref),'Staff ask two contractors to quote');
+ok(n(await as('ravi',`select id from notifications where body like 'Quote request %Lift pit pump%'`))===1,'Each contractor is told at once');
+let cq=await as('ravi',`select public.cx_quotes() q`);const QN=cq[0]?.q?.[0];ok(QN&&QN.title==='Lift pit pump'&&QN.status==='Invited','The contractor sees the request in their account');
+ok(n(await as('ravi',`select id from quotes`))===1,'A contractor sees only their own quote, not the others');
+ok(n(await as('priya',`select id from quote_requests`))===0,'Leaseholders cannot see quote requests');
+q=await as('ravi',`select public.cx_quote_submit($1,0,'[]'::jsonb,'',null,null,null,null)`,[QN.id]);ok(q.error,'A quote needs a price');
+q=await as('ravi',`select public.cx_quote_submit($1,null,$2::jsonb,'Includes disposal',current_date+30,current_date+10,'Q.pdf',$3) x`,[QN.id,JSON.stringify([{d:'Pump',qty:1,price:600},{d:'Labour',qty:2,price:150}]),NW+'/quotes/Q.pdf']);
+ok(!q.error&&+q[0].x.amount===900,'The contractor sends a quote with its items; the total is worked out');
+ok(n(await as('kadri',`select id from notifications where body like 'Northway Lifts sent a quote for Lift pit pump%'`))>=1,'JFM is told when a quote arrives');
+const CFQ=(await db.query(`select id from quotes where request_id=$1 and contractor_id=$2`,[R,CF])).rows[0].id;
+q=await as('kadri',`select public.quote_accept($1)`,[CFQ]);ok(q.error,'A quote that has not been sent cannot be accepted');
+let L=await as('kadri',`select public.quote_list($1) l`,[S]);const LR=L[0].l.find(x=>x.id===R);ok(LR&&LR.quotes.length===2&&LR.quotes[0].contractor==='Northway Lifts','Staff compare the quotes side by side');
+q=await as('kadri',`select public.quote_accept($1) x`,[QN.id]);const PO=q[0]?.x?.po;
+ok(!q.error&&PO&&+PO.amount===900&&PO.status==='Issued'&&PO.contractor_id===NW&&PO.quote_ref===LR.ref,'Accepting the quote raises the works order with its items');
+ok((await db.query(`select status from quotes where id=$1`,[CFQ])).rows[0].status==='Not chosen','The other contractor is marked not chosen');
+ok(n(await as('kadri',`select id from quote_requests where id=$1 and status='Awarded' and po_id is not null`,[R]))===1,'The request is closed and linked to the order');
+q=await as('kadri',`select public.quote_accept($1)`,[QN.id]);ok(q.error,'A request can be awarded only once');
+q=await as('kadri',`select public.quote_request_create($1,'Gutter clean','Clear all gutters','Repairs and maintenance',null,null,current_date+5,$2::uuid[]) r`,[S,`{${NW}}`]);const R2=q[0].r.id;
+const Q2=(await db.query(`select id from quotes where request_id=$1`,[R2])).rows[0].id;
+q=await as('ravi',`select public.cx_quote_decline($1,'')`,[Q2]);ok(q.error,'Declining to quote needs a reason');
+q=await as('ravi',`select public.cx_quote_decline($1,'Not our trade')`,[Q2]);ok(!q.error,'The contractor declines to quote');
+q=await as('kadri',`select public.quote_cancel($1,'Done by the caretaker') `,[R2]);ok(!q.error&&n(await as('kadri',`select id from quote_requests where id=$1 and status='Cancelled'`,[R2]))===1,'Staff cancel a request with a reason');
+q=await as('ravi',`select public.cx_quote_submit($1,100,'[]'::jsonb,'',null,null,null,null)`,[Q2]);ok(q.error,'No quote can be sent to a closed request');
 }
 console.log(fails?`\n${fails} FAILED`:'\nAll checks passed');process.exit(fails?1:0);

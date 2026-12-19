@@ -2,6 +2,7 @@ import { LatLng, locate, miles, postcodeOf } from '../../shared/geo';
 import { RouterLink } from '@angular/router';
 import { DemandsComponent } from './demands.component';
 import { YearEndComponent } from './year-end.component';
+import { QuotesComponent } from './quotes.component';
 import { LedgerComponent } from './ledger.component';
 import { CommercialComponent } from './commercial.component';
 import { Component, computed, effect, inject, input, OnDestroy, output, signal } from '@angular/core';
@@ -27,7 +28,7 @@ import { SchedulesComponent } from './schedules.component';
 import { worksOrderPdf } from '../../shared/works-order-pdf';
 @Component({
   selector: 'app-accounts',
-  imports: [FormsModule, IonList, IonItem, IonLabel, IonButton, IonInput, IonSelect, IonSelectOption, IonTextarea, SchedulesComponent, DemandsComponent, YearEndComponent, LedgerComponent, CommercialComponent, RouterLink],
+  imports: [FormsModule, IonList, IonItem, IonLabel, IonButton, IonInput, IonSelect, IonSelectOption, IonTextarea, SchedulesComponent, DemandsComponent, YearEndComponent, LedgerComponent, QuotesComponent, CommercialComponent, RouterLink],
   template: `
   <div class="tiles">
     <div class="tile"><span>Annual budget</span><b>{{ money(cur().bud) }}</b></div>
@@ -134,6 +135,8 @@ import { worksOrderPdf } from '../../shared/works-order-pdf';
       } @empty { <ion-item><ion-label class="muted">No invoices in this year.</ion-label></ion-item> }
     </ion-list>
   </div>
+
+  @if (live()) { <app-quotes [b]="b()" [contractors]="contractors()" [heads]="heads()" [tasks]="openTasks()" (changed)="load(); changed.emit()" /> }
 
   <div class="card-pad">
     <div class="row-head"><h2>Purchase orders</h2><div class="actions" style="margin:0"><span class="pill">{{ money(committed()) }} committed</span><ion-button size="small" fill="outline" (click)="raise(null)">{{ poForm() ? 'Cancel' : 'Raise order' }}</ion-button></div></div>

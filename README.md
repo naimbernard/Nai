@@ -1,4 +1,4 @@
-# JFM Platform (V17, Ionic, Angular and Supabase)
+# JFM Platform (V17.1, Ionic, Angular and Supabase)
 
 The scalable rebuild of the JFM Property Platform. Standard for every project: **Ionic, Angular, Supabase, TypeScript**.
 
@@ -216,6 +216,13 @@ Before any real resident data: change the demo passwords, and tighten V13's open
 9. Every smaller V13 detail (alphas 9 to 13) ✓
 10. Replace Asana and Blockman: live confirmation and the sealed record (alpha 15) ✓
 11. Switch off V13
+
+## Added in V17.1: quote requests
+
+* Migration 0027 `quotes`: tables `quote_requests` (ref Q1001 onwards, status Open, Awarded or Cancelled) and `quotes` (one per contractor per request: Invited, Submitted, Declined, Accepted, Not chosen). Row level security through `quote_req_staff` and `quote_req_mine`, so contractors see only their own quotes.
+* Functions `quote_request_create`, `quote_invite_more`, `quote_list`, `quote_accept` (raises the purchase order from the quote, with its lines and `quote_ref`), `quote_cancel`, `cx_quotes`, `cx_quote_submit`, `cx_quote_decline`. Both tables are on realtime.
+* App: `src/app/pages/building/quotes.component.ts` in the Accounts tab (above Purchase orders); a Quotes tab in `portal.page.ts`. Demo in `demo-cx17.ts` (`quotes17`).
+* `supabase/JFM_V17.1_update.sql` moves a V17 database to V17.1. 386 database checks pass.
 
 ## Added in V17: the contractor account
 

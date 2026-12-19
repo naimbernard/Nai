@@ -1,6 +1,6 @@
 # JFM Property Platform: version history
 
-**Current version: V17** (18 Dec 2026). V16 is live at nai-jet.vercel.app (pushed 18 Dec 2026). V13.13 is the last V13 version: it stays available at nai-jet.vercel.app/v13/.
+**Current version: V17.1** (19 Dec 2026). V17 is live at nai-jet.vercel.app (pushed 18 Dec 2026, 23:05); V17.1 goes live when you say push. V13.13 is the last V13 version: it stays available at nai-jet.vercel.app/v13/.
 
 ## How versions are numbered
 
@@ -624,6 +624,28 @@ From Kadri's MyBlockman screenshot (unit P11CEF/023).
 * Unit codes in the MyBlockman style (P11CEF/023) work as they are.
 * 222 automatic database checks pass.
 
+### V17.1: quote requests (19 Dec 2026)
+
+From Kadri's note that Re-Leased raises jobs and quotes: the platform now asks contractors for quotes, not only works orders. Numbered 17.1 because V17 is already live.
+
+**For JFM (building, Accounts, Quote requests)**
+* Ask for quotes: the job, what to price, budget heading, schedule, the date quotes are due and when the job is needed. Tick the contractors to ask. A contractor with expired insurance cannot be asked.
+* Each contractor gets an alert (and an email once email is connected).
+* Quotes arrive side by side, cheapest first and marked Cheapest, with their items, notes, start date, how long the quote is valid and the quote PDF.
+* Accept one: the works order is raised from it with the quote's items and reference (Q1001 and so on). Up to the £5,000 limit it is issued straight away, above that it goes to the CEO or a senior manager. The winner is told; the others are thanked and told they were not chosen.
+* Ask another contractor while the request is open, or cancel it with a reason (everyone still asked is told).
+* An expired quote cannot be accepted. Closed requests are kept and can be shown.
+
+**For contractors (their account, Quotes tab)**
+* A banner and a count when there is something to price.
+* Send a price, as one figure or broken into items, with valid until, can start from, notes and a PDF. They can send a new quote while the request is open.
+* Or Cannot quote, with a reason: JFM is told straight away so they can ask someone else.
+* They see Sent, Accepted or Not chosen.
+
+**Behind it**
+* Migration 0027 `quotes`. Contractors only ever see their own quotes, never anyone else's price.
+* 386 automatic database checks pass. `JFM_V17.1_update.sql` moves a V17 database to V17.1 and is safe to run twice.
+
 ### V17: the contractor account, to the standard of the rest (18 Dec 2026, major)
 
 Contractors sign in to their own account (for example northway, password jfm2026, in the demo). It is rebuilt in the platform's own style, with Check your work before anything is sent.
@@ -664,6 +686,7 @@ Contractors sign in to their own account (for example northway, password jfm2026
 **Live database and email**
 * Run supabase/JFM_V17_update.sql once (after V16). Tested twice on a copy of the V16 database.
 * For emails to contractors: in Supabase, set the RESEND_API_KEY and MAIL_FROM_DOMAIN secrets (and SITE_URL if the site moves), and redeploy send-push with the new supabase/functions/send-push/index.ts.
+* Pushed live with V16.1, 18 Dec 2026, 23:05 (Nai commit a0eaf8a, Vercel success). Live database updated to V17, 18 Dec 2026, 23:07.
 * 366 automatic database checks pass, plus a browser test of the whole job from accepting to the invoice, the staff view and the calendar, on computer and phone.
 
 ### V16.1: spacing on Demands (18 Dec 2026)
@@ -795,7 +818,7 @@ Kadri confirmed the year end varies by building, set by the terms of the lease.
 
 ## Where we are (16 Dec 2026)
 
-* V16 is live at nai-jet.vercel.app (pushed 18 Dec 2026), with its own live database. V16.1 and V17 are built and in the preview, waiting for "Push". It is the task manager (instead of Asana) and the finance system (instead of Blockman), with every change confirmed live and sealed with its exact time.
+* V17 is live at nai-jet.vercel.app (pushed 18 Dec 2026), with its own live database. It is the task manager (instead of Asana) and the finance system (instead of Blockman), with every change confirmed live and sealed with its exact time.
 * V13.13 is at nai-jet.vercel.app/v13/.
 * Asana and Blockman: replaced in the platform (V15 added issuing demands and year end accounts; V16 the double entry ledger with separate funds and ground rent). Cortile: replaced, including alerts when the app is closed (V15). Re-Leased: replaced for flats and commercial leases (V15). Still to do: the Xero sync, real JFM data and the pilot.
 * All people, buildings and figures are still fictional demo data. Change the demo passwords before any real data.
