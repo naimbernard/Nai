@@ -1,6 +1,6 @@
 # JFM Property Platform: version history
 
-**Current version: V17.1** (19 Dec 2026). V17 is live at nai-jet.vercel.app (pushed 18 Dec 2026, 23:05); V17.1 goes live when you say push. V13.13 is the last V13 version: it stays available at nai-jet.vercel.app/v13/.
+**Current version: V18** (20 Dec 2026). V17.1 is live at nai-jet.vercel.app (pushed 19 Dec 2026, 11:52); V17.2 and V18 go live when you say push. V13.13 is the last V13 version: it stays available at nai-jet.vercel.app/v13/.
 
 ## How versions are numbered
 
@@ -624,6 +624,35 @@ From Kadri's MyBlockman screenshot (unit P11CEF/023).
 * Unit codes in the MyBlockman style (P11CEF/023) work as they are.
 * 222 automatic database checks pass.
 
+### V18: the residents' portal (20 Dec 2026, major)
+
+**Report an issue (residents)**
+* A new tab for leaseholders and tenants: Report an issue. They choose what it is (leak, lights, lift, doors and keys, heating, bins, cleaning, damage, pests, other), where, a few words, details, Urgent if it is a risk, and up to 4 photos from the phone's camera.
+* Each report gets a reference, BR1001 onwards.
+* Your reports: each shows as Reported until the team accepts it, then a progress tracker: Reported, Accepted, In progress, Fixed, with a progress bar, the latest update, the linked work and its stage, and every update with who and when. They are told at every step.
+
+**Reports (BR) (staff)**
+* A new tab on every building, Reports (BR), with an i that explains on hover: Maintenance reported by residents. A red count shows new reports.
+* Each report shows who reported it and their flat (for example Priya Patel, flat 42, leaseholder), what, where, photos, and the tracker.
+* Accept, In progress or Post an update, Create a work, Fixed (needs what was done), Mark urgent, Close.
+* Already in hand: when the problem is already being dealt with, link the report to the work underway instead of raising a new one. The resident is told and follows that work's progress. If the work was internal, it is shared with residents (its stage and public description only).
+* New reports alert the building's lead and team at once, with who reported it; urgent ones also alert the CEO and senior managers, in red.
+
+**Polls (notice board)**
+* Staff add a poll to a building: question, more detail, 2 to 6 answers, all residents or leaseholders only, closing date (up to 90 days). Residents are told straight away.
+* Residents vote with one tap and can change their vote until it closes. They see the results once they have voted.
+* Staff see results and turnout at any time, and can close a poll early. Polls for all residents cannot mention money.
+
+**Behind it**
+* Migration 0028 `resident_portal`. Residents see only their own reports and never anyone else's vote.
+* 415 automatic database checks pass. `JFM_V18_update.sql` moves a V17.1 or V17.2 database to V18 and is safe to run twice. Browser tested on computer and phone.
+
+### V17.2: spacing around Period (19 Dec 2026)
+
+* History tab: the Period box sat squashed inside the top of the list. It now sits in its own heading row (History, the number of changes, then Period) with room above and below, on computer and phone.
+* Building inbox: room above and below the Period box.
+* No database change.
+
 ### V17.1: quote requests (19 Dec 2026)
 
 From Kadri's note that Re-Leased raises jobs and quotes: the platform now asks contractors for quotes, not only works orders. Numbered 17.1 because V17 is already live.
@@ -645,6 +674,7 @@ From Kadri's note that Re-Leased raises jobs and quotes: the platform now asks c
 **Behind it**
 * Migration 0027 `quotes`. Contractors only ever see their own quotes, never anyone else's price.
 * 386 automatic database checks pass. `JFM_V17.1_update.sql` moves a V17 database to V17.1 and is safe to run twice.
+* Pushed live 19 Dec 2026, 11:52 (Nai commit 26171d0, Vercel success). Live database updated to V17.1, 19 Dec 2026, 11:54.
 
 ### V17: the contractor account, to the standard of the rest (18 Dec 2026, major)
 
@@ -818,7 +848,7 @@ Kadri confirmed the year end varies by building, set by the terms of the lease.
 
 ## Where we are (16 Dec 2026)
 
-* V17 is live at nai-jet.vercel.app (pushed 18 Dec 2026), with its own live database. It is the task manager (instead of Asana) and the finance system (instead of Blockman), with every change confirmed live and sealed with its exact time.
+* V17.1 is live at nai-jet.vercel.app (pushed 19 Dec 2026), with its own live database. It is the task manager (instead of Asana) and the finance system (instead of Blockman), with every change confirmed live and sealed with its exact time.
 * V13.13 is at nai-jet.vercel.app/v13/.
 * Asana and Blockman: replaced in the platform (V15 added issuing demands and year end accounts; V16 the double entry ledger with separate funds and ground rent). Cortile: replaced, including alerts when the app is closed (V15). Re-Leased: replaced for flats and commercial leases (V15). Still to do: the Xero sync, real JFM data and the pilot.
 * All people, buildings and figures are still fictional demo data. Change the demo passwords before any real data.

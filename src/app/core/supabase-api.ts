@@ -1,7 +1,7 @@
 import { emailDraft } from '../shared/email-draft';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { DataApi } from './api';
-import { LedgerEntry, LedgerStatus, TrialRow, GroundRentRow, UnitFunds, Fund, CommercialLease, YearEndFigures, YearEndAccount, Demand, DemandRow, DemandSettings, Apportionment, ChargeLine, Schedule, Activity, BankAccount, Building, Client, Contractor, Invoice, Email, Notice, NoticeRead, StaffLink, BudgetLine, BuildingFacts, NewTask, Profile, Table, Task, TaskFile, TaskNote, TaskStep, Unit , AccFigs, AccountsVersion, LedgerCheck, Complaint, Spend } from './models';
+import { LedgerEntry, LedgerStatus, TrialRow, GroundRentRow, UnitFunds, Fund, CommercialLease, YearEndFigures, YearEndAccount, Demand, DemandRow, DemandSettings, Apportionment, ChargeLine, Schedule, Activity, BankAccount, Building, Client, Contractor, Invoice, Email, Notice, NoticeRead, StaffLink, BudgetLine, BuildingFacts, NewTask, Profile, Table, Task, TaskFile, TaskNote, TaskStep, Unit , AccFigs, AccountsVersion, LedgerCheck, Complaint, Spend, ResidentReport, Poll } from './models';
 
 const yeNum = (f: any): YearEndFigures | null => f ? ({ year_end: f.year_end, schedules: (f.schedules ?? []).map((x: any) => ({ ...x, budget: +x.budget, reserve: +x.reserve, actual: +x.actual, variance: +x.variance })), flats: (f.flats ?? []).map((x: any) => ({ ...x, amount: +x.amount, lines: (x.lines ?? []).map((l: any) => ({ ...l, amount: +l.amount })) })) }) : null;
 
@@ -284,6 +284,26 @@ export class SupabaseApi extends DataApi {
   }
   cxReassign(po: string, cid: string) { return this.must<any>(this.sb.rpc('cx_reassign', { po, cid })); }
   cxChecks() { return this.must<number>(this.sb.rpc('cx_checks')).catch(() => 0); }
+  reports(b: string) { return this.must<ResidentReport[]>(this.sb.from('resident_reports').select('*').eq('building_id', b).order('created_at', { ascending: false })); }
+  async reportRaise(f: any, photos: File[]) {
+    const uid = this.me?.id; if (!uid) throw new Error('Sign in again.');
+    if (photos.length > 4) throw new Error('Up to 4 photos.');
+    const up: { name: string; path: string }[] = [];
+    for (const ph of photos) {
+      if (ph.size > 10e6) throw new Error(`${ph.name} is over 10 MB.`);
+      const path = `${uid}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${ph.name.replace(/[^\w.]+/g, '_').slice(-60)}`;
+      const { error } = await this.sb.storage.from('v18-resident-reports').upload(path, ph, { contentType: ph.type || 'image/jpeg' });
+      if (error) throw new Error('A photo could not be uploaded. Try again, or send the report without it.');
+      up.push({ name: ph.name, path });
+    }
+    return this.must<ResidentReport>(this.sb.from('resident_reports').insert({ ...f, photos: up, building_id: this.me?.building_id }).select().single());
+  }
+  reportMove(id: string, patch: any) { return this.must<ResidentReport>(this.sb.from('resident_reports').update(patch).eq('id', id).select().single()); }
+  async reportPhoto(path: string) { const { data } = await this.sb.storage.from('v18-resident-reports').createSignedUrl(path, 600); return data?.signedUrl ?? null; }
+  polls(b: string) { return this.must<Poll[]>(this.sb.rpc('poll_list', { b })).then(r => r ?? []); }
+  async pollCreate(b: string, f: any) { await this.must(this.sb.rpc('poll_create', { b, q: f.question, more: f.details || null, opts: f.options, aud: f.audience, closes: f.closes_on })); }
+  async pollVote(p: string, choice: number) { await this.must(this.sb.rpc('poll_vote', { p, pick: choice })); }
+  async pollClose(p: string) { await this.must(this.sb.rpc('poll_close', { p })); }
   quoteList(b: string) { return this.must<any[]>(this.sb.rpc('quote_list', { b })).then(r => r ?? []); }
   quoteRequest(b: string, f: any) { return this.must<any>(this.sb.rpc('quote_request_create', { b, title: f.title, scope: f.scope, heading: f.heading, sched: f.schedule ?? null, needed: f.needed_by || null, due: f.due_by, cons: f.contractors, task: f.task_id ?? null })); }
   quoteInviteMore(req: string, cons: string[]) { return this.must<number>(this.sb.rpc('quote_invite_more', { req, cons })); }
@@ -305,7 +325,7 @@ export class SupabaseApi extends DataApi {
     this.liveCbs.add(cb);
     if (!this.live) {
       const ch = this.sb.channel('jfm-live');
-      for (const table of ['tasks', 'task_steps', 'task_notes', 'buildings', 'building_staff', 'units', 'assets', 'key_dates', 'compliance', 'inspections', 'documents', 'letters', 'invoices', 'purchase_orders', 'contractors', 'budget_lines', 'accounts_versions', 'bank_accounts', 'bank_tx', 'manual_payments', 'reconciliations', 'notifications', 'profiles', 'clients', 'emails', 'notices', 'notice_reads', 'quotes', 'quote_requests']) {
+      for (const table of ['tasks', 'task_steps', 'task_notes', 'buildings', 'building_staff', 'units', 'assets', 'key_dates', 'compliance', 'inspections', 'documents', 'letters', 'invoices', 'purchase_orders', 'contractors', 'budget_lines', 'accounts_versions', 'bank_accounts', 'bank_tx', 'manual_payments', 'reconciliations', 'notifications', 'profiles', 'clients', 'emails', 'notices', 'notice_reads', 'quotes', 'quote_requests', 'resident_reports', 'polls']) {
         ch.on('postgres_changes', { event: '*', schema: 'public', table }, () => this.liveCbs.forEach(f => f(table)));
       }
       ch.subscribe(); this.live = ch;

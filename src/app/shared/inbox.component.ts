@@ -34,7 +34,7 @@ import { raiseOrder } from './raise-order.component';
           @if (!api.demo) { <span class="small muted">Sends through the email service when it is connected; until then it waits as Queued.</span> }</div>
       </div>
     }
-    <app-period />
+    <div class="per-row"><app-period /></div>
     <ion-searchbar placeholder="Search emails" [value]="q()" (ionInput)="q.set($any($event.target).value || '')" />
     <div class="split">
       <div class="list">

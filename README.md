@@ -1,4 +1,4 @@
-# JFM Platform (V17.1, Ionic, Angular and Supabase)
+# JFM Platform (V18, Ionic, Angular and Supabase)
 
 The scalable rebuild of the JFM Property Platform. Standard for every project: **Ionic, Angular, Supabase, TypeScript**.
 
@@ -216,6 +216,12 @@ Before any real resident data: change the demo passwords, and tighten V13's open
 9. Every smaller V13 detail (alphas 9 to 13) ✓
 10. Replace Asana and Blockman: live confirmation and the sealed record (alpha 15) ✓
 11. Switch off V13
+
+## Added in V18: the residents' portal
+
+* Migration 0028 `resident_portal`: `resident_reports` (ref BR1001 onwards, category, location, urgency, photos in the `v18-resident-reports` store, status, response, task_id, history; trigger `resident_report_rules` alerts the team through `building_team_tell` and the resident at each step), `polls` and `poll_votes` with `poll_create`, `poll_vote`, `poll_close`, `poll_list` (results to residents only after voting or closing).
+* App: `src/app/pages/building/reports.component.ts` (staff Reports (BR) tab with Already in hand linking, resident Report an issue tab with the tracker), `polls.component.ts` on the notice board. Demo: `src/app/core/demo-res18.ts`.
+* `supabase/JFM_V18_update.sql` moves a V17.1 or V17.2 database to V18.
 
 ## Added in V17.1: quote requests
 

@@ -127,3 +127,12 @@ ion-checkbox { min-height: 40px; }
 /* The item you were taken to: highlighted, then fades */
 .spot { outline: 3px solid var(--accent) !important; outline-offset: 3px; border-radius: 10px; animation: jfm-spot 1.2s ease-out 2; position: relative; z-index: 1; }
 @keyframes jfm-spot { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent); } 100% { box-shadow: 0 0 0 14px transparent; } }
+
+/* V17.2: room around the Period box wherever it sits on its own. */
+.hist-head { margin: 8px 0 14px; gap: 12px; flex-wrap: wrap; }
+.hist-head .actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.hist-head .actions .small, .hist-head h2 { margin: 0; line-height: 1.2; }
+.per-row { display: flex; margin: 8px 0 12px; }
+
+/* V18: the small "i" on the Reports (BR) tab. */
+.ibadge { display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; border-radius: 50%; border: 1.3px solid currentColor; font: italic 700 10px/1 Georgia, serif; margin-left: 3px; opacity: .7; vertical-align: 1px; }

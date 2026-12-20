@@ -305,3 +305,19 @@ export function grAmount(rent: number, from: string, to: string): number {
   if (t.getUTCDate() === f.getUTCDate() && months > 0) return r2d(rent * months / 12);
   return r2d(rent * ((t.getTime() - f.getTime()) / 86400000) / 365);
 }
+
+/* V18: residents' portal. */
+export const REPORT_TYPES = ['Leak or water', 'Lights and electrics', 'Lift', 'Doors, entry and keys', 'Heating and hot water', 'Bins and rubbish', 'Cleaning', 'Damage', 'Pests', 'Other'] as const;
+export interface ResidentReport {
+  id: string; building_id: string; unit_id: string | null; raised_by: string; ref: string; category: string; location: string; urgency: 'Normal' | 'Urgent';
+  subject: string; details: string; photos: { name: string; path: string }[]; status: ComplaintStatus; response: string | null; task_id: string | null;
+  history: { at: string; status: ComplaintStatus; note: string; by: string }[]; created_at: string; updated_at: string;
+}
+/** What residents see: Reported, then once the team accepts it, a progress tracker. */
+export const REPORT_STEPS = ['Reported', 'Accepted', 'In progress', 'Fixed'] as const;
+export const reportStep = (s: ComplaintStatus) => s === 'Received' ? 0 : s === 'Acknowledged' ? 1 : s === 'In progress' ? 2 : 3;
+export const reportLabel = (s: ComplaintStatus) => s === 'Received' ? 'Reported' : s === 'Acknowledged' ? 'Accepted' : s === 'Resolved' ? 'Fixed' : s;
+export interface Poll {
+  id: string; question: string; details: string | null; options: string[]; audience: 'All residents' | 'Leaseholders'; closes_on: string; status: 'Open' | 'Closed'; open: boolean;
+  created_at: string; by: string | null; mine: number | null; votes: number; eligible: number; counts: number[] | null;
+}

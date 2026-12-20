@@ -8,7 +8,7 @@ create schema auth; create table auth.users(id uuid primary key, email text);
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true),'')::uuid $$;
 create role authenticated; create role anon;`;
 await db.exec(stub);
-for (const m of ['20261208000001_core.sql','20261209000001_operations.sql','20261209000002_people.sql','20261209000003_accounts.sql','20261209000004_client_account.sql','20261209000005_team.sql','20261209000006_comms.sql','20261209000007_tasks_more.sql','20261209000008_accounts_more.sql','20261209000009_reminders.sql','20261209000010_live_ledger.sql','20261209000011_contracts.sql','20261209000012_works_orders.sql','20261209000013_complaints.sql','20261210000014_invoice_amend.sql','20261210000015_contractor_portal.sql','20261211000016_schedules.sql','20261211000017_lease_schedules.sql','20261211000018_year_end.sql','20261213000019_demands.sql','20261213000020_year_end_accounts.sql','20261213000021_push.sql','20261213000022_commercial.sql','20261214000023_setup_alerts.sql','20261215000024_monthly_inspections.sql','20261216000025_ledger.sql','20261218000026_contractor_v17.sql','20261219000027_quotes.sql']) await db.exec(fs.readFileSync(new URL('../migrations/'+m, import.meta.url), 'utf8'));
+for (const m of ['20261208000001_core.sql','20261209000001_operations.sql','20261209000002_people.sql','20261209000003_accounts.sql','20261209000004_client_account.sql','20261209000005_team.sql','20261209000006_comms.sql','20261209000007_tasks_more.sql','20261209000008_accounts_more.sql','20261209000009_reminders.sql','20261209000010_live_ledger.sql','20261209000011_contracts.sql','20261209000012_works_orders.sql','20261209000013_complaints.sql','20261210000014_invoice_amend.sql','20261210000015_contractor_portal.sql','20261211000016_schedules.sql','20261211000017_lease_schedules.sql','20261211000018_year_end.sql','20261213000019_demands.sql','20261213000020_year_end_accounts.sql','20261213000021_push.sql','20261213000022_commercial.sql','20261214000023_setup_alerts.sql','20261215000024_monthly_inspections.sql','20261216000025_ledger.sql','20261218000026_contractor_v17.sql','20261219000027_quotes.sql','20261220000028_resident_portal.sql']) await db.exec(fs.readFileSync(new URL('../migrations/'+m, import.meta.url), 'utf8'));
 await db.exec(fs.readFileSync(new URL('../seed.sql', import.meta.url), 'utf8'));
 const ORG='00000000-0000-0000-0000-00000000a001', S='00000000-0000-0000-0000-0000000b0000';
 const ids={dana:'10000000-0000-0000-0000-000000000001',kadri:'10000000-0000-0000-0000-000000000003',stella:'10000000-0000-0000-0000-000000000004',priya:'10000000-0000-0000-0000-000000000006',sam:'10000000-0000-0000-0000-000000000007',other:'10000000-0000-0000-0000-000000000009'};
@@ -632,5 +632,40 @@ q=await as('ravi',`select public.cx_quote_decline($1,'')`,[Q2]);ok(q.error,'Decl
 q=await as('ravi',`select public.cx_quote_decline($1,'Not our trade')`,[Q2]);ok(!q.error,'The contractor declines to quote');
 q=await as('kadri',`select public.quote_cancel($1,'Done by the caretaker') `,[R2]);ok(!q.error&&n(await as('kadri',`select id from quote_requests where id=$1 and status='Cancelled'`,[R2]))===1,'Staff cancel a request with a reason');
 q=await as('ravi',`select public.cx_quote_submit($1,100,'[]'::jsonb,'',null,null,null,null)`,[Q2]);ok(q.error,'No quote can be sent to a closed request');
+}
+{ // V18: residents' portal: maintenance reports (BR) and polls
+let r=await as('priya',`insert into resident_reports(building_id,category,location,urgency,subject,details) values ($1,'Leak or water','Bin store','Urgent','Water through the bin store ceiling','Dripping from the ceiling after rain, near the recycling bins.') returning id,ref,status,unit_id`,[S]);
+const RR=r[0]?.id;ok(!r.error&&/^BR\d{4,}$/.test(r[0].ref)&&r[0].status==='Received'&&r[0].unit_id,'A leaseholder reports maintenance; it gets a BR reference and her flat');
+ok(n(await as('kadri',`select id from notifications where body like 'URGENT maintenance reported at %Water through the bin store ceiling, by Priya%' and urgent and link like '%tab=reports'`))===1,'The building team is alerted, urgent, with who reported it and a link to Reports (BR)');
+r=await as('sam',`insert into resident_reports(building_id,subject,details) values ($1,'Light out on stairs','Third floor landing light is out.') returning ref`,[S]);ok(!r.error,'A tenant can report maintenance too');
+ok(n(await as('sam',`select id from resident_reports where id=$1`,[RR]))===0,'Residents see only their own reports');
+r=await as('sam',`insert into resident_reports(building_id,subject,details) values ((select id from buildings where id<>$1 limit 1),'Elsewhere','Not my building') returning id`,[S]);ok(r.error||n(r)===0,'Residents cannot report for another building');
+r=await as('priya',`insert into resident_reports(building_id,subject,details,photos) values ($1,'Photo test','Photo path test','[{"name":"x.jpg","path":"someone-else/x.jpg"}]') returning id`,[S]);ok(r.error,'Photos must be the resident\'s own uploads');
+r=await as('kadri',`insert into resident_reports(building_id,subject,details) values ($1,'Staff test','Staff cannot raise') returning id`,[S]);ok(r.error||n(r)===0,'Staff do not raise resident reports');
+ok(n(await as('kadri',`select id from resident_reports where building_id=$1`,[S]))===2,'Staff on the building see every report');
+r=await as('priya',`update resident_reports set status='Resolved', response='x' where id=$1 returning id`,[RR]);ok(r.error||n(r)===0,'Residents cannot move a report on');
+r=await as('kadri',`update resident_reports set subject='Changed' where id=$1 returning id`,[RR]);ok(r.error,'What the resident reported cannot be changed');
+r=await as('kadri',`update resident_reports set status='Resolved' where id=$1 returning id`,[RR]);ok(r.error,'Resolving needs a note of what was done');
+r=await as('kadri',`update resident_reports set status='Acknowledged', response='Roofer booked for Tuesday.' where id=$1 returning history`,[RR]);ok(!r.error&&r[0].history.length===2,'Staff move it on, each step kept');
+ok(n(await as('priya',`select id from notifications where body like 'Your report BR% is now acknowledged: Roofer booked%'`))===1,'The resident is told, with the note');
+// polls
+let q=await as('priya',`select public.poll_create($1,'Repaint the lobby?',null,'{Yes,No}',$2,current_date+7)`,[S,'All residents']);ok(q.error,'Residents cannot create polls');
+q=await as('kadri',`select public.poll_create($1,'Repaint the lobby?',null,'{Yes}',$2,current_date+7)`,[S,'All residents']);ok(q.error,'A poll needs at least two answers');
+q=await as('kadri',`select public.poll_create($1,'Raise the service charge budget?',null,'{Yes,No}',$2,current_date+7)`,[S,'All residents']);ok(q.error,'A poll for all residents cannot mention money');
+q=await as('kadri',`select (public.poll_create($1,'Which colour for the lobby?','The lobby is repainted in March.','{Grey,Green,Cream}',$2,current_date+7)).id`,[S,'All residents']);const P=q[0]?.id;ok(!q.error&&P,'Staff add a poll for all residents');
+ok(n(await as('sam',`select id from notifications where body like 'New poll at %Which colour for the lobby?%'`))===1,'Residents are told about the poll');
+q=await as('sam',`select public.poll_list($1) l`,[S]);let PL=q[0].l.find(x=>x.id===P);ok(PL&&PL.counts===null&&PL.mine===null,'Before voting, residents do not see the results');
+q=await as('sam',`select public.poll_vote($1,7)`,[P]);ok(q.error,'A vote must be one of the answers');
+q=await as('sam',`select public.poll_vote($1,1)`,[P]);ok(!q.error,'A tenant votes');
+q=await as('sam',`select public.poll_vote($1,2)`,[P]);ok(!q.error,'They can change their vote while it is open');
+q=await as('priya',`select public.poll_vote($1,2)`,[P]);
+q=await as('sam',`select public.poll_list($1) l`,[S]);PL=q[0].l.find(x=>x.id===P);ok(PL&&PL.mine===2&&PL.counts[2]===2&&PL.votes===2,'After voting, residents see the results and their own choice');
+ok(n(await as('sam',`select * from poll_votes`))===1,'Residents cannot see other people\'s votes');
+q=await as('kadri',`select public.poll_list($1) l`,[S]);PL=q[0].l.find(x=>x.id===P);ok(PL&&PL.votes===2&&PL.eligible>=2,'Staff see results and turnout');
+q=await as('kadri',`select (public.poll_create($1,'AGM date preference?',null,'{Tuesday,Thursday}',$2,current_date+7)).id`,[S,'Leaseholders']);const P2=q[0].id;
+q=await as('sam',`select public.poll_vote($1,0)`,[P2]);ok(q.error,'A tenant cannot vote in a leaseholders only poll');
+q=await as('sam',`select public.poll_list($1) l`,[S]);ok(!q[0].l.some(x=>x.id===P2),'Tenants do not see leaseholders only polls');
+q=await as('kadri',`select public.poll_close($1)`,[P]);ok(!q.error,'Staff close a poll');
+q=await as('priya',`select public.poll_vote($1,0)`,[P]);ok(q.error,'No votes after it closes');
 }
 console.log(fails?`\n${fails} FAILED`:'\nAll checks passed');process.exit(fails?1:0);

@@ -1,6 +1,6 @@
 import { DraftTask } from '../shared/survey';
 import { emailDraft } from '../shared/email-draft';
-import { LedgerEntry, LedgerStatus, TrialRow, GroundRentRow, UnitFunds, Fund, CommercialLease, YearEndFigures, YearEndAccount, Demand, DemandRow, DemandSettings, Apportionment, ChargeLine, Frequency, Schedule, Activity, BankAccount, Building, Client, Contractor, Email, Notice, NoticeRead, StaffLink, BudgetLine, BuildingFacts, NewTask, Profile, Table, Task, TaskFile, TaskNote, TaskStep, Unit , AccFigs, AccountsVersion, Spend, LedgerCheck, Complaint } from './models';
+import { LedgerEntry, LedgerStatus, TrialRow, GroundRentRow, UnitFunds, Fund, CommercialLease, YearEndFigures, YearEndAccount, Demand, DemandRow, DemandSettings, Apportionment, ChargeLine, Frequency, Schedule, Activity, BankAccount, Building, Client, Contractor, Email, Notice, NoticeRead, StaffLink, BudgetLine, BuildingFacts, NewTask, Profile, Table, Task, TaskFile, TaskNote, TaskStep, Unit , AccFigs, AccountsVersion, Spend, LedgerCheck, Complaint, ResidentReport, Poll } from './models';
 
 /** Everything the app reads or writes goes through this. Two versions: the real Supabase one and an in memory demo. */
 export abstract class DataApi {
@@ -161,6 +161,15 @@ export abstract class DataApi {
   abstract cxChecks(): Promise<number>;
   /** A job photo or compliance document: a link to open it (or the demo's data), or null if it was not kept. */
   abstract cxFile(path: string): Promise<string | null>;
+  /** V18: maintenance reports (BR) and polls. */
+  abstract reports(buildingId: string): Promise<ResidentReport[]>;
+  abstract reportRaise(f: { category: string; location: string; urgency: 'Normal' | 'Urgent'; subject: string; details: string }, photos: File[]): Promise<ResidentReport>;
+  abstract reportMove(id: string, patch: Partial<Pick<ResidentReport, 'status' | 'response' | 'task_id' | 'urgency'>>): Promise<ResidentReport>;
+  abstract reportPhoto(path: string): Promise<string | null>;
+  abstract polls(buildingId: string): Promise<Poll[]>;
+  abstract pollCreate(buildingId: string, f: { question: string; details: string; options: string[]; audience: string; closes_on: string }): Promise<void>;
+  abstract pollVote(pollId: string, choice: number): Promise<void>;
+  abstract pollClose(pollId: string): Promise<void>;
   /** V17.1: quote requests. */
   abstract quoteList(buildingId: string): Promise<any[]>;
   abstract quoteRequest(buildingId: string, f: { title: string; scope: string; heading: string; schedule?: string | null; needed_by?: string | null; due_by: string; contractors: string[]; task_id?: string | null }): Promise<any>;

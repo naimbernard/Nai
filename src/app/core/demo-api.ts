@@ -3,6 +3,7 @@ import { DataApi } from './api';
 import { cxAwaitingOrders, cxImpl, cxSeed, installCx } from './demo-cx';
 import { chargeFor, lineFor, seedSchedules, setYearEndIn, unitCodeOf } from './demo-sched';
 import { cx17, quotes17 } from './demo-cx17';
+import { res18 } from './demo-res18';
 import { demoLedger, trialOf, statusOf, unitFundsOf, closingLines, grPreview } from './demo-ledger';
 import { Fund, fundName, QUARTER_DAYS, CommercialLease, YearEndFigures, YearEndAccount, Demand, DemandRow, DemandSettings, r2d, yeMonth, checkSplits, invParts, AccFigs, AccountsVersion, Activity, LedgerCheck, Contract, Complaint, Asset, Assign, BankAccount, BoardNotice, Client, Email, NoticeRead, StaffLink, BankTx, Contractor, ManualPayment, Reconciliation, Invoice, LIMIT, Letter, MONEY, PurchaseOrder, yearEndOf, Building, BudgetLine, BuildingFacts, ComplianceItem, Doc, isStaff, isTop, KeyDate, NewTask, Profile, Table, Task, TaskFile, TaskNote, TaskStep, Unit } from './models';
 import { fmtDate } from '../shared/format';
@@ -1053,6 +1054,15 @@ export class DemoApi extends DataApi {
   async cxReassign(...a: any[]): Promise<any> { return (cx17 as any).cxReassign.apply(this, a); }
   async cxChecks(): Promise<number> { return (cx17 as any).cxChecks.apply(this); }
   async cxFile(path: string): Promise<string | null> { return (cx17 as any).cxFileData.apply(this, [path]); }
+  /* V18: maintenance reports (BR) and polls (demo-res18.ts). */
+  async reports(b: string): Promise<any[]> { return (res18 as any).reports.call(this, b); }
+  async reportRaise(f: any, photos: File[]): Promise<any> { return (res18 as any).reportRaise.call(this, f, photos); }
+  async reportMove(id: string, patch: any): Promise<any> { return (res18 as any).reportMove.call(this, id, patch); }
+  async reportPhoto(path: string): Promise<string | null> { return (res18 as any).reportPhoto.call(this, path); }
+  async polls(b: string): Promise<any[]> { return (res18 as any).polls.call(this, b); }
+  async pollCreate(b: string, f: any): Promise<void> { return (res18 as any).pollCreate.call(this, b, f); }
+  async pollVote(p: string, c: number): Promise<void> { return (res18 as any).pollVote.call(this, p, c); }
+  async pollClose(p: string): Promise<void> { return (res18 as any).pollClose.call(this, p); }
   /* V17.1: quote requests (demo-cx17.ts). */
   async quoteList(...a: any[]): Promise<any[]> { return (quotes17 as any).quoteList.apply(this, a); }
   async quoteRequest(...a: any[]): Promise<any> { return (quotes17 as any).quoteRequest.apply(this, a); }
@@ -1072,6 +1082,7 @@ export class DemoApi extends DataApi {
 
 /* V17: the contractor job flow helpers, without replacing the class's own methods. */
 Object.keys(cx17).forEach(k => { if (!(k in (DemoApi.prototype as any))) (DemoApi.prototype as any)[k] = (cx17 as any)[k]; });
+Object.keys(res18).forEach(k => { if (!(k in (DemoApi.prototype as any))) (DemoApi.prototype as any)[k] = (res18 as any)[k]; });
 Object.keys(quotes17).forEach(k => { if (!(k in (DemoApi.prototype as any))) (DemoApi.prototype as any)[k] = (quotes17 as any)[k]; });
 
 /* Demo files live in this browser's IndexedDB until the live database is connected. */
