@@ -1,3 +1,5 @@
+import { ResidentCalendarComponent } from './resident-calendar.component';
+import { RmcSettingsComponent } from './rmc-settings.component';
 import { ReportsComponent } from './reports.component';
 import { PollsComponent } from './polls.component';
 import { ChargeBreakdownComponent } from '../../shared/charge-breakdown.component';
@@ -42,7 +44,7 @@ type Tab = 'overview' | 'works' | 'inspection' | 'site' | 'calendar' | 'complian
 
 @Component({
   selector: 'app-building',
-  imports: [ReportsComponent, PollsComponent, TopComponent, ChargeBreakdownComponent, ContractsComponent, StaffBoardComponent, ResidentBoardComponent, FormsModule, IonButton, IonInput, IonTextarea, IonHeader, IonToolbar, IonTitle, IonButtons, IonMenuButton, IonContent, IonSegment, IonSegmentButton, IonLabel, IonList, IonItem, IonNote, IonFab, IonFabButton, IonIcon, IonSearchbar, TaskCardComponent, PeriodComponent, FactsComponent, SiteComponent, CalendarComponent, ComplianceComponent, InspectionComponent, DocumentsComponent, PeopleComponent, AccountsComponent, ClientAccountComponent, NoticesComponent, KeyDatesComponent, LegalComponent, InboxComponent],
+  imports: [ResidentCalendarComponent, RmcSettingsComponent, ReportsComponent, PollsComponent, TopComponent, ChargeBreakdownComponent, ContractsComponent, StaffBoardComponent, ResidentBoardComponent, FormsModule, IonButton, IonInput, IonTextarea, IonHeader, IonToolbar, IonTitle, IonButtons, IonMenuButton, IonContent, IonSegment, IonSegmentButton, IonLabel, IonList, IonItem, IonNote, IonFab, IonFabButton, IonIcon, IonSearchbar, TaskCardComponent, PeriodComponent, FactsComponent, SiteComponent, CalendarComponent, ComplianceComponent, InspectionComponent, DocumentsComponent, PeopleComponent, AccountsComponent, ClientAccountComponent, NoticesComponent, KeyDatesComponent, LegalComponent, InboxComponent],
   template: `
   <ion-header>
     <ion-toolbar><ion-buttons slot="start"><ion-menu-button /></ion-buttons><app-top [title]="b()?.name || 'Building'" [sub]="bsub()" /></ion-toolbar>
@@ -66,6 +68,7 @@ type Tab = 'overview' | 'works' | 'inspection' | 'site' | 'calendar' | 'complian
         }
         @if (session.me()?.role !== 'tenant') { <ion-segment-button value="accounts"><ion-label>{{ staff() ? 'Accounts' : 'My account' }}</ion-label></ion-segment-button> }
         @if (staff()) { <ion-segment-button value="client"><ion-label>Client account</ion-label></ion-segment-button> }
+        @if (!staff()) { <ion-segment-button value="calendar"><ion-label>Calendar</ion-label></ion-segment-button> }
         <ion-segment-button value="documents"><ion-label>Documents</ion-label></ion-segment-button>
         @if (staff()) { <ion-segment-button value="history"><ion-label>History</ion-label></ion-segment-button> }
       </ion-segment>
@@ -104,6 +107,7 @@ type Tab = 'overview' | 'works' | 'inspection' | 'site' | 'calendar' | 'complian
             @for (t of (staff() ? attention() : open()); track t.id) { <app-task-card [task]="t" (open)="open1(t)" /> }
             @empty { <ion-item><ion-label>{{ staff() ? 'Nothing overdue or critical.' : 'No works in progress.' }}</ion-label></ion-item> }
           </ion-list>
+          @if (staff()) { <app-rmc-settings [b]="bl" /> }
         }
         @case ('works') {
           <div class="row-head"><app-period /><div class="actions" style="margin:0">@if (staff()) { <ion-button size="small" fill="outline" (click)="worksExcel(bl)">Works, Excel</ion-button> }</div></div>
@@ -163,7 +167,7 @@ type Tab = 'overview' | 'works' | 'inspection' | 'site' | 'calendar' | 'complian
         @case ('client') { <app-client-account [b]="bl" [units]="units()" [budget]="curBudget()" [people]="people()" /> }
         @case ('inspection') { <app-inspection [b]="bl" [tasks]="tasks()" [people]="people()" (raisePo)="raisePo($event)" /> }
         @case ('site') { <app-site [b]="bl" /> }
-        @case ('calendar') { <app-calendar [b]="bl" [tasks]="tasks()" (go)="goTo($event)" /> }
+        @case ('calendar') { @if (staff()) { <app-calendar [b]="bl" [tasks]="tasks()" (go)="goTo($event)" /> } @else { <app-resident-calendar [b]="bl" /> } }
         @case ('board') {
           <div class="boardhead"><span>NOTICE BOARD</span><b>{{ bl.name }}</b></div>
           @if (staff()) { <app-staff-board [b]="bl" [units]="units()" /><app-polls [b]="bl" /> }

@@ -1,8 +1,8 @@
 import { Component, computed, effect, inject, input, OnDestroy, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { IonButton, IonCheckbox, IonInput, IonItem, IonLabel, IonList } from '@ionic/angular';
+import { IonButton, IonCheckbox, IonInput, IonItem, IonLabel, IonList, IonSelect, IonSelectOption, IonTextarea } from '@ionic/angular';
 import { DataApi } from '../../core/api';
-import { Asset, Building, ComplianceItem, Inspection, KeyDate, Task } from '../../core/models';
+import { Asset, Building, ComplianceItem, Contractor, EVENT_KINDS, EventAudience, Inspection, KeyDate, Schedule, Task } from '../../core/models';
 import { Session } from '../../core/session';
 import { fmtDate, today } from '../../shared/format';
 import { Ui } from '../../shared/ui';
@@ -12,14 +12,16 @@ const KINDS = ['Asset', 'Compliance', 'Key date', 'Works', 'Inspection'] as cons
 type Kind = (typeof KINDS)[number];
 /** V17: a contractor visit's day in local time. */
 const localDay = (iso: string) => { const d = new Date(iso); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-interface Ev { d: string; t: string; k: Kind; tone: '' | 'danger' | 'success'; tab: string; id: string; }
+interface Ev { d: string; t: string; k: Kind; tone: '' | 'danger' | 'success'; tab: string; id: string; share?: string; }
+interface Draft { id: string | null; what: string; kind: KeyDate['kind']; date: string; ends: string; details: string; yearly: boolean; audience: EventAudience; blocks: string[]; po_id: string | null; }
+const addDay = (d: string, n: number) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 /** Where an event leads: the tab, and the item to highlight there (or a work to open). */
 export interface CalGo { tab: string; id: string; }
 
 /** Maintenance calendar: asset services, compliance renewals, key dates, works due and inspections in one place. */
 @Component({
   selector: 'app-calendar',
-  imports: [FormsModule, IonButton, IonList, IonItem, IonLabel, IonInput, IonCheckbox],
+  imports: [FormsModule, IonButton, IonList, IonItem, IonLabel, IonInput, IonCheckbox, IonSelect, IonSelectOption, IonTextarea],
   template: `
   <div class="card-pad">
     <div class="row-head"><h2>Maintenance calendar</h2>
@@ -42,15 +44,50 @@ export interface CalGo { tab: string; id: string; }
       }
     </div>
     <ion-list lines="full">
-      @for (e of shown(); track $index) { <ion-item button detail="true" (click)="go.emit({ tab: e.tab, id: e.id })"><ion-label class="ion-text-wrap"><b>{{ fmtDate(e.d) }}</b> · {{ e.t }}</ion-label><span slot="end" [class]="'pill ' + e.tone">{{ e.k }}</span></ion-item> }
+      @for (e of listed(); track $index) { <ion-item button detail="true" (click)="tap(e)"><ion-label class="ion-text-wrap"><b>{{ fmtDate(e.d) }}</b> · {{ e.t }}@if (e.share) { <span class="shr">Residents see this: {{ e.share }}</span> }</ion-label><span slot="end" [class]="'pill ' + e.tone">{{ e.k }}</span></ion-item> }
       @empty { <ion-item><ion-label class="muted">Nothing this month.</ion-label></ion-item> }
     </ion-list>
     @if (staff()) {
-      <details class="add"><summary>Add planned maintenance</summary>
-        <div class="grid2"><ion-input label="What" labelPlacement="stacked" [(ngModel)]="what" maxlength="80" placeholder="e.g. Gutter clearance" /><ion-input label="Date" labelPlacement="stacked" type="date" [min]="today()" [(ngModel)]="date" /></div>
-        <ion-checkbox labelPlacement="end" [(ngModel)]="yearly">Repeats every year</ion-checkbox>
-        <div class="actions"><ion-button (click)="add()">Add to calendar</ion-button></div>
-      </details>
+      @if (jobs().length) {
+        <div class="jobs">
+          <h3>Accepted contractor jobs</h3>
+          <p class="muted small">Put the booked date on the calendar, and choose whether residents see it.</p>
+          @for (j of jobs(); track j.id) {
+            <div class="job"><div><b>{{ j.scope }}</b> <span class="muted small">{{ con(j.contractor_id) }} · works order {{ j.ref }} · {{ j.cx_status }}{{ j.cx_visit ? ' · visit booked ' + fmtDate(localDay(j.cx_visit)) : '' }}</span></div>
+              @if (onCal(j.id); as k) { <ion-button size="small" fill="clear" (click)="edit(k)">On the calendar {{ fmtDate(k.date) }} · Edit</ion-button> }
+              @else { <ion-button size="small" (click)="fromJob(j)">Add booked date</ion-button> }</div>
+          }
+        </div>
+      }
+      @if (f(); as d) {
+        <div class="add" id="cal-form">
+          <h3>{{ d.id ? 'Edit event' : d.po_id ? 'Add the booked date' : 'Add an event' }}</h3>
+          <div class="grid2">
+            <ion-input fill="outline" label="What" labelPlacement="stacked" [(ngModel)]="d.what" maxlength="120" placeholder="e.g. Section 20 consultation: roof works" />
+            <ion-select fill="outline" label="Type" labelPlacement="stacked" interface="popover" [(ngModel)]="d.kind">@for (k of eventKinds; track k) { <ion-select-option [value]="k">{{ k }}</ion-select-option> }</ion-select>
+            <ion-input fill="outline" label="Date (or start)" labelPlacement="stacked" type="date" [(ngModel)]="d.date" />
+            <ion-input fill="outline" label="End date (for a period, optional)" labelPlacement="stacked" type="date" [min]="d.date" [(ngModel)]="d.ends" />
+          </div>
+          @if (d.kind === 'Section 20 consultation' && d.date && !d.ends) { <p class="small"><a (click)="d.ends = plus30(d.date)">Set the end 30 days after the start</a> (the usual consultation period).</p> }
+          <ion-textarea fill="outline" label="Note for residents (optional)" labelPlacement="stacked" [(ngModel)]="d.details" [autoGrow]="true" maxlength="500" placeholder="e.g. Please send observations to JFM by the end date" />
+          <div class="grid2">
+            <ion-select fill="outline" label="Who can see it" labelPlacement="stacked" interface="popover" [(ngModel)]="d.audience">
+              <ion-select-option value="Staff">Staff only</ion-select-option><ion-select-option value="All residents">All residents (leaseholders and tenants)</ion-select-option><ion-select-option value="Leaseholders">Leaseholders only</ion-select-option>
+            </ion-select>
+            @if (d.audience !== 'Staff') {
+              <ion-select fill="outline" label="Which blocks" labelPlacement="stacked" interface="popover" [multiple]="true" [(ngModel)]="d.blocks" placeholder="The whole building">@for (sc of schedules(); track sc.id) { <ion-select-option [value]="sc.id">{{ sc.name }}</ion-select-option> }</ion-select>
+            }
+          </div>
+          @if (d.audience !== 'Staff') { <p class="small muted">{{ d.blocks.length ? 'Only residents in ' + blockNames(d.blocks) + ' see it.' : 'Everyone ' + (d.audience === 'Leaseholders' ? 'with a lease' : 'living') + ' in the building sees it.' }} They are told when it is first shared. Events for all residents cannot mention money.</p> }
+          @if (!schedules().length && d.audience !== 'Staff') { <p class="small muted">To share with one block only, set up the building's schedules (Accounts, Schedules).</p> }
+          <ion-checkbox labelPlacement="end" [(ngModel)]="d.yearly">Repeats every year</ion-checkbox>
+          <div class="actions"><ion-button (click)="save()">{{ d.id ? 'Save' : 'Add to calendar' }}</ion-button>@if (d.id) { <ion-button fill="clear" color="danger" (click)="remove(d)">Remove</ion-button> }<ion-button fill="clear" (click)="f.set(null)">Cancel</ion-button></div>
+        </div>
+      } @else { <div class="actions"><ion-button fill="outline" (click)="open()">Add an event</ion-button></div> }
+      @if (shared().length) {
+        <h3>Shared with residents</h3>
+        @for (k of shared(); track k.id) { <div class="job"><div><b>{{ k.what }}</b> <span class="muted small">{{ fmtDate(k.date) }}{{ k.ends ? ' to ' + fmtDate(k.ends) : '' }} · {{ shareLabel(k) }}</span></div><ion-button size="small" fill="clear" (click)="edit(k)">Edit</ion-button></div> }
+      }
     }
   </div>`,
   styles: [`.mt { min-width: 130px; text-align: center; } .nav ion-button, ion-button.navb { min-width: 44px; min-height: 40px; font-size: 18px; } ion-checkbox { min-height: 44px; } .chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0; }
@@ -61,7 +98,10 @@ export interface CalGo { tab: string; id: string; }
     .day.empty { border: 0; } .day.now { border-color: var(--ion-color-primary); box-shadow: inset 0 0 0 1px var(--ion-color-primary); } .n { font-size: 12px; font-weight: 700; }
     .ev { display: block; width: 100%; text-align: left; border: 0; cursor: pointer; font-family: inherit; font-size: 11px; border-radius: 4px; padding: 1px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: color-mix(in srgb, var(--accent) 16%, var(--surface)); color: var(--ink); }
     .ev.k0 { background: color-mix(in srgb, #3b82c4 18%, var(--surface)); } .ev.k1 { background: color-mix(in srgb, #e2a23b 22%, var(--surface)); } .ev.k2 { background: color-mix(in srgb, #8b5cc4 18%, var(--surface)); } .ev.k4 { background: color-mix(in srgb, #2f9e63 18%, var(--surface)); } .ev.danger { background: var(--crit-bg); color: var(--crit); } .more { font-size: 11px; color: var(--ion-color-medium); }
-    .add { margin-top: 12px; } .add summary { cursor: pointer; font-weight: 600; color: var(--ion-color-primary-shade); }
+    .add { margin-top: 12px; border: 1px solid var(--line); border-radius: 12px; padding: 12px; } .add ion-input, .add ion-select, .add ion-textarea { margin-bottom: 10px; }
+    .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; } h3 { font-size: 15px; margin: 16px 0 6px; }
+    .jobs { margin-top: 12px; } .job { display: flex; justify-content: space-between; align-items: center; gap: 8px; border-top: 1px solid var(--line); padding: 8px 0; flex-wrap: wrap; }
+    .shr { display: block; font-size: 12px; color: var(--accent); margin-top: 2px; } a { color: var(--accent); cursor: pointer; text-decoration: underline; }
     @media (max-width: 640px) { .day { min-height: 46px; } .ev { font-size: 0; height: 6px; padding: 0; } }`],
 })
 export class CalendarComponent implements OnDestroy {
@@ -77,17 +117,23 @@ export class CalendarComponent implements OnDestroy {
   readonly month = signal(today().slice(0, 7));
   readonly kind = signal<'All' | Kind>('All');
   readonly assets = signal<Asset[]>([]); readonly comp = signal<ComplianceItem[]>([]); readonly dates = signal<KeyDate[]>([]); readonly insp = signal<Inspection[]>([]); readonly visits = signal<any[]>([]);
-  what = ''; date = ''; yearly = false;
+  readonly schedules = signal<Schedule[]>([]); readonly cons = signal<Contractor[]>([]); readonly f = signal<Draft | null>(null);
+  readonly eventKinds = EVENT_KINDS; readonly localDay = localDay;
   readonly events = computed<Ev[]>(() => [
     ...this.assets().flatMap(a => { const n = nextService(a); return n ? [{ d: n, t: a.name + ' service', k: 'Asset' as Kind, tone: n < today() ? 'danger' as const : '' as const, tab: 'site', id: a.id }] : []; }),
     ...this.comp().filter(c => c.due).map(c => ({ d: c.due!, t: c.item, k: 'Compliance' as Kind, tone: c.due! < today() ? 'danger' as const : '' as const, tab: 'compliance', id: c.id })),
-    ...this.dates().map(k => ({ d: k.date, t: k.what, k: 'Key date' as Kind, tone: '' as const, tab: 'overview', id: k.id })),
+    ...this.dates().flatMap(k => { const days: string[] = []; for (let d = k.date, i = 0; d <= (k.ends || k.date) && i < 120; d = addDay(d, 1), i++) days.push(d);
+      return days.map((d, i) => ({ d, t: (days.length > 1 ? (i === 0 ? 'Starts: ' : i === days.length - 1 ? 'Ends: ' : '') : '') + k.what, k: 'Key date' as Kind, tone: '' as const, tab: 'calendar', id: k.id, share: (k.audience ?? 'Staff') === 'Staff' ? undefined : this.shareLabel(k) })); }),
     ...this.tasks().filter(t => t.stage < 4 && t.due).map(t => ({ d: t.due!, t: t.title, k: 'Works' as Kind, tone: t.due! < today() ? 'danger' as const : '' as const, tab: 'works', id: t.id })),
-    ...this.visits().filter(p => p.cx_visit && p.cx_status !== 'Declined').map(p => ({ d: localDay(p.cx_visit), t: `Contractor visit ${new Date(p.cx_visit).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}: ${p.scope}`, k: 'Works' as Kind, tone: '' as const, tab: 'accounts', id: p.id })),
+    ...this.visits().filter(p => p.cx_visit && p.cx_status !== 'Declined' && !this.dates().some(k => k.po_id === p.id)).map(p => ({ d: localDay(p.cx_visit), t: `Contractor visit ${new Date(p.cx_visit).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}: ${p.scope}`, k: 'Works' as Kind, tone: '' as const, tab: 'accounts', id: p.id })),
     ...this.insp().filter(i => i.completed_at).map(i => ({ d: i.completed_at!.slice(0, 10), t: 'Site inspection', k: 'Inspection' as Kind, tone: 'success' as const, tab: 'inspection', id: i.id })),
   ]);
   readonly inMonth = computed(() => this.events().filter(e => e.d.slice(0, 7) === this.month()).sort((a, z) => a.d.localeCompare(z.d)));
   readonly shown = computed(() => this.inMonth().filter(e => this.kind() === 'All' || e.k === this.kind()));
+  /** The list under the grid: a period shows once, on its first day in the month. */
+  readonly listed = computed(() => { const seen = new Set<string>(); return this.shown().filter(e => { if (e.tab !== 'calendar') return true; if (seen.has(e.id)) return false; seen.add(e.id); return true; }); });
+  readonly jobs = computed(() => this.visits().filter(p => ['Issued', 'Invoiced'].includes(p.status) && p.cx_status && !['New', 'Declined'].includes(p.cx_status) && (p.status === 'Issued' || this.onCal(p.id))));
+  readonly shared = computed(() => this.dates().filter(k => (k.audience ?? 'Staff') !== 'Staff' && (k.ends || k.date) >= today()).sort((a, z) => a.date.localeCompare(z.date)));
   readonly title = computed(() => new Date(this.month() + '-01T00:00:00Z').toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' }));
   readonly cells = computed(() => {
     const [y, m] = this.month().split('-').map(Number), first = new Date(Date.UTC(y, m - 1, 1)), days = new Date(Date.UTC(y, m, 0)).getUTCDate(), lead = (first.getUTCDay() + 6) % 7;
@@ -100,12 +146,33 @@ export class CalendarComponent implements OnDestroy {
     const id = this.b().id;
     const [a, c, d, i, v] = await Promise.all([this.api.list<Asset>('assets', id), this.api.list<ComplianceItem>('compliance', id), this.api.list<KeyDate>('key_dates', id), this.api.list<Inspection>('inspections', id), this.api.list<any>('purchase_orders', id).catch(() => [])]);
     this.assets.set(a); this.comp.set(c); this.dates.set(d); this.insp.set(i); this.visits.set(v);
+    if (this.staff()) { const [sc, cn] = await Promise.all([this.api.schedules(id).catch(() => []), this.cons().length ? Promise.resolve(this.cons()) : this.api.contractors().catch(() => [])]); this.schedules.set(sc); this.cons.set(cn); }
+  }
+  con(id: string) { return this.cons().find(c => c.id === id)?.name ?? 'Contractor'; }
+  onCal(poId: string) { return this.dates().find(k => k.po_id === poId) ?? null; }
+  blockNames(ids: string[]) { return this.schedules().filter(s => ids.includes(s.id)).map(s => s.name).join(', '); }
+  shareLabel(k: KeyDate) { return `${k.audience === 'Leaseholders' ? 'Leaseholders' : 'All residents'}, ${k.blocks?.length ? this.blockNames(k.blocks) || 'chosen blocks' : 'whole building'}`; }
+  plus30(d: string) { return addDay(d, 30); }
+  tap(e: Ev) { if (e.tab === 'calendar') { const k = this.dates().find(x => x.id === e.id); if (k && this.staff()) this.edit(k); } else this.go.emit({ tab: e.tab, id: e.id }); }
+  private show(d: Draft) { this.f.set(d); setTimeout(() => document.getElementById('cal-form')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50); }
+  open() { this.show({ id: null, what: '', kind: 'Planned maintenance', date: '', ends: '', details: '', yearly: false, audience: 'Staff', blocks: [], po_id: null }); }
+  edit(k: KeyDate) { this.show({ id: k.id, what: k.what, kind: k.kind, date: k.date, ends: k.ends ?? '', details: k.details ?? '', yearly: k.every === 'year', audience: k.audience ?? 'Staff', blocks: k.blocks ?? [], po_id: k.po_id ?? null }); }
+  fromJob(j: any) { this.show({ id: null, what: `Contractor visit: ${j.scope}`.slice(0, 120), kind: 'Works', date: j.cx_visit ? localDay(j.cx_visit) : '', ends: '', details: j.cx_visit_note ?? '', yearly: false, audience: 'Staff', blocks: [], po_id: j.id }); }
+  async save() {
+    const d = this.f()!; const what = d.what.trim();
+    if (!what) return this.ui.say('Say what the event is.', true); if (!d.date) return this.ui.say('Choose the date.', true);
+    if (d.ends && d.ends < d.date) return this.ui.say('The end date must be on or after the start.', true);
+    const who = d.audience === 'Staff' ? 'Staff only' : `${d.audience === 'Leaseholders' ? 'Leaseholders only' : 'All residents'}, ${d.blocks.length ? this.blockNames(d.blocks) : 'the whole building'}`;
+    if (d.audience !== 'Staff' && !await this.ui.sure('Share this with residents?', [['Event', what], ['When', fmtDate(d.date) + (d.ends ? ' to ' + fmtDate(d.ends) : '')], ['Who sees it', who], ['Note', d.details.trim() || 'None'], ['Then', 'It shows on their Calendar tab, and they are told the first time it is shared.']], 'Yes, share')) return;
+    const row: Partial<KeyDate> = { what, kind: d.kind, date: d.date, ends: d.ends || null, details: d.details.trim() || null, every: d.yearly ? 'year' : null, audience: d.audience, blocks: d.audience === 'Staff' || !d.blocks.length ? null : d.blocks, po_id: d.po_id };
+    const ok = d.id ? await this.ui.run(() => this.api.update<KeyDate>('key_dates', d.id!, row), 'Event saved') : await this.ui.run(() => this.api.insert<KeyDate>('key_dates', { building_id: this.b().id, ...row }), 'Added to the calendar');
+    if (ok) { this.month.set(d.date.slice(0, 7)); this.f.set(null); this.load(); }
+  }
+  async remove(d: Draft) {
+    if (!await this.ui.sure('Remove this event?', [['Event', d.what], ['Then', d.audience !== 'Staff' ? 'Residents no longer see it.' : 'It comes off the calendar.']], 'Yes, remove')) return;
+    if (await this.ui.run(() => this.api.remove('key_dates', d.id!).then(() => true), 'Event removed')) { this.f.set(null); this.load(); }
   }
   count(k: string) { return this.inMonth().filter(e => e.k === k).length; }
   move(n: number) { const [y, m] = this.month().split('-').map(Number); this.month.set(new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7)); }
-  async add() {
-    const what = this.what.trim(); if (!what) return this.ui.say('Say what the maintenance is.', true); if (!this.date) return this.ui.say('Choose the date.', true);
-    const ok = await this.ui.run(() => this.api.insert<KeyDate>('key_dates', { building_id: this.b().id, what, date: this.date, every: this.yearly ? 'year' : null, kind: 'Planned maintenance' }), 'Added to the calendar');
-    if (ok) { this.month.set(this.date.slice(0, 7)); this.what = ''; this.date = ''; this.yearly = false; this.load(); }
-  }
+
 }

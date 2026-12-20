@@ -27,6 +27,7 @@ export class SupabaseApi extends DataApi {
 
   private async loadProfile(id: string): Promise<Profile> {
     this.me = await this.must<Profile>(this.sb.from('profiles').select('*').eq('id', id).single());
+    if (this.me.role === 'leaseholder' && !this.me.unit_id) { const r = await this.sb.rpc('my_rmc'); this.me = { ...this.me, rmc: (r.data as string) ?? null }; }
     return this.me;
   }
 
@@ -81,6 +82,11 @@ export class SupabaseApi extends DataApi {
   updateUnit(id: string, patch: Partial<Unit>) { return this.must<Unit>(this.sb.from('units').update(patch).eq('id', id).select().single()); }
   budget(b: string) { return this.must<BudgetLine[]>(this.sb.from('budget_lines').select('*').eq('building_id', b).order('year_end', { ascending: false }).order('heading')); }
   tasks(o: { buildingId?: string; personal?: boolean; assigned?: boolean }) {
+    /* V18.1: residents get works through resident_works(), which leaves out everything internal. */
+    if (this.me && ['leaseholder', 'tenant'].includes(this.me.role)) {
+      if (!o.buildingId || o.personal || o.assigned) return Promise.resolve([] as Task[]);
+      return this.must<Task[]>(this.sb.rpc('resident_works', { b: o.buildingId })).then(r => r ?? []);
+    }
     let q = this.sb.from('tasks').select('*').order('due', { ascending: true, nullsFirst: false });
     if (o.buildingId) q = q.eq('building_id', o.buildingId);
     if (o.personal) q = q.is('building_id', null).eq('owner_id', this.me?.id ?? '');
@@ -284,6 +290,21 @@ export class SupabaseApi extends DataApi {
   }
   cxReassign(po: string, cid: string) { return this.must<any>(this.sb.rpc('cx_reassign', { po, cid })); }
   cxChecks() { return this.must<number>(this.sb.rpc('cx_checks')).catch(() => 0); }
+  residentCalendar(b: string) { return this.must<any[]>(this.sb.rpc('resident_calendar', { b })).then(r => r ?? []); }
+  rmcSettings(b: string) { return this.must<any>(this.sb.rpc('rmc_settings', { b })); }
+  async rmcSetAccess(b: string, co: string, p: Record<string, boolean>) { await this.must(this.sb.rpc('rmc_set_access', { b, co, p })); }
+  async rmcAdd(b: string, p: { full_name: string; short_name: string; email: string; position: string }) {
+    const { error } = await this.sb.functions.invoke('invite-employee', { body: { ...p, rmc_building: b, role: 'leaseholder', title: `${p.position}, RMC` } });
+    if (error) throw new Error(error.message);
+  }
+  async rmcActive(pid: string, on: boolean) { await this.must(this.sb.rpc('rmc_member_active', { pid, on_: on })); }
+  rmcPortal() { return this.must<any>(this.sb.rpc('rmc_portal')); }
+  rmcThread(t: string) { return this.must<any[]>(this.sb.rpc('rmc_thread', { t })).then(r => r ?? []); }
+  async rmcComment(t: string, msg: string) { await this.must(this.sb.rpc('rmc_comment_add', { t, msg })); }
+  workFlats(t: string) { return this.must<any[]>(this.sb.rpc('work_flats_list', { t })).then(r => r ?? []); }
+  async workFlatSet(t: string, u: string, link: boolean, comment: boolean) { await this.must(this.sb.rpc('work_flat_set', { t, u, link, comment })); }
+  workThread(t: string, u: string) { return this.must<any[]>(this.sb.rpc('work_thread', { t, u })).then(r => r ?? []); }
+  async workComment(t: string, u: string, msg: string) { await this.must(this.sb.rpc('work_comment_add', { t, u, msg })); }
   reports(b: string) { return this.must<ResidentReport[]>(this.sb.from('resident_reports').select('*').eq('building_id', b).order('created_at', { ascending: false })); }
   async reportRaise(f: any, photos: File[]) {
     const uid = this.me?.id; if (!uid) throw new Error('Sign in again.');

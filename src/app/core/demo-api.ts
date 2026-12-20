@@ -3,7 +3,8 @@ import { DataApi } from './api';
 import { cxAwaitingOrders, cxImpl, cxSeed, installCx } from './demo-cx';
 import { chargeFor, lineFor, seedSchedules, setYearEndIn, unitCodeOf } from './demo-sched';
 import { cx17, quotes17 } from './demo-cx17';
-import { res18 } from './demo-res18';
+import { res18, flats181 } from './demo-res18';
+import { rmc19, seedRmc19, cal19 } from './demo-rmc19';
 import { demoLedger, trialOf, statusOf, unitFundsOf, closingLines, grPreview } from './demo-ledger';
 import { Fund, fundName, QUARTER_DAYS, CommercialLease, YearEndFigures, YearEndAccount, Demand, DemandRow, DemandSettings, r2d, yeMonth, checkSplits, invParts, AccFigs, AccountsVersion, Activity, LedgerCheck, Contract, Complaint, Asset, Assign, BankAccount, BoardNotice, Client, Email, NoticeRead, StaffLink, BankTx, Contractor, ManualPayment, Reconciliation, Invoice, LIMIT, Letter, MONEY, PurchaseOrder, yearEndOf, Building, BudgetLine, BuildingFacts, ComplianceItem, Doc, isStaff, isTop, KeyDate, NewTask, Profile, Table, Task, TaskFile, TaskNote, TaskStep, Unit } from './models';
 import { fmtDate } from '../shared/format';
@@ -265,6 +266,7 @@ export class DemoApi extends DataApi {
 
   async resetPassword(_email: string) { /* demo: nothing to send */ }
   async signIn(user: string, password: string, keep = false) {
+    seedRmc19(this.s as any);
     const u = user.trim().toLowerCase().replace(/@.*$/, ''), id = LOGINS[u] ?? this.s.logins?.[u];
     if (!id || password !== 'jfm2026') throw new Error('Wrong username or password.');
     this.me = this.s.people.find(p => p.id === id)!; sessionStorage.setItem(KEY + '_me', id); if (keep) localStorage.setItem(KEY + '_keep', id); else localStorage.removeItem(KEY + '_keep'); return this.me;
@@ -303,6 +305,8 @@ export class DemoApi extends DataApi {
   }
   async budget(b: string) { return this.me?.role === 'tenant' ? [] : this.clone(this.s.budget.filter(x => x.building_id === b && this.seesBuilding(this.s.buildings.find(y => y.id === b)!))); }
   async tasks(o: { buildingId?: string; personal?: boolean; assigned?: boolean }) {
+    /* V18.1: residents only ever get the public fields of a work (as resident_works() in the database). */
+    if (this.me && ['leaseholder', 'tenant'].includes(this.me.role)) return (o.buildingId && !o.personal && !o.assigned) ? this.clone((flats181 as any).resWorks.call(this, o.buildingId)) as Task[] : [];
     return this.clone(this.s.tasks.filter(t => this.canSeeTask(t) && (!o.buildingId || t.building_id === o.buildingId) && (!o.personal || (!t.building_id && t.owner_id === this.me?.id)) && (!o.assigned || t.assign?.to === this.me?.id)));
   }
   async createTask(n: NewTask) {
@@ -427,7 +431,7 @@ export class DemoApi extends DataApi {
     if (r) Object.assign(r, c); else { r = { id: this.id('c'), name: c.name.trim(), kind: c.kind ?? null, contact: null, email: null, phone: null, address: null, company_no: null, client_since: null, renewal: null, fee: null, manager_id: null, ...c } as Client; this.s.clients.push(r); }
     this.log('clients', r as any, before ? 'update' : 'insert', before, this.clone(r), null); this.save('clients'); return this.clone(r);
   }
-  private taskOf(taskId: string) { const t = this.s.tasks.find(x => x.id === taskId); if (!t || !this.canSeeTask(t)) throw new Error('Task not found.'); return t; }
+  private taskOf(taskId: string) { const t = this.s.tasks.find(x => x.id === taskId); if (!t || !this.canSeeTask(t) || (!isStaff(this.me) && t.assign?.to !== this.me?.id)) throw new Error('Task not found.'); return t; }
   async steps(taskId: string) { this.taskOf(taskId); return this.clone(this.s.steps.filter(x => x.task_id === taskId).sort((a, z) => a.position - z.position)); }
   async addStep(task_id: string, body: string, position: number, extra: { owner_id?: string | null; due?: string | null } = {}) {
     const t = this.taskOf(task_id); this.mustEdit(t.building_id);
@@ -616,6 +620,7 @@ export class DemoApi extends DataApi {
   }
   async list<T>(table: Table, buildingId: string) { return this.clone(this.rows(table).filter(r => r.building_id === buildingId && this.canRead(table, r))) as T[]; }
   private checkRow(table: Table, r: any) {
+    if (table === 'key_dates') (cal19 as any).kdCheck.call(this, r);
     if (table === 'assets' && r.last_service && r.last_service > day(0)) throw new Error('The last service date cannot be in the future.');
     if (table === 'compliance' && r.last_done && r.last_done > day(0)) throw new Error('The date done cannot be in the future.');
     if (table === 'complaints' && this.s.complaints) {
@@ -1054,6 +1059,20 @@ export class DemoApi extends DataApi {
   async cxReassign(...a: any[]): Promise<any> { return (cx17 as any).cxReassign.apply(this, a); }
   async cxChecks(): Promise<number> { return (cx17 as any).cxChecks.apply(this); }
   async cxFile(path: string): Promise<string | null> { return (cx17 as any).cxFileData.apply(this, [path]); }
+  async residentCalendar(b: string): Promise<any[]> { return (cal19 as any).residentCalendar.call(this, b); }
+  /* V19: RMC accounts (demo-rmc19.ts). */
+  async rmcSettings(b: string): Promise<any> { return (rmc19 as any).rmcSettings.call(this, b); }
+  async rmcSetAccess(b: string, co: string, p: Record<string, boolean>): Promise<void> { return (rmc19 as any).rmcSetAccess.call(this, b, co, p); }
+  async rmcAdd(b: string, f: any): Promise<void> { return (rmc19 as any).rmcAdd.call(this, b, f); }
+  async rmcActive(pid: string, on: boolean): Promise<void> { return (rmc19 as any).rmcActive.call(this, pid, on); }
+  async rmcPortal(): Promise<any> { return (rmc19 as any).rmcPortal.call(this); }
+  async rmcThread(t: string): Promise<any[]> { return (rmc19 as any).rmcThread.call(this, t); }
+  async rmcComment(t: string, b: string): Promise<void> { return (rmc19 as any).rmcComment.call(this, t, b); }
+  /* V18.1: flats involved in a work (demo-res18.ts). */
+  async workFlats(t: string): Promise<any[]> { return (flats181 as any).workFlats.call(this, t); }
+  async workFlatSet(t: string, u: string, l: boolean, c: boolean): Promise<void> { return (flats181 as any).workFlatSet.call(this, t, u, l, c); }
+  async workThread(t: string, u: string): Promise<any[]> { return (flats181 as any).workThread.call(this, t, u); }
+  async workComment(t: string, u: string, b: string): Promise<void> { return (flats181 as any).workComment.call(this, t, u, b); }
   /* V18: maintenance reports (BR) and polls (demo-res18.ts). */
   async reports(b: string): Promise<any[]> { return (res18 as any).reports.call(this, b); }
   async reportRaise(f: any, photos: File[]): Promise<any> { return (res18 as any).reportRaise.call(this, f, photos); }
@@ -1082,6 +1101,8 @@ export class DemoApi extends DataApi {
 
 /* V17: the contractor job flow helpers, without replacing the class's own methods. */
 Object.keys(cx17).forEach(k => { if (!(k in (DemoApi.prototype as any))) (DemoApi.prototype as any)[k] = (cx17 as any)[k]; });
+Object.keys(rmc19).forEach(k => { if (!(k in (DemoApi.prototype as any))) (DemoApi.prototype as any)[k] = (rmc19 as any)[k]; });
+Object.keys(flats181).forEach(k => { if (!(k in (DemoApi.prototype as any))) (DemoApi.prototype as any)[k] = (flats181 as any)[k]; });
 Object.keys(res18).forEach(k => { if (!(k in (DemoApi.prototype as any))) (DemoApi.prototype as any)[k] = (res18 as any)[k]; });
 Object.keys(quotes17).forEach(k => { if (!(k in (DemoApi.prototype as any))) (DemoApi.prototype as any)[k] = (quotes17 as any)[k]; });
 

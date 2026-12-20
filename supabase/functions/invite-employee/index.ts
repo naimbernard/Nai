@@ -16,6 +16,23 @@ Deno.serve(async req => {
   const b = await req.json();
   if (!b.email || !b.full_name || !b.short_name) return json({ message: 'Name and email are needed.' }, 400);
   if (b.role === 'admin' && me.role !== 'admin') return json({ message: 'Only a master admin can add a master admin.' }, 403);
+  // V19: an RMC account (resident management company) for one building: CEO or master admin only
+  if (b.rmc_building) {
+    if (!['ceo', 'admin'].includes(me.role)) return json({ message: 'Only the CEO can add an RMC account.' }, 403);
+    const adminR = createClient(url, service);
+    const { data: bl } = await adminR.from('buildings').select('id, org_id').eq('id', b.rmc_building).single();
+    if (!bl || bl.org_id !== me.org_id) return json({ message: 'Building not found.' }, 400);
+    const invR = await adminR.auth.admin.inviteUserByEmail(b.email, { data: { full_name: b.full_name } });
+    if (invR.error) return json({ message: invR.error.message }, 400);
+    const rowR = { id: invR.data.user.id, org_id: me.org_id, full_name: b.full_name, short_name: b.short_name, role: 'leaseholder', title: String(b.title ?? 'Director, RMC').slice(0, 60), sees_all: false, email: b.email, active: true, building_id: bl.id, unit_id: null };
+    const pr = await adminR.from('profiles').upsert(rowR).select().single();
+    if (pr.error) return json({ message: pr.error.message }, 400);
+    const mr = await adminR.from('rmc_members').upsert({ profile_id: rowR.id, building_id: bl.id, position: String(b.position ?? 'Director').slice(0, 60), added_by: me.id, active: true });
+    if (mr.error) return json({ message: mr.error.message }, 400);
+    await adminR.from('rmc_access').upsert({ building_id: bl.id, org_id: me.org_id }, { onConflict: 'building_id', ignoreDuplicates: true });
+    await adminR.from('activity').insert({ org_id: me.org_id, building_id: bl.id, table_name: 'rmc_members', row_id: rowR.id, action: 'insert', actor_id: me.id, after: { summary: `RMC account added: ${b.full_name} (${b.position ?? 'Director'})` } });
+    return json(pr.data, 200);
+  }
   if (['leaseholder', 'tenant'].includes(b.role)) return json({ message: 'Residents are added from their flat, not here.' }, 400);
   // V14.3: a contractor's sign in is tied to their company and only opens their own contractor account
   if (b.role === 'contractor' && !b.contractor_id) return json({ message: 'Choose the contractor company.' }, 400);

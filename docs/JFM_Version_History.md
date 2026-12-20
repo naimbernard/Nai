@@ -1,6 +1,6 @@
 # JFM Property Platform: version history
 
-**Current version: V18** (20 Dec 2026). V17.1 is live at nai-jet.vercel.app (pushed 19 Dec 2026, 11:52); V17.2 and V18 go live when you say push. V13.13 is the last V13 version: it stays available at nai-jet.vercel.app/v13/.
+**Current version: V19** (20 Dec 2026). V18 is live at nai-jet.vercel.app (pushed 20 Dec 2026, 13:08, with V17.2); V18.1 and V19 go live when you say push. V13.13 is the last V13 version: it stays available at nai-jet.vercel.app/v13/.
 
 ## How versions are numbered
 
@@ -624,6 +624,44 @@ From Kadri's MyBlockman screenshot (unit P11CEF/023).
 * Unit codes in the MyBlockman style (P11CEF/023) work as they are.
 * 222 automatic database checks pass.
 
+### V19: RMC accounts and a shared calendar (20 Dec 2026, major)
+
+**RMC accounts (resident management companies)**
+* Most of JFM's clients are RMCs. On request, the CEO (only the CEO, or a master admin) can give a building's RMC its own accounts: directors or the company secretary. Building, Overview, Resident management company (RMC): Add RMC account (name, email, position); they get an invitation by email.
+* Access is set per building by the CEO, with the usual UK RMC level as the default:
+  * On by default: Works (title, stage, due date, public description), Comment on works, Request a job, Compliance (register, insurance, site inspections), Budget and spend by heading with the reserve fund, Resident reports (anonymised).
+  * Off by default: Supplier invoices (last 12 months), Arrears total (a total and how many flats, never who).
+  * Never: residents' personal details, individual balances, staff notes, bank details, other buildings.
+* The RMC has its own portal: the building, their property manager's contact details, tiles (works in progress, compliance, budget spent, open reports), and a tab for each area they are allowed.
+* Comment on works: a conversation between the RMC and the team on each work. Staff see it in the work's detail and reply there. Both sides are told.
+* Request a job: it lands in the building's Reports (BR) with the director's name and position, and the RMC follows it.
+* Managers see the RMC set up on the building but cannot change it. The CEO can switch an account off at any time. The RMC is told when their access changes. RMC accounts do not vote in residents' polls.
+
+**Calendar events residents can see**
+* Building, Calendar: Add an event with a type (key date, planned maintenance, section 20 consultation, works, access needed, meeting, other), a start date and an optional end date for a period (Set the end 30 days after the start for a section 20 consultation), and a note for residents.
+* Who can see it: Staff only (the default), All residents, or Leaseholders only, for the whole building or chosen blocks (the building's service charge schedules). Residents are told when it is first shared. Events for all residents cannot mention money.
+* Accepted contractor jobs: once the contractor has accepted a job, the manager can Add booked date from the calendar (it starts on the visit date if the contractor booked one), and share it with residents or a block. A job goes on once and is then edited.
+* Residents get a Calendar tab: anything happening now with the days left and a progress bar (for example a consultation period), then what is coming by month, with the works due that they can see.
+
+**Behind it**
+* Migrations 0030 `rmc` and 0031 `calendar_share`. 474 automatic database checks pass. `JFM_V19_update.sql` moves a V18.1 database to V19 and is safe to run twice. Browser tested as the CEO, a manager, an RMC director, a leaseholder and a tenant.
+* The invite-employee function has an RMC branch: redeploy it in Supabase (Edge Functions, invite-employee) so the CEO can add RMC accounts on the live site.
+
+### V18.1: flats involved in a work, and residents' privacy (20 Dec 2026)
+
+**Flats involved**
+* On any work, staff can link the flats it directly involves (Flats involved, in the work's detail). The residents of those flats follow the work even when it is staff only, and nobody else does.
+* Can comment: the manager chooses per flat. Each flat has its own private conversation with the team; the team replies in the same thread. Residents are told when they are linked and when the team replies; the building team is told when a resident comments.
+* Turn comments off, or remove a flat, at any time. Comments close when the work is complete.
+* Already in hand now asks who can follow the work: Only this flat (private, the default) or All residents, and whether the work directly involves their flat so they can comment. The resident's tracker shows the work's progress and their conversation.
+
+**Residents' privacy (fixes a gap on the live site)**
+* Until now a resident who could see a shared work could also read its internal note, staff notes, checklist and files through the database, even though the app never showed them.
+* Residents now get works only through `resident_works()`: title, stage, due date and the public description. Internal notes, costs, staff notes, checklists, files and assignment are never sent to them.
+
+**Behind it**
+* Migration 0029 `work_flats`. 434 automatic database checks pass. `JFM_V18.1_update.sql` moves a V18 database to V18.1 and is safe to run twice. Browser tested on computer and phone.
+
 ### V18: the residents' portal (20 Dec 2026, major)
 
 **Report an issue (residents)**
@@ -646,6 +684,7 @@ From Kadri's MyBlockman screenshot (unit P11CEF/023).
 **Behind it**
 * Migration 0028 `resident_portal`. Residents see only their own reports and never anyone else's vote.
 * 415 automatic database checks pass. `JFM_V18_update.sql` moves a V17.1 or V17.2 database to V18 and is safe to run twice. Browser tested on computer and phone.
+* Pushed live with V17.2, 20 Dec 2026, 13:08 (Nai commit 5efaed9, Vercel success). The live database needs JFM_V18_update.sql.
 
 ### V17.2: spacing around Period (19 Dec 2026)
 
@@ -848,7 +887,7 @@ Kadri confirmed the year end varies by building, set by the terms of the lease.
 
 ## Where we are (16 Dec 2026)
 
-* V17.1 is live at nai-jet.vercel.app (pushed 19 Dec 2026), with its own live database. It is the task manager (instead of Asana) and the finance system (instead of Blockman), with every change confirmed live and sealed with its exact time.
+* V18 is live at nai-jet.vercel.app (pushed 20 Dec 2026), with its own live database. It is the task manager (instead of Asana) and the finance system (instead of Blockman), with every change confirmed live and sealed with its exact time.
 * V13.13 is at nai-jet.vercel.app/v13/.
 * Asana and Blockman: replaced in the platform (V15 added issuing demands and year end accounts; V16 the double entry ledger with separate funds and ground rent). Cortile: replaced, including alerts when the app is closed (V15). Re-Leased: replaced for flats and commercial leases (V15). Still to do: the Xero sync, real JFM data and the pilot.
 * All people, buildings and figures are still fictional demo data. Change the demo passwords before any real data.
@@ -871,4 +910,5 @@ Kadri confirmed the year end varies by building, set by the terms of the lease.
    * Site inspection frequency: monthly is the standard (V15.3); a company could choose a different standard at sign up.
    * Contractor rules: how long a contractor has to accept a job (24 hours at JFM), how much over the order an invoice can be before it is flagged (10%), and whether a finished job needs photos and a sign off.
    * Which funds each building keeps (service charge, reserve fund, ground rent), how much of the opening bank balance is reserve, and how money received is split between funds (in proportion at JFM).
+   * Which RMC access is offered by default, and whether managers (not only the CEO) may add RMC accounts.
    * Release rule: anything a company must set up before going live (summary of rights first) reaches its CEO as an urgent pop up that opens the exact setting (built in V15.2).

@@ -161,6 +161,21 @@ export abstract class DataApi {
   abstract cxChecks(): Promise<number>;
   /** A job photo or compliance document: a link to open it (or the demo's data), or null if it was not kept. */
   abstract cxFile(path: string): Promise<string | null>;
+  /** V19: a resident's calendar: events shared with them and the due dates of works they can see. */
+  abstract residentCalendar(buildingId: string): Promise<any[]>;
+  /** V19: RMC accounts. */
+  abstract rmcSettings(buildingId: string): Promise<any>;
+  abstract rmcSetAccess(buildingId: string, company: string, perms: Record<string, boolean>): Promise<void>;
+  abstract rmcAdd(buildingId: string, p: { full_name: string; short_name: string; email: string; position: string }): Promise<void>;
+  abstract rmcActive(profileId: string, on: boolean): Promise<void>;
+  abstract rmcPortal(): Promise<any>;
+  abstract rmcThread(taskId: string): Promise<any[]>;
+  abstract rmcComment(taskId: string, body: string): Promise<void>;
+  /** V18.1: flats involved in a work, and each flat's private thread. */
+  abstract workFlats(taskId: string): Promise<any[]>;
+  abstract workFlatSet(taskId: string, unitId: string, link: boolean, comment: boolean): Promise<void>;
+  abstract workThread(taskId: string, unitId: string): Promise<any[]>;
+  abstract workComment(taskId: string, unitId: string, body: string): Promise<void>;
   /** V18: maintenance reports (BR) and polls. */
   abstract reports(buildingId: string): Promise<ResidentReport[]>;
   abstract reportRaise(f: { category: string; location: string; urgency: 'Normal' | 'Urgent'; subject: string; details: string }, photos: File[]): Promise<ResidentReport>;

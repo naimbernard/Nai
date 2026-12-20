@@ -1,3 +1,4 @@
+import { WorkFlatsComponent } from '../../shared/work-flats.component';
 import { Component, computed, effect, inject, input, OnDestroy, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { IonButton, IonCheckbox, IonInput, IonSelect, IonSelectOption, IonTextarea, ModalController } from '@ionic/angular';
@@ -13,7 +14,7 @@ import { Ui } from '../../shared/ui';
  * follow it: Reported, then once accepted a progress tracker to Fixed. */
 @Component({
   selector: 'app-reports',
-  imports: [FormsModule, IonButton, IonCheckbox, IonInput, IonSelect, IonSelectOption, IonTextarea],
+  imports: [WorkFlatsComponent, FormsModule, IonButton, IonCheckbox, IonInput, IonSelect, IonSelectOption, IonTextarea],
   template: `
   @if (staff()) {
     <div class="card-pad">
@@ -47,7 +48,14 @@ import { Ui } from '../../shared/ui';
         @if (linking() === r.id) {
           <div class="link">
             <p class="small"><b>Already in hand:</b> link this report to a work already underway. {{ who(r) }} is told and follows that work's progress here instead of a new job.</p>
-            <ion-select fill="outline" label="Work already underway" labelPlacement="stacked" interface="popover" [(ngModel)]="linkTo">@for (t of openWorks(); track t.id) { <ion-select-option [value]="t.id">{{ t.title }} · {{ stages[t.stage] }}</ion-select-option> }</ion-select>
+            <ion-select fill="outline" label="Work already underway" labelPlacement="stacked" interface="popover" [(ngModel)]="linkTo">@for (t of openWorks(); track t.id) { <ion-select-option [value]="t.id">{{ t.title }} · {{ stages[t.stage] }}{{ t.visibility === 'Residents' ? '' : ' · staff only' }}</ion-select-option> }</ion-select>
+            @if (r.unit_id) {
+              <ion-select fill="outline" label="Who can follow the work" labelPlacement="stacked" interface="popover" [(ngModel)]="linkShare">
+                <ion-select-option value="flat">Only this flat (private)</ion-select-option>
+                <ion-select-option value="all">All residents of the building</ion-select-option>
+              </ion-select>
+              <ion-checkbox [(ngModel)]="linkComment" labelPlacement="end">It directly involves their flat: let them comment on the work</ion-checkbox>
+            }
             @if (!openWorks().length) { <p class="small muted">No open works on this building. Use Create a work instead.</p> }
             <div class="actions"><ion-button size="small" (click)="link(r)" [disabled]="!linkTo">Link and tell the resident</ion-button><ion-button size="small" fill="clear" (click)="linking.set(null)">Cancel</ion-button></div>
           </div>
@@ -91,7 +99,8 @@ import { Ui } from '../../shared/ui';
             @if (work(r); as t) {
               <div class="wk"><div class="small">@if (inHand(r)) { <span class="pill info">Already in hand</span> } Work: <b>{{ t.title }}</b> · {{ stages[t.stage] }}</div>
                 <div class="wbar" role="progressbar" [attr.aria-valuenow]="t.stage" aria-valuemin="0" aria-valuemax="4" [attr.aria-label]="'Work progress: ' + stages[t.stage]"><span [style.width.%]="(t.stage / 4) * 100"></span></div>
-                @if (t.description) { <p class="small muted">{{ t.description }}</p> }</div>
+                @if (t.description) { <p class="small muted">{{ t.description }}</p> }
+                @if (t.my_flat) { <app-work-flats [task]="t" /> }</div>
             }
           }
           <details><summary class="small">Every update ({{ r.history.length }})</summary><ol class="tl">@for (h of r.history.slice().reverse(); track $index) { <li><b>{{ label(h.status) }}</b> · {{ when(h.at) }} · {{ h.by }}@if (h.note && h.note !== 'Report received' && h.note !== 'Status changed') { <div>{{ h.note }}</div> }</li> }</ol></details>
@@ -136,7 +145,7 @@ export class ReportsComponent implements OnDestroy {
   readonly list = signal<ResidentReport[]>([]); readonly people = signal<Profile[]>([]); readonly showAll = signal(false); readonly formOpen = signal(false);
   readonly urls = signal<Record<string, string>>({});
   f = { category: 'Other', location: '', subject: '', details: '' }; urgent = false; files: File[] = [];
-  readonly linking = signal<string | null>(null); linkTo: string | null = null;
+  readonly linking = signal<string | null>(null); linkTo: string | null = null; linkShare: 'flat' | 'all' = 'flat'; linkComment = true;
   readonly openWorks = computed(() => this.tasks().filter(t => t.building_id === this.b().id && t.stage < 4).sort((a, z) => z.stage - a.stage || a.title.localeCompare(z.title)));
   readonly openList = computed(() => this.list().filter(r => this.open(r)));
   readonly newCount = computed(() => this.list().filter(r => r.status === 'Received').length);
@@ -154,7 +163,7 @@ export class ReportsComponent implements OnDestroy {
   step(r: ResidentReport) { return reportStep(r.status); }
   pct(r: ResidentReport) { const t = this.work(r); const base = [8, 33, 60, 100][this.step(r)]; return r.status === 'In progress' && t ? Math.max(base, Math.min(95, 33 + t.stage * 15)) : base; }
   tone(r: ResidentReport) { return r.status === 'Resolved' || r.status === 'Closed' ? 'success' : r.status === 'Received' ? 'warning' : 'info'; }
-  who(r: ResidentReport) { const p = this.people().find(x => x.id === r.raised_by), u = this.units().find(x => x.id === r.unit_id); return `${p?.full_name ?? 'Resident'}${u ? ', flat ' + u.unit : ''}${p ? ' (' + (p.role === 'leaseholder' ? 'leaseholder' : 'tenant') + ')' : ''}`; }
+  who(r: ResidentReport) { const p = this.people().find(x => x.id === r.raised_by), u = this.units().find(x => x.id === r.unit_id); return `${p?.full_name ?? 'Resident'}${u ? ', flat ' + u.unit : ''}${p ? ' (' + (!p.unit_id && /RMC/.test(p.title ?? '') ? p.title : p.role === 'leaseholder' ? 'leaseholder' : 'tenant') + ')' : ''}`; }
   work(r: ResidentReport) { return r.task_id ? this.tasks().find(t => t.id === r.task_id) ?? null : null; }
   openT(t: Task) { openTask(this.modal, t, this.people()); }
   async photo(p: { name: string; path: string }) {
@@ -188,15 +197,22 @@ export class ReportsComponent implements OnDestroy {
     if (await this.ui.run(() => this.api.reportMove(r.id, { urgency: u }), u === 'Urgent' ? 'Marked urgent' : 'Marked not urgent')) await this.load();
   }
   inHand(r: ResidentReport) { return /^Already in hand/.test(r.response ?? '') || r.history.some(h => /^Already in hand/.test(h.note)); }
-  startLink(r: ResidentReport) { this.linkTo = null; this.linking.set(r.id); }
+  startLink(r: ResidentReport) { this.linkTo = null; this.linkShare = 'flat'; this.linkComment = true; this.linking.set(r.id); }
   /** The issue is already being dealt with: link the report to that work so the resident follows its progress. */
   async link(r: ResidentReport) {
     const t = this.tasks().find(x => x.id === this.linkTo); if (!t) return;
-    const msg = `Already in hand: this is being dealt with as part of works already underway (${t.title}). You can follow its progress here.`;
-    if (!await this.ui.sure('Link to the work already underway?', [['Report', `${r.ref} ${r.subject}`], ['Reported by', this.who(r)], ['Linked work', `${t.title} · ${this.stages[t.stage]}`], ...(t.visibility !== 'Residents' ? [['Residents see the work', 'Yes: it will be shared with residents so they can follow it (its stage and the public description only)'] as [string, string]] : []), ['They will see', msg]], 'Yes, link')) return;
-    if (t.visibility !== 'Residents') {
-      const ok = await this.ui.run(() => this.api.updateTask(t.id, { visibility: 'Residents', description: t.description?.trim() ? t.description : 'Works underway at the building. We will post updates here.' }));
-      if (!ok) return;
+    const flat = r.unit_id ? this.units().find(u => u.id === r.unit_id) : null;
+    const share = flat ? this.linkShare : 'all', comment = !!flat && this.linkComment;
+    const msg = `Already in hand: this is being dealt with as part of works already underway (${t.title}). You can follow its progress here${comment ? ' and comment on it' : ''}.`;
+    const rows: [string, string][] = [['Report', `${r.ref} ${r.subject}`], ['Reported by', this.who(r)], ['Linked work', `${t.title} · ${this.stages[t.stage]}`],
+      ['Who can follow it', share === 'flat' ? `Only flat ${flat!.unit}, privately${t.visibility === 'Residents' ? ' (the work is already shared with all residents)' : ''}` : t.visibility === 'Residents' ? 'All residents (already shared)' : 'All residents: the work will be shared with them'],
+      ['They see', 'Its title, stage, due date and public description. Never internal notes, costs or files.'],
+      ...(flat ? [['Comments', comment ? 'Yes, a private conversation between this flat and the team' : 'No'] as [string, string]] : []), ['They will be told', msg]];
+    if (!await this.ui.sure('Link to the work already underway?', rows, 'Yes, link')) return;
+    if (share === 'flat') {
+      if (!await this.ui.run(() => this.api.workFlatSet(t.id, r.unit_id!, true, comment).then(() => true))) return;
+    } else if (t.visibility !== 'Residents') {
+      if (!await this.ui.run(() => this.api.updateTask(t.id, { visibility: 'Residents', description: t.description?.trim() ? t.description : 'Works underway at the building. We will post updates here.' }))) return;
     }
     if (await this.ui.run(() => this.api.reportMove(r.id, { task_id: t.id, status: 'In progress', response: msg }), 'Linked, resident told')) { this.linking.set(null); await this.load(); this.changed.emit(); }
   }

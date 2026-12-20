@@ -37,6 +37,7 @@ export const res18 = {
   },
   async reportRaise(f, photos) {
     seedRes18(this.s); const me = this.me; if (!me || isStaff(me) || !me.building_id) throw new Error('Only residents report maintenance here.');
+    if (this.rmcOf?.() && !this.rmcCan('works_request')) throw new Error('Requesting jobs is not part of your RMC access. Contact your property manager.');
     if (String(f.subject ?? '').trim().length < 3) throw new Error('Say in a few words what the problem is.');
     if (String(f.details ?? '').trim().length < 3) throw new Error('Give some details.');
     if ((photos ?? []).length > 4) throw new Error('Up to 4 photos.');
@@ -108,7 +109,7 @@ export const res18 = {
   },
   pollVote(pid, choice) {
     seedRes18(this.s); const me = this.me, p = this.s.polls.find(x => x.id === pid);
-    if (!p || isStaff(me) || me.building_id !== p.building_id || (p.audience === 'Leaseholders' && me.role !== 'leaseholder')) throw new Error('This poll is not open to you.');
+    if (!p || isStaff(me) || me.building_id !== p.building_id || !me.unit_id || (p.audience === 'Leaseholders' && me.role !== 'leaseholder')) throw new Error('This poll is not open to you.');
     if (p.status !== 'Open' || p.closes_on < day(0)) throw new Error('This poll has closed.');
     if (!(choice >= 0 && choice < p.options.length)) throw new Error('Choose one of the answers.');
     const v = this.s.poll_votes.find(x => x.poll_id === pid && x.profile_id === me.id);
@@ -122,5 +123,66 @@ export const res18 = {
     for (const v of this.s.poll_votes.filter(x => x.poll_id === pid && this.s.people.some(y => y.id === x.profile_id)))
       this.s.notifications.unshift({ id: this.id('nt'), to_id: v.profile_id, body: `The poll "${p.question}" has closed. See the results on the notice board.`, urgent: false, task_id: null, link: `/buildings/${p.building_id}?tab=board`, created_at: new Date().toISOString(), read_at: null });
     this.save('polls'); this.save('notifications');
+  },
+};
+
+/* V18.1: flats involved in a work and each flat's private thread (migration 0029). Residents only ever get the
+   public fields of a work. */
+const PUBLIC = ['id', 'org_id', 'building_id', 'ref', 'title', 'category', 'priority', 'stage', 'due', 'visibility', 'description', 'created_at', 'updated_at'];
+export const flats181 = {
+  wf() { this.s.work_flats ??= []; this.s.work_comments ??= []; return this.s.work_flats; },
+  resWorks(b) {
+    const me = this.me, fl = this.wf();
+    return this.s.tasks.filter(t => t.building_id === b && me.building_id === b && (t.visibility === 'Residents' || fl.some(x => x.task_id === t.id && x.unit_id === me.unit_id)))
+      .map(t => { const f = fl.find(x => x.task_id === t.id && x.unit_id === me.unit_id); const o = {}; PUBLIC.forEach(k => o[k] = t[k]);
+        return { ...o, owner_id: null, internal_note: null, assign: null, repeat: null, my_flat: !!f, can_comment: !!f?.can_comment }; });
+  },
+  workFlats(tid) {
+    const t = this.s.tasks.find(x => x.id === tid); if (!t || !isStaff(this.me)) return [];
+    return this.clone(this.wf().filter(x => x.task_id === tid).map(x => { const u = this.s.units.find(y => y.id === x.unit_id);
+      return { unit_id: x.unit_id, unit: u?.unit ?? '?', can_comment: x.can_comment, added_at: x.added_at,
+        people: this.s.people.filter(p => p.unit_id === x.unit_id && ['leaseholder', 'tenant'].includes(p.role)).map(p => p.full_name).join(', ') || null,
+        comments: this.s.work_comments.filter(c => c.task_id === tid && c.unit_id === x.unit_id).length, last_resident: null }; })
+      .sort((a, z) => String(a.unit).localeCompare(String(z.unit), undefined, { numeric: true })));
+  },
+  workFlatSet(tid, uid, link, comment) {
+    const t = this.s.tasks.find(x => x.id === tid); if (!t || !t.building_id) throw new Error('Work not found.'); this.mustEdit(t.building_id);
+    const u = this.s.units.find(x => x.id === uid); if (!u || u.building_id !== t.building_id) throw new Error('That flat is not in this building.');
+    const fl = this.wf(), i = fl.findIndex(x => x.task_id === tid && x.unit_id === uid);
+    if (!link) { if (i >= 0) fl.splice(i, 1); this.save('tasks'); return; }
+    if (i >= 0) { fl[i].can_comment = comment !== false; this.save('tasks'); return; }
+    fl.push({ task_id: tid, unit_id: uid, can_comment: comment !== false, added_by: this.me.id, added_at: new Date().toISOString() });
+    for (const p of this.s.people.filter(x => x.unit_id === uid && ['leaseholder', 'tenant'].includes(x.role)))
+      this.s.notifications.unshift({ id: this.id('nt'), to_id: p.id, body: `You can now follow the work "${t.title}"${comment !== false ? ' and comment on it' : ''}, as it involves your flat.`, urgent: false, task_id: null, link: `/buildings/${t.building_id}?tab=works`, created_at: new Date().toISOString(), read_at: null });
+    this.log('tasks', t, 'update', null, { summary: `Flat ${u.unit} linked to ${t.title}` }, t.building_id);
+    this.save('tasks'); this.save('notifications');
+  },
+  workThread(tid, uid) {
+    const t = this.s.tasks.find(x => x.id === tid), me = this.me; if (!t) return [];
+    const ok = (isStaff(me) && this.seesBuilding(this.s.buildings.find(b => b.id === t.building_id))) || (me.unit_id === uid && this.wf().some(x => x.task_id === tid && x.unit_id === uid));
+    if (!ok) return [];
+    return this.clone(this.s.work_comments.filter(c => c.task_id === tid && c.unit_id === uid).sort((a, z) => a.at.localeCompare(z.at)).map(c => {
+      const a = this.s.people.find(p => p.id === c.author_id), st = !a || !['leaseholder', 'tenant'].includes(a.role);
+      return { id: c.id, body: c.body, at: c.at, mine: c.author_id === me.id, staff: st, who: st ? `${a?.short_name ?? 'JFM'}${a?.title ? ' (' + a.title + ')' : ''}` : a.full_name };
+    }));
+  },
+  workComment(tid, uid, body) {
+    const t = this.s.tasks.find(x => x.id === tid), me = this.me, f = this.wf().find(x => x.task_id === tid && x.unit_id === uid);
+    if (!t || !f) throw new Error('This work is not shared with that flat.');
+    const msg = String(body ?? '').trim(); if (!msg) throw new Error('Write a comment.'); if (msg.length > 1000) throw new Error('Keep a comment under 1000 characters.');
+    const flat = this.s.units.find(x => x.id === uid)?.unit;
+    if (!isStaff(me)) {
+      if (me.unit_id !== uid) throw new Error('You can only comment for your own flat.');
+      if (!f.can_comment) throw new Error('Comments are not open on this work. Contact the team instead.');
+      if (t.stage >= 4) throw new Error('This work is complete, so comments are closed.');
+      const b = this.s.buildings.find(x => x.id === t.building_id), ids = new Set([t.owner_id, b?.lead_id, ...this.s.staff.filter(x => x.building_id === t.building_id).map(x => x.profile_id)]);
+      for (const id of ids) if (id) this.s.notifications.unshift({ id: this.id('nt'), to_id: id, body: `${me.full_name} (flat ${flat}) commented on "${t.title}": ${msg.slice(0, 120)}`, urgent: false, task_id: tid, created_at: new Date().toISOString(), read_at: null });
+    } else {
+      this.mustEdit(t.building_id);
+      for (const p of this.s.people.filter(x => x.unit_id === uid && ['leaseholder', 'tenant'].includes(x.role)))
+        this.s.notifications.unshift({ id: this.id('nt'), to_id: p.id, body: `The team replied on "${t.title}": ${msg.slice(0, 120)}`, urgent: false, task_id: null, link: `/buildings/${t.building_id}?tab=works`, created_at: new Date().toISOString(), read_at: null });
+    }
+    this.s.work_comments.push({ id: this.id('wc'), task_id: tid, unit_id: uid, author_id: me.id, body: msg, at: new Date().toISOString() });
+    this.save('tasks'); this.save('notifications');
   },
 };

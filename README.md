@@ -1,4 +1,4 @@
-# JFM Platform (V18, Ionic, Angular and Supabase)
+# JFM Platform (V19, Ionic, Angular and Supabase)
 
 The scalable rebuild of the JFM Property Platform. Standard for every project: **Ionic, Angular, Supabase, TypeScript**.
 
@@ -216,6 +216,20 @@ Before any real resident data: change the demo passwords, and tighten V13's open
 9. Every smaller V13 detail (alphas 9 to 13) ✓
 10. Replace Asana and Blockman: live confirmation and the sealed record (alpha 15) ✓
 11. Switch off V13
+
+## Added in V19: RMC accounts and a shared calendar
+
+* Migration 0030 `rmc`: `rmc_access` (per building: company, `perms` jsonb), `rmc_members` (profile, building, position, active), `rmc_comments`; functions `rmc_settings`, `rmc_set_access` and `rmc_member_add`/`rmc_member_active` (CEO or admin only, `is_ceo_level()`), `rmc_portal()` (returns only the sections the access allows), `rmc_thread`, `rmc_comment_add`, `my_rmc()`, `rmc_can()`. An RMC account is a `leaseholder` profile with no flat; `poll_vote` now needs a flat. Trigger `rmc_request_check` on resident_reports.
+* `supabase/functions/invite-employee` creates RMC accounts when called with `rmc_building` (CEO or admin). Redeploy it.
+* Migration 0031 `calendar_share`: `key_dates` gains `ends`, `details`, `audience` (Staff, All residents, Leaseholders), `blocks` (schedule ids), `po_id` (an accepted works order, once), more kinds; triggers `key_date_rules` and `key_date_tell`; `resident_calendar(b)`.
+* App: `src/app/pages/rmc/rmc.page.ts` (route `/rmc`, guard `rmcOnly`; `signedIn` sends RMC accounts there), `pages/building/rmc-settings.component.ts` (Overview), `shared/rmc-thread.component.ts` (work detail), calendar sharing and accepted jobs in `calendar.component.ts`, `pages/building/resident-calendar.component.ts`. Demo: `src/app/core/demo-rmc19.ts` (sign in `saffron.rmc`).
+* `supabase/JFM_V19_update.sql` moves a V18.1 database to V19.
+
+## Added in V18.1: flats involved in a work
+
+* Migration 0029 `work_flats`: `work_flats` (task, flat, can_comment) and `work_comments` (one private thread per flat), read and written only through `work_flat_set`, `work_flats_list`, `work_thread`, `work_comment_add`.
+* `tasks_read` no longer lets residents read tasks (or their notes, steps and files). Residents get works through `resident_works(b)`, which returns public fields only plus `my_flat` and `can_comment`. `SupabaseApi.tasks()` calls it for leaseholders and tenants.
+* App: `src/app/shared/work-flats.component.ts` in the work detail (staff manage flats and reply; residents see their own conversation) and in the report tracker. Demo: `flats181` in `src/app/core/demo-res18.ts`.
 
 ## Added in V18: the residents' portal
 

@@ -8,6 +8,8 @@ export interface Profile {
   id: string; org_id: string; full_name: string; short_name: string; role: Role; title: string | null;
   sees_all: boolean; away: boolean; building_id: string | null; unit_id: string | null;
   cover_id?: string | null; active?: boolean; email?: string | null; phone?: string | null; prefs?: Prefs;
+  /** V19: the building of an RMC account (resident management company), if this is one. */
+  rmc?: string | null;
   /** V14.3: set for contractor accounts, the company they sign in for. */
   contractor_id?: string | null;
 }
@@ -69,6 +71,8 @@ export const schedLabel = (s: Pick<Schedule, 'no' | 'name'>) => `Schedule ${s.no
 export interface Task {
   id: string; org_id: string; building_id: string | null; ref: string | null; title: string; category: string;
   priority: Priority; stage: number; due: string | null; owner_id: string | null; visibility: 'Internal' | 'Residents';
+  /** V18.1, residents only: the work involves their flat, and whether they can comment. */
+  my_flat?: boolean; can_comment?: boolean;
   description: string | null; internal_note: string | null; repeat: string | null;
   created_by: string | null; created_at: string; updated_at: string; updated_by: string | null;
   source?: string | null; insp_key?: string | null; insp_id?: string | null;
@@ -95,7 +99,11 @@ export interface Asset {
   installed: string | null; last_service: string | null; interval_months: number; contractor: string | null; warranty_end: string | null;
   condition: (typeof CONDITIONS)[number]; notes: string | null; created_at?: string;
 }
-export interface KeyDate { id: string; org_id?: string; building_id: string; what: string; date: string; every: 'year' | null; kind: 'Key date' | 'Planned maintenance'; }
+export const EVENT_KINDS = ['Key date', 'Planned maintenance', 'Section 20 consultation', 'Works', 'Access needed', 'Meeting', 'Other'] as const;
+export type EventAudience = 'Staff' | 'All residents' | 'Leaseholders';
+export interface KeyDate { id: string; org_id?: string; building_id: string; what: string; date: string; every: 'year' | null; kind: (typeof EVENT_KINDS)[number];
+  /** V19: a period (for example a section 20 consultation), a note for residents, who sees it, and which blocks (schedules; none = whole building). */
+  ends?: string | null; details?: string | null; audience?: EventAudience; blocks?: string[] | null; po_id?: string | null; }
 export interface ComplianceItem { id: string; org_id?: string; building_id: string; item: string; due: string | null; last_done: string | null; interval_months: number; contract_id?: string | null; }
 /** A resident's complaint and every step of its progress. */
 export const COMPLAINT_TYPES = ['Repairs', 'Cleaning', 'Noise', 'Security', 'Parking', 'Bins and rubbish', 'Lifts', 'Staff or service', 'Other'] as const;
@@ -321,3 +329,16 @@ export interface Poll {
   id: string; question: string; details: string | null; options: string[]; audience: 'All residents' | 'Leaseholders'; closes_on: string; status: 'Open' | 'Closed'; open: boolean;
   created_at: string; by: string | null; mine: number | null; votes: number; eligible: number; counts: number[] | null;
 }
+
+/* V19: resident management company (RMC) accounts. */
+export const RMC_PERMS: { key: string; label: string; hint: string }[] = [
+  { key: 'works', label: 'Works', hint: 'Works in progress and recently completed: title, stage, due date and the public description' },
+  { key: 'works_comment', label: 'Comment on works', hint: 'A conversation with the team on each work' },
+  { key: 'works_request', label: 'Request a job', hint: 'Ask for a new job; it lands in Reports (BR), marked as from the RMC' },
+  { key: 'compliance', label: 'Compliance', hint: 'Compliance register, insurance and site inspection results' },
+  { key: 'budget', label: 'Budget and spend', hint: "This year's budget against spend, by heading, and the reserve fund" },
+  { key: 'reports', label: 'Resident reports', hint: 'Maintenance reported by residents, anonymised (no names or flats)' },
+  { key: 'invoices', label: 'Supplier invoices', hint: 'Supplier, heading, amount and status for the last 12 months' },
+  { key: 'arrears', label: 'Arrears total', hint: 'The total owed by leaseholders and how many flats; never who owes what' },
+];
+export const RMC_DEFAULT: Record<string, boolean> = { works: true, works_comment: true, works_request: true, compliance: true, budget: true, reports: true, invoices: false, arrears: false };

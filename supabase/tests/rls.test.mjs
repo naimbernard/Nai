@@ -8,7 +8,7 @@ create schema auth; create table auth.users(id uuid primary key, email text);
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true),'')::uuid $$;
 create role authenticated; create role anon;`;
 await db.exec(stub);
-for (const m of ['20261208000001_core.sql','20261209000001_operations.sql','20261209000002_people.sql','20261209000003_accounts.sql','20261209000004_client_account.sql','20261209000005_team.sql','20261209000006_comms.sql','20261209000007_tasks_more.sql','20261209000008_accounts_more.sql','20261209000009_reminders.sql','20261209000010_live_ledger.sql','20261209000011_contracts.sql','20261209000012_works_orders.sql','20261209000013_complaints.sql','20261210000014_invoice_amend.sql','20261210000015_contractor_portal.sql','20261211000016_schedules.sql','20261211000017_lease_schedules.sql','20261211000018_year_end.sql','20261213000019_demands.sql','20261213000020_year_end_accounts.sql','20261213000021_push.sql','20261213000022_commercial.sql','20261214000023_setup_alerts.sql','20261215000024_monthly_inspections.sql','20261216000025_ledger.sql','20261218000026_contractor_v17.sql','20261219000027_quotes.sql','20261220000028_resident_portal.sql']) await db.exec(fs.readFileSync(new URL('../migrations/'+m, import.meta.url), 'utf8'));
+for (const m of ['20261208000001_core.sql','20261209000001_operations.sql','20261209000002_people.sql','20261209000003_accounts.sql','20261209000004_client_account.sql','20261209000005_team.sql','20261209000006_comms.sql','20261209000007_tasks_more.sql','20261209000008_accounts_more.sql','20261209000009_reminders.sql','20261209000010_live_ledger.sql','20261209000011_contracts.sql','20261209000012_works_orders.sql','20261209000013_complaints.sql','20261210000014_invoice_amend.sql','20261210000015_contractor_portal.sql','20261211000016_schedules.sql','20261211000017_lease_schedules.sql','20261211000018_year_end.sql','20261213000019_demands.sql','20261213000020_year_end_accounts.sql','20261213000021_push.sql','20261213000022_commercial.sql','20261214000023_setup_alerts.sql','20261215000024_monthly_inspections.sql','20261216000025_ledger.sql','20261218000026_contractor_v17.sql','20261219000027_quotes.sql','20261220000028_resident_portal.sql','20261220000029_work_flats.sql','20261220000030_rmc.sql','20261220000031_calendar_share.sql']) await db.exec(fs.readFileSync(new URL('../migrations/'+m, import.meta.url), 'utf8'));
 await db.exec(fs.readFileSync(new URL('../seed.sql', import.meta.url), 'utf8'));
 const ORG='00000000-0000-0000-0000-00000000a001', S='00000000-0000-0000-0000-0000000b0000';
 const ids={dana:'10000000-0000-0000-0000-000000000001',kadri:'10000000-0000-0000-0000-000000000003',stella:'10000000-0000-0000-0000-000000000004',priya:'10000000-0000-0000-0000-000000000006',sam:'10000000-0000-0000-0000-000000000007',other:'10000000-0000-0000-0000-000000000009'};
@@ -40,7 +40,8 @@ ok(n(await as('priya','select id from units'))===1,'Leaseholder sees only her ow
 ok(n(await as('sam','select id from units'))===0,'Tenant sees no flat balances');
 ok(n(await as('sam','select id from budget_lines'))===0,'Tenant sees no budget');
 ok(n(await as('priya','select id from budget_lines'))===28,'Leaseholder sees her building budget, this year and 3 previous years');
-ok(n(await as('priya','select id from tasks'))===2,'Leaseholder sees only works shared with residents in her building');
+ok(n(await as('priya','select id from tasks'))===0,'Residents cannot read the works table directly (V18.1)');
+{const rw=await as('priya','select public.resident_works($1) w',[S]);ok(rw[0].w.length===2&&rw[0].w.every(x=>x.internal_note===null),'Leaseholder sees only works shared with residents, without internal notes');}
 ok(n(await as('kadri','select id from tasks'))===6,'Key client manager sees the 6 works on her 3 buildings only');
 let r=await as('priya',`insert into tasks(building_id,title) values ($1,'Hack') returning id`,[S]);ok(r.error,'Leaseholder cannot create works');
 r=await as('kadri',`insert into tasks(building_id,title,priority) values ($1,'Leak in bin store','High') returning id, org_id, created_by`,[S]);
@@ -667,5 +668,90 @@ q=await as('sam',`select public.poll_vote($1,0)`,[P2]);ok(q.error,'A tenant cann
 q=await as('sam',`select public.poll_list($1) l`,[S]);ok(!q[0].l.some(x=>x.id===P2),'Tenants do not see leaseholders only polls');
 q=await as('kadri',`select public.poll_close($1)`,[P]);ok(!q.error,'Staff close a poll');
 q=await as('priya',`select public.poll_vote($1,0)`,[P]);ok(q.error,'No votes after it closes');
+}
+{ // V18.1: flats involved in a work, private comment threads
+const T=(await db.query(`select id from tasks where building_id=$1 and visibility<>'Residents' limit 1`,[S])).rows[0].id;
+const U42=(await db.query(`select unit_id from profiles where id=$1`,[ids.priya])).rows[0].unit_id;
+const U18=(await db.query(`select unit_id from profiles where id=$1`,[ids.sam])).rows[0].unit_id;
+await db.query(`update tasks set internal_note='Contractor quoted 4,200. Do not share.' where id=$1`,[T]);
+let w=await as('priya','select public.resident_works($1) w',[S]);ok(!w[0].w.some(x=>x.id===T),'An internal work is hidden from residents');
+ok(n(await as('priya','select id from task_notes where task_id=$1',[T]))===0,'Residents cannot read staff notes');
+let q=await as('priya',`select public.work_flat_set($1,$2,true,true)`,[T,U42]);ok(q.error,'Residents cannot link flats to a work');
+q=await as('kadri',`select public.work_flat_set($1,$2,true,true)`,[T,U42]);ok(!q.error,'The manager links flat 42 to the work, with comments');
+ok(n(await as('priya',`select id from notifications where body like 'You can now follow the work%and comment on it%'`))===1,'The flat is told');
+w=await as('priya','select public.resident_works($1) w',[S]);const mine=w[0].w.find(x=>x.id===T);ok(mine&&mine.my_flat&&mine.can_comment&&mine.internal_note===null,'Flat 42 now follows the internal work, still without internal notes');
+w=await as('sam','select public.resident_works($1) w',[S]);ok(!w[0].w.some(x=>x.id===T),'Other flats do not see it');
+q=await as('priya',`select public.work_comment_add($1,$2,'The damp patch is now in my bedroom too.')`,[T,U42]);ok(!q.error,'The leaseholder comments');
+ok(n(await as('kadri',`select id from notifications where body like 'Priya%flat%commented on%'`))>=1,'The team is told');
+q=await as('sam',`select public.work_comment_add($1,$2,'hello')`,[T,U18]);ok(q.error,'A flat not on the work cannot comment');
+q=await as('sam',`select public.work_comment_add($1,$2,'hello')`,[T,U42]);ok(q.error,'Nobody can comment for another flat');
+q=await as('kadri',`select public.work_comment_add($1,$2,'Thank you, the surveyor will also look at your bedroom on Tuesday.')`,[T,U42]);ok(!q.error,'Staff reply in the same thread');
+let th=await as('priya',`select public.work_thread($1,$2) t`,[T,U42]);ok(th[0].t.length===2&&th[0].t[1].staff,'The resident sees the thread with the reply');
+th=await as('sam',`select public.work_thread($1,$2) t`,[T,U42]);ok(th[0].t.length===0,'Other residents cannot read the thread');
+{const wc=await as('priya','select * from work_comments');ok(wc.error||n(wc)===0,'Comments are not readable directly');}
+q=await as('kadri',`select public.work_flat_set($1,$2,true,false)`,[T,U42]);
+q=await as('priya',`select public.work_comment_add($1,$2,'More')`,[T,U42]);ok(q.error,'When comments are turned off, the resident can still follow but not comment');
+let fl=await as('kadri',`select public.work_flats_list($1) l`,[T]);ok(fl[0].l.length===1&&fl[0].l[0].comments===2,'Staff see the flats on the work and their threads');
+q=await as('kadri',`select public.work_flat_set($1,$2,false,false)`,[T,U42]);w=await as('priya','select public.resident_works($1) w',[S]);ok(!w[0].w.some(x=>x.id===T),'Unlinking hides it again');
+}
+{ // V19: RMC accounts
+ids.rmc='10000000-0000-0000-0000-0000000000d1';await db.query('insert into auth.users values ($1,$2)',[ids.rmc,'rmc@x']);
+await db.query(`insert into profiles(id,org_id,full_name,short_name,role,title,email) values ($1,$2,'Helen Ward','Helen','leaseholder','RMC Director','helen@rmc.example')`,[ids.rmc,ORG]);
+let q=await as('kadri',`select public.rmc_member_add($1,$2,'Director')`,[ids.rmc,S]);ok(q.error,'A property manager cannot add an RMC account');
+q=await as('dana',`select public.rmc_member_add($1,$2,'Director')`,[ids.rmc,S]);ok(!q.error,'The CEO adds an RMC account for the building');
+q=await as('dana',`select public.rmc_member_add($1,$2,'Director')`,[ids.priya,S]);ok(q.error,'A resident with a flat cannot be made an RMC account');
+let pt=await as('rmc','select public.rmc_portal() p');let P=pt[0].p;
+ok(P&&P.building.name&&P.works&&P.compliance&&P.budget&&P.reports&&!P.invoices&&!P.arrears,'Default access: works, compliance, budget and reports; no invoices or arrears');
+ok(P.works.every(w=>!('internal_note' in w)&&!('owner_id' in w)),'Works carry no internal notes or owners');
+ok(P.reports.every(r=>!('raised_by' in r)&&!('details' in r)&&!('unit_id' in r)),'Resident reports are anonymised');
+ok(n(await as('rmc','select id from units'))===0,'The RMC account sees no flats or balances');
+ok(n(await as('rmc','select id from tasks'))===0,'Nor the works table directly');
+q=await as('kadri',`select public.rmc_set_access($1,'Saffron RMC Ltd','{"works":true}'::jsonb)`,[S]);ok(q.error,'Only the CEO sets RMC access');
+q=await as('dana',`select public.rmc_set_access($1,'Saffron Square RMC Ltd',$2::jsonb)`,[S,JSON.stringify({works:true,works_comment:true,works_request:false,compliance:false,budget:false,reports:false,invoices:true,arrears:true})]);ok(!q.error,'The CEO changes the access');
+P=(await as('rmc','select public.rmc_portal() p'))[0].p;ok(P.invoices&&P.arrears&&typeof P.arrears.total!=='undefined'&&!P.compliance&&!P.budget&&!P.reports&&P.company==='Saffron Square RMC Ltd','The portal follows the new access');
+ok(!JSON.stringify(P.arrears).match(/unit|flat_no|name/i),'Arrears show only a total and a count, never who');
+ok(n(await as('rmc',`select id from notifications where body like 'JFM updated what your RMC account can see%'`))===1,'The RMC is told when access changes');
+const T=P.works[0].id;
+q=await as('rmc',`select public.rmc_comment_add($1,'Can the contractor avoid the school run?')`,[T]);ok(!q.error,'The RMC comments on a work');
+ok(n(await as('kadri',`select id from notifications where body like 'Helen Ward (Saffron Square RMC Ltd) commented%'`))>=1,'The team is told');
+q=await as('kadri',`select public.rmc_comment_add($1,'Yes, they will arrive after 9:30.')`,[T]);ok(!q.error,'Staff reply');
+let th=await as('rmc',`select public.rmc_thread($1) t`,[T]);ok(th[0].t.length===2&&th[0].t[1].staff,'The RMC sees the conversation');
+th=await as('priya',`select public.rmc_thread($1) t`,[T]);ok(th[0].t.length===0,'Residents cannot read the RMC conversation');
+q=await as('rmc',`insert into resident_reports(building_id,subject,details) values ($1,'Repaint railings','Front railings are rusting.') returning id`,[S]);ok(q.error,'Without works_request the RMC cannot request a job');
+await as('dana',`select public.rmc_set_access($1,'Saffron Square RMC Ltd',$2::jsonb)`,[S,JSON.stringify({works:true,works_comment:false,works_request:true})]);
+q=await as('rmc',`select public.rmc_comment_add($1,'More')`,[T]);ok(q.error,'With comments off, the RMC cannot comment');
+q=await as('rmc',`insert into resident_reports(building_id,subject,details) values ($1,'Repaint railings','Front railings are rusting.') returning ref`,[S]);ok(!q.error,'With works_request the RMC requests a job through Reports (BR)');
+P=(await as('rmc','select public.rmc_portal() p'))[0].p;ok(P.my_requests.length===1,'The RMC follows its own requests');
+const PL=(await db.query(`select id from polls where status='Open' limit 1`)).rows[0];
+if(PL){q=await as('rmc',`select public.poll_vote($1,0)`,[PL.id]);ok(q.error,'An RMC account does not vote in residents\' polls');}
+q=await as('dana',`select public.rmc_member_active($1,false)`,[ids.rmc]);P=(await as('rmc','select public.rmc_portal() p'))[0].p;ok(P===null,'The CEO can switch an RMC account off');
+let st=await as('kadri',`select public.rmc_settings($1) s`,[S]);ok(st[0].s.members.length===1&&st[0].s.can_edit===false,'Managers see the RMC set up but cannot change it');
+}
+{ // V19: shared calendar events
+const U42=(await db.query(`select unit_id from profiles where id=$1`,[ids.priya])).rows[0].unit_id;
+const U18=(await db.query(`select unit_id from profiles where id=$1`,[ids.sam])).rows[0].unit_id;
+const sch=async(no,name)=>(await db.query(`insert into schedules(org_id,building_id,no,name) values ($1,$2,$3,$4) on conflict (building_id,no) do update set name=excluded.name returning id`,[ORG,S,no,name])).rows[0].id;
+const BA=await sch(91,'Block A'), BB=await sch(92,'Block B');
+await db.query(`insert into apportionments(org_id,building_id,unit_id,schedule_id,pct) values ($1,$2,$3,$4,1),($1,$2,$5,$6,1) on conflict do nothing`,[ORG,S,U42,BA,U18,BB]);
+let q=await as('kadri',`insert into key_dates(building_id,what,date,ends,kind,audience,details) values ($1,'Section 20 consultation: roof works',current_date,current_date+30,'Section 20 consultation','Leaseholders','Observations to JFM by the end date.') returning id`,[S]);
+ok(!q.error,'Staff add a section 20 consultation over 30 days, shared with leaseholders');
+ok(n(await as('priya',`select id from notifications where body like 'New on the % calendar: Section 20 consultation%'`))===1,'Leaseholders are told');
+let c=await as('priya','select public.resident_calendar($1) c',[S]);ok(c[0].c.some(e=>e.kind==='Section 20 consultation'&&e.ends),'The leaseholder sees it, with its end date');
+c=await as('sam','select public.resident_calendar($1) c',[S]);ok(!c[0].c.some(e=>e.kind==='Section 20 consultation'),'Tenants do not see a leaseholders only event');
+q=await as('kadri',`insert into key_dates(building_id,what,date,kind,audience,blocks) values ($1,'Window cleaning, Block A',current_date+3,'Works','All residents',$2) returning id`,[S,`{${BA}}`]);ok(!q.error,'Staff share an event with one block only');
+c=await as('priya','select public.resident_calendar($1) c',[S]);ok(c[0].c.some(e=>/Block A/.test(e.title)&&e.blocks==='Block A'),'A resident of Block A sees it');
+c=await as('sam','select public.resident_calendar($1) c',[S]);ok(!c[0].c.some(e=>/Window cleaning/.test(e.title)),'A resident of Block B does not');
+q=await as('kadri',`insert into key_dates(building_id,what,date,kind,audience) values ($1,'Budget meeting about the service charge',current_date+5,'Meeting','All residents') returning id`,[S]);ok(q.error,'Events for all residents cannot mention money');
+q=await as('kadri',`insert into key_dates(building_id,what,date,ends,kind) values ($1,'Bad dates',current_date+5,current_date,'Other') returning id`,[S]);ok(q.error,'An event cannot end before it starts');
+q=await as('kadri',`insert into key_dates(building_id,what,date,kind) values ($1,'Internal review',current_date+2,'Key date') returning id`,[S]);
+c=await as('priya','select public.resident_calendar($1) c',[S]);ok(!c[0].c.some(e=>e.title==='Internal review'),'Staff only events stay hidden');
+ok(n(await as('priya','select id from key_dates'))===0,'Residents still cannot read the key dates table directly');
+ok(c[0].c.some(e=>e.work),'Residents also see the due dates of works shared with them');
+const po=(await db.query(`select id from purchase_orders where building_id=$1 and status='Issued' limit 1`,[S])).rows[0];
+if(po){await db.query(`update purchase_orders set cx_status='New' where id=$1`,[po.id]);
+q=await as('kadri',`insert into key_dates(building_id,what,date,kind,po_id) values ($1,'Contractor visit',current_date+4,'Works',$2) returning id`,[S,po.id]);ok(q.error,'A job not yet accepted by the contractor cannot go on the calendar');
+await db.query(`update purchase_orders set cx_status='Accepted' where id=$1`,[po.id]);
+q=await as('kadri',`insert into key_dates(building_id,what,date,kind,po_id,audience) values ($1,'Contractor visit: lift service',current_date+4,'Works',$2,'All residents') returning id`,[S,po.id]);ok(!q.error,'Once accepted, the manager puts the booked date on the calendar and shares it');
+q=await as('kadri',`insert into key_dates(building_id,what,date,kind,po_id) values ($1,'Again',current_date+4,'Works',$2) returning id`,[S,po.id]);ok(q.error,'A job goes on the calendar once (then it is edited)');}
 }
 console.log(fails?`\n${fails} FAILED`:'\nAll checks passed');process.exit(fails?1:0);

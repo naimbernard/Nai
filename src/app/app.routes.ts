@@ -1,8 +1,9 @@
 import { Routes } from '@angular/router';
-import { contractorOnly, signedIn, signedOut } from './core/guards';
+import { contractorOnly, rmcOnly, signedIn, signedOut } from './core/guards';
 
 export const routes: Routes = [
   { path: 'login', canActivate: [signedOut], loadComponent: () => import('./pages/login/login.page').then(m => m.LoginPage) },
+  { path: 'rmc', canActivate: [rmcOnly], loadComponent: () => import('./pages/rmc/rmc.page').then(m => m.RmcPage) },
   { path: 'contractor', canActivate: [contractorOnly], loadComponent: () => import('./pages/contractors/portal.page').then(m => m.CxPortalPage) },
   {
     path: '', canActivate: [signedIn], loadComponent: () => import('./pages/shell/shell.component').then(m => m.ShellComponent),

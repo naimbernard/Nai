@@ -1,3 +1,5 @@
+import { RmcThreadComponent } from './rmc-thread.component';
+import { WorkFlatsComponent } from './work-flats.component';
 import { Component, computed, inject, Input, OnDestroy, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AlertController, IonBadge, IonButton, IonButtons, IonCheckbox, IonContent, IonDatetime, IonHeader, IonIcon, IonInput, IonItem, IonLabel, IonList, IonNote, IonProgressBar, IonSegment, IonSegmentButton, IonSelect, IonSelectOption, IonTextarea, IonTitle, IonToolbar, ModalController, ToastController } from '@ionic/angular';
@@ -15,7 +17,7 @@ import { confirmFx } from './feel';
 import { raiseOrder } from './raise-order.component';
 @Component({
   selector: 'app-task-detail',
-  imports: [FormsModule, IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonContent, IonBadge, IonSegment, IonSegmentButton, IonLabel, IonList, IonItem, IonCheckbox, IonInput, IonNote, IonIcon, IonProgressBar, IonSelect, IonSelectOption, IonTextarea, IonDatetime],
+  imports: [RmcThreadComponent, WorkFlatsComponent, FormsModule, IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonContent, IonBadge, IonSegment, IonSegmentButton, IonLabel, IonList, IonItem, IonCheckbox, IonInput, IonNote, IonIcon, IonProgressBar, IonSelect, IonSelectOption, IonTextarea, IonDatetime],
   template: `
   <ion-header><ion-toolbar><ion-title>{{ t().ref || 'Task' }}</ion-title><ion-buttons slot="end"><ion-button (click)="modalCtrl.dismiss()">Close</ion-button></ion-buttons></ion-toolbar></ion-header>
   <ion-content class="ion-padding">
@@ -60,6 +62,7 @@ import { raiseOrder } from './raise-order.component';
 
       @if (t().description) { <p class="desc"><b>For residents:</b> {{ t().description }}</p> }
       @if (staff() && t().internal_note) { <p class="note"><b>Internal:</b> {{ t().internal_note }}</p> }
+      @if (t().building_id) { <app-work-flats [task]="t()" />@if (staff()) { <app-rmc-thread [task]="t()" /> } }
       @if (staff() && t().building_id && canEdit()) {
         <details class="upd" [open]="updOpen()" (toggle)="updOpen.set($any($event.target).open)"><summary>Update everywhere</summary>
           <p class="small muted">One update: the stage, what residents read on their building page, and an email to every leaseholder if you choose.</p>
