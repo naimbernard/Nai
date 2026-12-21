@@ -10,6 +10,7 @@ import { Session } from '../core/session';
 import { Assigner } from './assign';
 import { when } from './format';
 import { openTask } from './open-task';
+import { spotlight } from './spot';
 import { alertNow } from './native';
 import { buzz, chime } from './feel';
 
@@ -87,7 +88,15 @@ export class BellComponent implements OnInit, OnDestroy {
   async dismiss(n: Notice) { this.dismissed.set([...this.dismissed(), n.id]); if (n.link) return; await this.api.markRead([n.id]); this.load(); } // a set up reminder comes back next time until it is done
   async go(n: Notice) {
     this.open.set(false);
-    if (n.link) { this.dismissed.set([...this.dismissed(), n.id]); await this.router.navigateByUrl(n.link); return; } // a set up reminder stays until the job is done
+    if (n.link) {
+      /* V19.5: go to the item and highlight it. A set up reminder (to Settings) stays unread until the job is done. */
+      this.dismissed.set([...this.dismissed(), n.id]);
+      let link = n.link; if (/^\/buildings\/[^?]+$/.test(link) && /\(Q\d+\)/.test(n.body)) link += '?tab=quotes';
+      if (!link.startsWith('/settings')) { await this.api.markRead([n.id]).catch(() => 0); this.load(); }
+      await this.router.navigateByUrl(link);
+      const spot = new URL(link, location.origin).searchParams.get('spot'); if (spot) spotlight(spot);
+      return;
+    }
     await this.api.markRead([n.id]);
     if (n.task_id) { const t = (await this.api.tasks({})).find(x => x.id === n.task_id) ?? this.mine().find(x => x.id === n.task_id); if (t) openTask(this.modal, t, this.people()); }
     this.load();

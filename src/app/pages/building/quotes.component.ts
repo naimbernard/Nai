@@ -45,7 +45,7 @@ interface Draft { title: string; scope: string; heading: string; schedule: strin
     }
 
     @for (r of shown(); track r.id) {
-      <div class="qr" [class.closed]="r.status !== 'Open'">
+      <div class="qr" [class.closed]="r.status !== 'Open'" [attr.data-spot]="r.id">
         <div class="qhead">
           <div><h3>{{ r.title }} <span class="muted small">{{ r.ref }}</span></h3>
             <p class="small muted">{{ r.heading }}{{ r.schedule ? ' · ' + r.schedule : '' }} · due {{ fmtDate(r.due_by) }}{{ r.needed_by ? ' · needed by ' + fmtDate(r.needed_by) : '' }}{{ r.by ? ' · asked by ' + r.by : '' }}</p></div>
@@ -113,9 +113,13 @@ export class QuotesComponent implements OnDestroy {
   readonly tasks = input<Task[]>([]);
   /** V19.2: open the form ready for this work (from Get quotes on a work or a resident report). */
   readonly forTask = input<string | undefined>(undefined);
+  /** V19.5: the request a notification points at; a closed one is shown so it can be highlighted. */
+  readonly spot = input<string | undefined>(undefined);
   private conList = signal<Contractor[]>([]);
   readonly cons = computed(() => this.contractors().length ? this.contractors() : this.conList());
   readonly changed = output<void>();
+  /** V19.5: after accepting, go to the works order in Accounts or to the work. */
+  readonly go = output<{ tab: string; id: string }>();
   readonly list = signal<any[]>([]);
   readonly f = signal<Draft | null>(null);
   readonly showAll = signal(false);
@@ -135,7 +139,7 @@ export class QuotesComponent implements OnDestroy {
   }
   ngOnDestroy() { this.off?.(); }
 
-  async load() { this.list.set(await this.api.quoteList(this.b().id).catch(() => [])); }
+  async load() { const l = await this.api.quoteList(this.b().id).catch(() => []); this.list.set(l); const sp = this.spot(); if (sp && l.some((r: any) => r.id === sp && r.status !== 'Open')) this.showAll.set(true); }
   expired(c: Contractor) { return !!c.insurance_expiry && c.insurance_expiry < this.today; }
   picked(d: Draft) { return Object.values(d.cons).filter(Boolean).length; }
   submitted(r: any) { return r.quotes.filter((q: any) => q.status === 'Submitted').length; }
@@ -155,11 +159,20 @@ export class QuotesComponent implements OnDestroy {
   }
   async accept(r: any, q: any) {
     const others = r.quotes.filter((x: any) => x.id !== q.id && ['Invited', 'Submitted'].includes(x.status)).map((x: any) => x.contractor);
-    if (!await this.ui.sure(`Accept ${q.contractor}'s quote?`, [['Job', `${r.title} (${r.ref})`], ['Price', `${gbp(q.amount)} + VAT`], ['Then', `A works order is raised for ${gbp(q.amount)} on ${r.heading}. Over the approval limit it goes to the CEO or a senior manager first.`], ...(others.length ? [['Told not chosen', others.join(', ')] as [string, string]] : [])], 'Yes, accept')) return;
-    const x = await this.ui.run(() => this.api.quoteAccept(q.id), 'Quote accepted, works order raised');
-    if (x) { await this.load(); this.changed.emit(); }
+    if (!await this.ui.sure(`Accept ${q.contractor}'s quote?`, [['Job', `${r.title} (${r.ref})`], ['Price', `${gbp(q.amount)} + VAT`], ['Then', `A works order is raised for ${gbp(q.amount)} on ${r.heading}. Over the approval limit it goes to the CEO or a senior manager first.`],
+      ['The work', this.workLine(r, q)], ...(others.length ? [['Told not chosen', others.join(', ')] as [string, string]] : [])], 'Yes, accept')) return;
+    const x: any = await this.ui.run(() => this.api.quoteAccept(q.id), 'Quote accepted, works order raised, work updated');
+    if (!x) return;
+    await this.load(); this.changed.emit();
+    const po = x.po, issued = po?.status === 'Issued';
+    const next = await this.ui.choose('Quote accepted. What next?', `Works order ${po?.ref} ${issued ? 'issued to' : 'waiting for approval for'} ${q.contractor}: ${gbp(q.amount)} + VAT on ${r.heading}. It now counts as committed spend on that heading.`, [
+      { text: 'Open in Accounts', value: 'accounts' }, { text: 'Open the work', value: 'work' }]);
+    if (next === 'accounts' && po?.id) this.go.emit({ tab: 'accounts', id: po.id });
+    if (next === 'work' && x.task) this.go.emit({ tab: 'works', id: x.task });
   }
   showMore(id: string) { this.more.set({ ...this.more(), [id]: true }); }
+  workLine(r: any, q: any) { const t = this.tasks().find(x => x.id === r.task_id), st = +q.amount <= 5000 ? 'Underway' : 'Arranging';
+    return t ? `"${t.title}" moves to ${st}, with a note of this quote and the works order` : `A work "${r.title}" is created, at ${st}, linked to the works order`; }
   fdt(d: string) { return new Date(d).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); }
   async visit(q: any, ok: boolean) {
     const msg = ok ? await this.ui.ask('Confirm the visit', `${q.contractor}, ${this.fdt(q.visit_at)}. Anything they need to know? (optional)`, { placeholder: 'e.g. Concierge has the plant room key' }, 'Confirm visit')

@@ -141,6 +141,8 @@ export class ReportsComponent implements OnDestroy {
   readonly units = input<Unit[]>([]);
   readonly tasks = input<Task[]>([]);
   readonly changed = output<void>();
+  /** V19.5: the report a notification points at; a closed one is shown so it can be highlighted. */
+  readonly spot = input<string | undefined>(undefined);
   readonly staff = this.session.staff;
   readonly types = REPORT_TYPES; readonly steps = REPORT_STEPS; readonly stages = STAGES; readonly when = when; readonly label = reportLabel;
   readonly list = signal<ResidentReport[]>([]); readonly people = signal<Profile[]>([]); readonly showAll = signal(false); readonly formOpen = signal(false);
@@ -158,6 +160,7 @@ export class ReportsComponent implements OnDestroy {
   async load() {
     const [r, p] = await Promise.all([this.api.reports(this.b().id).catch(() => []), this.staff() ? this.api.people().catch(() => []) : Promise.resolve([] as Profile[])]);
     this.list.set(r); this.people.set(p);
+    const sp = this.spot(); if (sp && r.some(x => x.id === sp && !this.open(x))) this.showAll.set(true);
     if (this.staff()) for (const x of r) for (const ph of x.photos) if (!this.urls()[ph.path]) this.api.reportPhoto(ph.path).then(u => u && this.urls.set({ ...this.urls(), [ph.path]: u })).catch(() => {});
   }
   open(r: ResidentReport) { return r.status !== 'Resolved' && r.status !== 'Closed'; }

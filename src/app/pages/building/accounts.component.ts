@@ -4,6 +4,7 @@ import { DemandsComponent } from './demands.component';
 import { YearEndComponent } from './year-end.component';
 import { LedgerComponent } from './ledger.component';
 import { CommercialComponent } from './commercial.component';
+import { spotlight } from '../../shared/spot';
 import { Component, computed, effect, inject, input, OnDestroy, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { IonButton, IonInput, IonItem, IonLabel, IonList, IonSelect, IonSelectOption, IonTextarea, ModalController } from '@ionic/angular';
@@ -156,7 +157,7 @@ import { worksOrderPdf } from '../../shared/works-order-pdf';
     }
     <ion-list lines="full">
       @for (p of yPo(); track p.id) {
-        <ion-item><ion-label class="ion-text-wrap">
+        <ion-item [attr.data-spot]="p.id"><ion-label class="ion-text-wrap">
           <h3>Works order {{ p.ref }} · {{ conName(p.contractor_id) }} · {{ money2(+p.amount) }} + VAT</h3>
           <p>{{ p.scope }}</p>
           @if ((p.lines?.length ?? 0) > 1) { <p class="small">@for (l of p.lines; track $index; let last = $last) { {{ l.d }} {{ l.qty }} × {{ money2(l.price) }}{{ last ? '' : ' · ' }} }</p> }
@@ -254,6 +255,9 @@ export class AccountsComponent implements OnDestroy {
   readonly people = input<Profile[]>([]);
   /** Set when "Raise works order" is pressed on a work elsewhere. */
   readonly poFor = input<string | null>(null);
+  /** V19.5: after a quote is accepted, open the order's budget heading and outline the works order. */
+  readonly focusPo = input<string | null>(null);
+  private focused: string | null = null;
   readonly money = money; readonly money2 = m2; readonly fmtDate = fmtDate; readonly today = today; readonly abs = Math.abs; readonly limit = LIMIT;
   /** This service charge year of the building, from its own year end (V14.6). */
   get thisYear() { return yearEndOf(today(), yeMonth(this.b())); }
@@ -318,6 +322,10 @@ export class AccountsComponent implements OnDestroy {
     effect(() => { this.b(); this.load(); });
     effect(() => { this.year(); this.head.set(null); });
     effect(() => { yeMonth(this.b()); this.year.set(this.thisYear); });   // the building's year end changed
+    effect(() => { const id = this.focusPo(), p = this.pos().find(x => x.id === id), L = this.lines();
+      if (!id || !p || id === this.focused) return; this.focused = id;
+      const h = L.find(l => l.heading === p.heading && (!p.schedule || this.label(l).includes(p.schedule))) ?? L.find(l => l.heading === p.heading);
+      setTimeout(() => { if (h) this.head.set(h.id); spotlight(p.id); }); });
     effect(() => { const id = this.poFor(); if (id) { this.year.set(this.thisYear); setTimeout(() => this.raise(id)); } });
   }
   ngOnDestroy() { this.off(); }

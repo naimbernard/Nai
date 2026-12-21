@@ -373,7 +373,15 @@ export class DemoApi extends DataApi {
     });
     if (n) { this.save('notifications'); this.save('tasks'); } return n;
   }
-  async notices() { return this.clone(this.s.notifications.filter(n => n.to_id === this.me?.id).slice(0, 60)) as any; }
+  async notices() { return this.clone(this.s.notifications.filter(n => n.to_id === this.me?.id).slice(0, 60).map(n => ({ ...n, link: this.spotLink(n) }))) as any; }
+  /** V19.5: as notification_spot() in the database: point quote and report alerts at the exact item. */
+  private spotLink(n: any) {
+    const l: string | null = n.link ?? null; if (!l || !l.startsWith('/buildings/') || l.includes('spot=')) return l;
+    const b = l.slice(11).split('?')[0].split('/')[0], S: any = this.s;
+    const q = /\((Q\d+)\)/.exec(n.body)?.[1]; if (q) { const r = (S.quote_requests ?? []).find((x: any) => x.ref === q && x.building_id === b); if (r) return `/buildings/${b}?tab=quotes&spot=${r.id}`; }
+    const br = /\((BR\d+)\)/.exec(n.body)?.[1] ?? /report (BR\d+)/.exec(n.body)?.[1]; if (br) { const r = (S.resident_reports ?? []).find((x: any) => x.ref === br && x.building_id === b); if (r) return `/buildings/${b}?tab=reports&spot=${r.id}`; }
+    return l;
+  }
   async markRead(ids: string[]) { const now = new Date().toISOString(); this.s.notifications.forEach(n => { if (ids.includes(n.id) && n.to_id === this.me?.id) n.read_at = now; }); this.save('notifications'); }
   async staffLinks() { return isStaff(this.me) ? this.clone(this.s.staff) as StaffLink[] : []; }
   private mustTop() { if (!isTop(this.me)) throw new Error('Only the CEO or a senior manager can change this.'); }

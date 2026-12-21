@@ -193,13 +193,19 @@ export const quotes17 = {
     const lines = q.lines?.length ? q.lines : [{ d: r.title, qty: 1, price: q.amount }], issued = q.amount <= limit;
     const p = { id: this.id('po'), building_id: r.building_id, ref: String(this.s.po_no), lines, quote_ref: r.ref, invoice_to: null, task_id: r.task_id, contractor_id: q.contractor_id, scope: `${r.title}: ${r.scope}`.slice(0, 500), schedule: r.schedule, heading: r.heading, amount: q.amount, needed_by: r.needed_by,
       status: issued ? 'Issued' : 'Awaiting approval', raised_by: this.me.id, decided_by: issued ? this.me.id : null, decided_at: issued ? now : null, reason: null, created_at: now, cx_sent: issued ? now : null, cx_status: issued ? 'New' : null, cx_pct: null, cx_updates: issued ? [{ at: now, by: 'JFM', status: 'New', note: `Works order issued to you from your quote ${r.ref}` }] : [], cx_photos: [] };
+    /* V19.5: every accepted quote has a work, which moves on as when a works order is raised by hand. */
+    let t = r.task_id ? this.s.tasks.find(x => x.id === r.task_id) : null, made = false;
+    if (!t) { t = { id: this.id('t'), org_id: b.org_id, building_id: r.building_id, ref: null, title: r.title.slice(0, 200), category: 'Maintenance', priority: 'Medium', stage: 0, due: r.needed_by, visibility: 'Internal', owner_id: this.me.id, description: null, internal_note: `From quote request ${r.ref}: ${r.scope}`.slice(0, 500), repeat: null, created_by: this.me.id, created_at: now, updated_at: now, updated_by: this.me.id };
+      this.s.tasks.unshift(t); r.task_id = t.id; p.task_id = t.id; made = true; }
+    if (t.stage < 4) { t.stage = Math.max(t.stage, issued ? 3 : 2); t.updated_at = now; }
+    this.s.task_notes ??= []; this.s.task_notes.push({ id: this.id('tn'), task_id: t.id, author_id: this.me.id, body: `Quote ${r.ref} accepted: ${c?.name}, ${gbp(q.amount)} + VAT. Works order ${p.ref} ${issued ? 'issued' : 'waiting for approval'}.`.slice(0, 140), created_at: now });
     this.s.purchase_orders.push(p);
     q.status = 'Accepted'; q.decided_at = now;
     for (const y of this.s.quotes.filter(x => x.request_id === r.id && x.id !== qid && ['Invited', 'Submitted'].includes(x.status))) { y.status = 'Not chosen'; y.decided_at = now; this.cxTellCon(y.contractor_id, `Thank you for quoting for ${r.title} at ${b.name} (${r.ref}). JFM chose another quote this time.`); }
     Object.assign(r, { status: 'Awarded', po_id: p.id, closed_at: now });
     this.cxTellCon(q.contractor_id, issued ? `New works order ${p.ref} at ${b.name}: ${r.title}. ${gbp(p.amount)} + VAT. Your quote ${r.ref} was accepted.` : `Your quote for ${r.title} (${r.ref}) was chosen. The works order follows once it is approved.`);
     this.log('quote_requests', { id: r.id, building_id: r.building_id }, 'update', null, { summary: `Accepted ${c?.name}'s quote for ${r.title} (${r.ref}), ${gbp(q.amount)} + VAT: works order ${p.ref} ${p.status.toLowerCase()}` }, r.building_id);
-    this.save('purchase_orders'); this.save('quotes'); this.save('quote_requests'); this.save('notifications'); return this.clone({ po: p, request: r.id });
+    this.save('purchase_orders'); this.save('tasks'); this.save('quotes'); this.save('quote_requests'); this.save('notifications'); return this.clone({ po: p, request: r.id, task: t.id, made_work: made });
   },
   quoteCancel(req, why) {
     const r = (this.s.quote_requests ?? []).find(x => x.id === req); if (!r) throw new Error('Quote request not found.'); this.qStaff(r.building_id);

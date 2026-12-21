@@ -8,7 +8,7 @@ create schema auth; create table auth.users(id uuid primary key, email text);
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true),'')::uuid $$;
 create role authenticated; create role anon;`;
 await db.exec(stub);
-for (const m of ['20261208000001_core.sql','20261209000001_operations.sql','20261209000002_people.sql','20261209000003_accounts.sql','20261209000004_client_account.sql','20261209000005_team.sql','20261209000006_comms.sql','20261209000007_tasks_more.sql','20261209000008_accounts_more.sql','20261209000009_reminders.sql','20261209000010_live_ledger.sql','20261209000011_contracts.sql','20261209000012_works_orders.sql','20261209000013_complaints.sql','20261210000014_invoice_amend.sql','20261210000015_contractor_portal.sql','20261211000016_schedules.sql','20261211000017_lease_schedules.sql','20261211000018_year_end.sql','20261213000019_demands.sql','20261213000020_year_end_accounts.sql','20261213000021_push.sql','20261213000022_commercial.sql','20261214000023_setup_alerts.sql','20261215000024_monthly_inspections.sql','20261216000025_ledger.sql','20261218000026_contractor_v17.sql','20261219000027_quotes.sql','20261220000028_resident_portal.sql','20261220000029_work_flats.sql','20261220000030_rmc.sql','20261220000031_calendar_share.sql','20261220000032_blocks.sql','20261221000033_quote_visits.sql']) await db.exec(fs.readFileSync(new URL('../migrations/'+m, import.meta.url), 'utf8'));
+for (const m of ['20261208000001_core.sql','20261209000001_operations.sql','20261209000002_people.sql','20261209000003_accounts.sql','20261209000004_client_account.sql','20261209000005_team.sql','20261209000006_comms.sql','20261209000007_tasks_more.sql','20261209000008_accounts_more.sql','20261209000009_reminders.sql','20261209000010_live_ledger.sql','20261209000011_contracts.sql','20261209000012_works_orders.sql','20261209000013_complaints.sql','20261210000014_invoice_amend.sql','20261210000015_contractor_portal.sql','20261211000016_schedules.sql','20261211000017_lease_schedules.sql','20261211000018_year_end.sql','20261213000019_demands.sql','20261213000020_year_end_accounts.sql','20261213000021_push.sql','20261213000022_commercial.sql','20261214000023_setup_alerts.sql','20261215000024_monthly_inspections.sql','20261216000025_ledger.sql','20261218000026_contractor_v17.sql','20261219000027_quotes.sql','20261220000028_resident_portal.sql','20261220000029_work_flats.sql','20261220000030_rmc.sql','20261220000031_calendar_share.sql','20261220000032_blocks.sql','20261221000033_quote_visits.sql','20261221000034_notification_spots.sql']) await db.exec(fs.readFileSync(new URL('../migrations/'+m, import.meta.url), 'utf8'));
 await db.exec(fs.readFileSync(new URL('../seed.sql', import.meta.url), 'utf8'));
 const ORG='00000000-0000-0000-0000-00000000a001', S='00000000-0000-0000-0000-0000000b0000';
 const ids={dana:'10000000-0000-0000-0000-000000000001',kadri:'10000000-0000-0000-0000-000000000003',stella:'10000000-0000-0000-0000-000000000004',priya:'10000000-0000-0000-0000-000000000006',sam:'10000000-0000-0000-0000-000000000007',other:'10000000-0000-0000-0000-000000000009'};
@@ -637,7 +637,7 @@ q=await as('ravi',`select public.cx_quote_submit($1,100,'[]'::jsonb,'',null,null
 { // V18: residents' portal: maintenance reports (BR) and polls
 let r=await as('priya',`insert into resident_reports(building_id,category,location,urgency,subject,details) values ($1,'Leak or water','Bin store','Urgent','Water through the bin store ceiling','Dripping from the ceiling after rain, near the recycling bins.') returning id,ref,status,unit_id`,[S]);
 const RR=r[0]?.id;ok(!r.error&&/^BR\d{4,}$/.test(r[0].ref)&&r[0].status==='Received'&&r[0].unit_id,'A leaseholder reports maintenance; it gets a BR reference and her flat');
-ok(n(await as('kadri',`select id from notifications where body like 'URGENT maintenance reported at %Water through the bin store ceiling, by Priya%' and urgent and link like '%tab=reports'`))===1,'The building team is alerted, urgent, with who reported it and a link to Reports (BR)');
+ok(n(await as('kadri',`select id from notifications where body like 'URGENT maintenance reported at %Water through the bin store ceiling, by Priya%' and urgent and link like '%tab=reports%'`))===1,'The building team is alerted, urgent, with who reported it and a link to Reports (BR)');
 r=await as('sam',`insert into resident_reports(building_id,subject,details) values ($1,'Light out on stairs','Third floor landing light is out.') returning ref`,[S]);ok(!r.error,'A tenant can report maintenance too');
 ok(n(await as('sam',`select id from resident_reports where id=$1`,[RR]))===0,'Residents see only their own reports');
 r=await as('sam',`insert into resident_reports(building_id,subject,details) values ((select id from buildings where id<>$1 limit 1),'Elsewhere','Not my building') returning id`,[S]);ok(r.error||n(r)===0,'Residents cannot report for another building');
@@ -783,5 +783,25 @@ ok(n(await as('ravi',`select id from notifications where body like 'Visit confir
 q=await as('ravi',`select public.cx_quote_submit($1,640,'[]'::jsonb,'Replace motor',current_date+30,current_date+5,null,null,'1 day')`,[Q]);ok(!q.error,'After the visit they send the price, when they can start and how long it takes');
 ok(n(await as('kadri',`select id from notifications where body like '%quote for Fix gate motor%£640.00 + VAT, can start%takes 1 day%'`))===1,'JFM sees the price, start and how long');
 const L=(await as('kadri','select public.quote_list($1) l',[S]))[0].l.find(r=>r.title==='Fix gate motor');ok(L.quotes[0].duration==='1 day'&&L.quotes[0].visit_ok===true,'Staff see how long it takes and the confirmed visit');
+}
+{ // V19.5: notifications link to the exact item
+const n1=await as('kadri',`select link from notifications where body like '%quote for Fix gate motor%' order by created_at desc limit 1`);
+const R=(await db.query(`select id, building_id from quote_requests where title='Fix gate motor'`)).rows[0];
+ok(n1[0]&&n1[0].link===`/buildings/${R.building_id}?tab=quotes&spot=${R.id}`,'A quote notification opens the Quotes tab on that request');
+const n2=await as('kadri',`select link from notifications where body like 'URGENT maintenance reported%' limit 1`);ok(n2[0]&&/\?tab=reports&spot=/.test(n2[0].link),'A maintenance report notification opens Reports (BR) on that report');
+const n3=await as('priya',`select link from notifications where body like 'Your report BR%' limit 1`);ok(n3[0]&&/\?tab=reports&spot=/.test(n3[0].link),'The resident is taken to their report too');
+const T=(await db.query(`select id, stage from tasks where building_id=$1 and stage<3 limit 1`,[S])).rows[0];
+const con=(await db.query(`select contractor_id from profiles where id=$1`,[ids.ravi])).rows[0].contractor_id;
+let rq=await as('kadri',`select public.quote_request_create($1,'Linked job','Scope for the linked job','Repairs and maintenance',null,null,current_date+7,$2::uuid[],$3) r`,[S,`{${con}}`,T.id]);
+const QL=(await db.query(`select q.id from quotes q join quote_requests r on r.id=q.request_id where r.title='Linked job'`)).rows[0].id;
+await as('ravi',`select public.cx_quote_submit($1,300,'[]'::jsonb,'',null,null,null,null,null)`,[QL]);
+let ac=await as('kadri',`select public.quote_accept($1) a`,[QL]);ok(!ac.error,'The quote is accepted');
+const T2=(await db.query(`select stage from tasks where id=$1`,[T.id])).rows[0];ok(T2.stage===3,'Its work moves to Underway when the order is issued');
+ok(n(await as('kadri',`select id from task_notes where task_id=$1 and body like 'Quote Q% accepted:%Works order % issued.'`,[T.id]))===1,'A note on the work says which quote and works order');
+rq=await as('kadri',`select public.quote_request_create($1,'Unlinked job','No work yet','Repairs and maintenance',null,null,current_date+7,$2::uuid[],null) r`,[S,`{${con}}`]);
+const QU=(await db.query(`select q.id from quotes q join quote_requests r on r.id=q.request_id where r.title='Unlinked job'`)).rows[0].id;
+await as('ravi',`select public.cx_quote_submit($1,200,'[]'::jsonb,'',null,null,null,null,null)`,[QU]);
+ac=await as('kadri',`select public.quote_accept($1) a`,[QU]);ok(!ac.error&&ac[0].a.made_work,'A request with no work gets one when accepted');
+ok((await db.query(`select t.id from tasks t join purchase_orders p on p.task_id=t.id where t.title='Unlinked job' and t.stage=3`)).rows.length===1,'The new work is linked to the works order and Underway');
 }
 console.log(fails?`\n${fails} FAILED`:'\nAll checks passed');process.exit(fails?1:0);

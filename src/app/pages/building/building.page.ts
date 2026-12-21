@@ -125,7 +125,7 @@ type Tab = 'overview' | 'works' | 'inspection' | 'site' | 'calendar' | 'complian
           }
         }
         @case ('accounts') {
-          @if (staff()) { <app-accounts [b]="bl" [budget]="budget()" [units]="units()" [tasks]="tasks()" [people]="people()" [poFor]="poFor()" (changed)="load()" /> }
+          @if (staff()) { <app-accounts [b]="bl" [budget]="budget()" [units]="units()" [tasks]="tasks()" [people]="people()" [poFor]="poFor()" [focusPo]="focusPo()" (changed)="load()" /> }
           @else if (myUnit(); as u) {
             <div class="tiles">
               <div class="tile" [class.alert]="u.balance > 0"><span>{{ u.balance < 0 ? 'In credit' : 'Balance due' }}</span><b>{{ money(abs(u.balance)) }}</b></div>
@@ -176,8 +176,8 @@ type Tab = 'overview' | 'works' | 'inspection' | 'site' | 'calendar' | 'complian
           @if (staff()) { <app-staff-board [b]="bl" [units]="units()" /><app-polls [b]="bl" /> }
           @else { <app-notices [b]="bl" [units]="units()" /><app-polls [b]="bl" /><app-resident-board [b]="bl" [tasks]="tasks()" /> }
         }
-        @case ('quotes') { <app-quotes [b]="bl" [heads]="quoteHeads()" [tasks]="tasks()" [forTask]="qquote()" (changed)="load()" /> }
-        @case ('reports') { <app-reports [b]="bl" [units]="units()" [tasks]="tasks()" (changed)="load()" /> }
+        @case ('quotes') { <app-quotes [b]="bl" [heads]="quoteHeads()" [tasks]="tasks()" [forTask]="qquote()" [spot]="qspot()" (changed)="load()" (go)="goTo($event)" /> }
+        @case ('reports') { <app-reports [b]="bl" [units]="units()" [tasks]="tasks()" [spot]="qspot()" (changed)="load()" /> }
         @case ('compliance') { <app-compliance [b]="bl" (openContracts)="goTo({ tab: 'contracts', id: $event ?? '' })" /> }
         @case ('contracts') { <app-contracts [b]="bl" [focus]="focusContract()" (openCompliance)="tab.set('compliance')" /> }
         @case ('people') { @if (staff()) { <app-blocks [b]="bl" (changed)="load()" /> }<app-people [b]="bl" [units]="units()" [budget]="curBudget()" [people]="people()" /> }
@@ -214,6 +214,9 @@ export class BuildingPage implements OnInit, OnDestroy {
   readonly qtab = input<string | undefined>(undefined, { alias: 'tab' });
   /** V19.2: ?quote=<work id> opens Quotes ready to ask for quotes for that work. */
   readonly qquote = input<string | undefined>(undefined, { alias: 'quote' });
+  /** V19.5: ?spot=<id> highlights that item on the tab (from a notification). */
+  readonly focusPo = signal<string | null>(null);
+  readonly qspot = input<string | undefined>(undefined, { alias: 'spot' });
   readonly bsub = computed(() => { const m = this.session.me(); if (!m) return ''; return this.session.staff() ? `${m.short_name}, ${m.title || 'JFM'}` : `${this.myUnit() ? 'Flat ' + this.myUnit()!.unit + ' · ' : ''}${m.role === 'leaseholder' ? 'Leaseholder' : 'Resident'}`; });
   readonly tab = signal<Tab>('overview');
   readonly focusContract = signal<string | null>(null);
@@ -304,6 +307,7 @@ export class BuildingPage implements OnInit, OnDestroy {
   goTo(g: { tab: string; id: string }) {
     if (g.tab === 'works') { const t = this.tasks().find(x => x.id === g.id); this.tab.set('works'); spotlight(g.id); if (t) this.open1(t); return; }
     if (g.tab === 'contracts') this.focusContract.set(g.id);
+    if (g.tab === 'accounts') { this.focusPo.set(g.id); this.tab.set('accounts'); return; }
     this.tab.set(g.tab as Tab); spotlight(g.id);
   }
   async add() { const t = await newTask(this.modal, this.id()); if (t) { await this.load(); confirmFx('created'); } }

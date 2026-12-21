@@ -1,28 +1,7 @@
--- JFM V19.4 clean setup: clears any half finished V14 setup, then sets V14 up from the start.
+-- JFM V19.5 clean setup: clears any half finished V14 setup, then sets V14 up from the start.
 -- Paste all of this into Supabase: SQL Editor, New query, Run, then choose "Run without RLS" (every table gets RLS from the script itself).
 -- It only removes V14's own tables, functions and schedules. It does not touch V13's records table, V13's storage, or anyone's sign in.
 -- When it works, the last result shows: V17.1 setup done
-begin;
-
--- ===== clear a half finished V14 setup =====
-do $$ declare r record; begin
-  begin perform cron.unschedule(j) from unnest(array['jfm-assignment-reminders','jfm-task-reminders']) j where exists (select 1 from cron.job where jobname = j);
-  exception when others then null; end;
-  for r in select policyname from pg_policies where schemaname = 'storage' and tablename = 'objects' and policyname in ('accfiles_read','accfiles_write','cx_inv_read','cx_inv_upload','task_files_delete','task_files_read','task_files_write') loop
-    execute format('drop policy if exists %I on storage.objects', r.policyname);
-  end loop;
-  for r in select tablename from pg_tables where schemaname = 'public' and tablename in ('accounts_versions','blocks','rmc_comments','rmc_members','rmc_access','work_comments','work_flats','resident_reports','poll_votes','polls','quote_requests','quotes','activity','apportionments','assets','bank_accounts','bank_tx','budget_lines','building_staff','buildings','clients','complaints','compliance','contractors','contracts','cx_msgs','documents','emails','inspections','invoices','key_dates','legal_matters','letters','manual_payments','notice_reads','notices','notifications','organisations','profiles','purchase_orders','reconciliations','schedules','task_files','task_notes','task_steps','tasks','units','demands','year_end_accounts','push_config','push_subscriptions','commercial_leases','ledger_entries','ledger_lines','ledger_periods') loop
-    execute format('drop table if exists public.%I cascade', r.tablename);
-  end loop;
-  drop sequence if exists public.works_order_no; drop sequence if exists public.quote_request_no; drop sequence if exists public.resident_report_no;
-  for r in select p.oid::regprocedure as fn from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname in ('add_invoice_to_budget','apply_accounts','approval_limit','assign_rules','assignment_reminders','bank_tx_delete','bank_tx_rules','budget_line_for','building_code_rules','building_spend','can_edit_building','can_see_building','check_splits','complaint_rules','contract_keep','contract_rules','cx_all','cx_invoice','cx_msg','cx_on_issue','cx_portal','cx_progress','cx_seen','cx_staff_msg','cx_tell_staff','cx_workers','email_rules','fill_org','import_budget','import_frequency','invoice_parts','invoice_rules','is_staff','is_top','ledger_hash','ledger_locked','log_activity','log_task_child','manual_delete','manual_rules','mentions_money','my_contractor','my_org','my_role','next_due','next_unit_code','no_future_done','no_future_service','no_money_to_tenants','notice_rules','platform_balance','po_rules','protect_roles','recon_rules','remind_reset','save_unit_schedules','seal_activity','set_building_info','set_year_end','spawn_repeat','task_reminders','touch_task','unit_charge','unit_code_rules','verify_ledger','want_direct_debit','year_end_for','year_end_m','year_end_of') loop
-    begin execute 'drop function ' || r.fn; exception when dependent_objects_still_exist then raise notice 'kept % (used elsewhere)', r.fn; end;
-  end loop;
-  begin drop type if exists public.app_role; exception when dependent_objects_still_exist then raise notice 'kept app_role'; end;
-end $$;
-
-do $$ begin create extension if not exists pg_cron; exception when others then raise notice 'pg_cron not available: reminders run when the app is open'; end $$;
-
 begin;
 do $$ begin create extension if not exists pg_cron; exception when others then raise notice 'pg_cron not available: reminders run when the app is open'; end $$;
 
@@ -4906,7 +4885,7 @@ end $$;
 
 
 -- ===== 20261221000033_quote_visits.sql =====
-/* V19.4: contractors can visit before quoting, and say how long the job takes.
+/* V19.5: contractors can visit before quoting, and say how long the job takes.
    On a quote request a contractor can either send a price (with when they can start and how long it takes), or say
    they need to see it first and propose a date and time to visit. JFM is told and can confirm the visit (which can
    go on the building calendar). Once they have been, they send the price as usual. */
@@ -4975,6 +4954,98 @@ begin
   end if;
 end $$;
 grant execute on function public.cx_quote_submit(uuid, numeric, jsonb, text, date, date, text, text, text), public.cx_quote_visit(uuid, timestamptz, text), public.quote_visit_reply(uuid, boolean, text) to authenticated;
+
+
+-- ===== 20261221000034_notification_spots.sql =====
+/* V19.5: accepting a quote moves its work on (or creates the work), and
+   tapping a notification takes you to the exact item and highlights it.
+   Notifications about a quote request (Q1001) or a resident report (BR1001) now link to the right tab with the item's
+   id (?tab=quotes&spot=... or ?tab=reports&spot=...). Done in one place, as the notification is saved, and applied to
+   the notifications already there. */
+
+create or replace function public.notification_spot(o uuid, lnk text, msg text) returns text language plpgsql stable security definer set search_path = public as $$
+declare b text; rf text; xid uuid;
+begin
+  if lnk is null or lnk not like '/buildings/%' or lnk like '%spot=%' then return lnk; end if;
+  b := split_part(split_part(substr(lnk, 12), '?', 1), '/', 1);
+  rf := substring(msg from '\((Q[0-9]+)\)');
+  if rf is not null then
+    select r.id into xid from public.quote_requests r where r.ref = rf and r.building_id::text = b limit 1;
+    if xid is not null then return '/buildings/' || b || '?tab=quotes&spot=' || xid; end if;
+  end if;
+  rf := coalesce(substring(msg from '\((BR[0-9]+)\)'), substring(msg from 'report (BR[0-9]+)'));
+  if rf is not null then
+    select x.id into xid from public.resident_reports x where x.ref = rf and x.org_id = o and x.building_id::text = b limit 1;
+    if xid is not null then return '/buildings/' || b || '?tab=reports&spot=' || xid; end if;
+  end if;
+  return lnk;
+end $$;
+
+create or replace function public.notification_spot_set() returns trigger language plpgsql as $$
+begin
+  new.link := public.notification_spot(new.org_id, new.link, new.body);
+  return new;
+end $$;
+drop trigger if exists notification_spot on public.notifications;
+create trigger notification_spot before insert on public.notifications for each row execute function public.notification_spot_set();
+
+/* Quote notifications that linked to the building's front page, and those already sent. */
+update public.notifications set link = '/buildings/' || split_part(substr(link, 12), '?', 1) || '?tab=quotes'
+ where link like '/buildings/%' and link not like '%?%' and body ~ '\(Q[0-9]+\)';
+update public.notifications set link = public.notification_spot(org_id, link, body)
+ where link like '/buildings/%' and link not like '%spot=%' and (body ~ '\(Q[0-9]+\)' or body ~ 'BR[0-9]+');
+
+/* A new report alerts the team before the report row exists, so point those alerts at it once it does. */
+create or replace function public.resident_report_spot() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  update public.notifications set link = '/buildings/' || new.building_id || '?tab=reports&spot=' || new.id
+   where link = '/buildings/' || new.building_id || '?tab=reports' and body like '%(' || new.ref || ')%' and created_at > now() - interval '1 minute';
+  return null;
+end $$;
+drop trigger if exists resident_report_spot on public.resident_reports;
+create trigger resident_report_spot after insert on public.resident_reports for each row execute function public.resident_report_spot();
+
+/* Accepting a quote moves the work on and notes it on the work. */
+create or replace function public.quote_accept(q uuid) returns jsonb language plpgsql security definer set search_path = public as $$
+declare x public.quotes; r public.quote_requests; p public.purchase_orders; cn text; bn text; y record; tid uuid; made boolean := false;
+begin
+  select * into x from public.quotes where id = q for update;
+  if x.id is null then raise exception 'Quote not found.'; end if;
+  select * into r from public.quote_requests where id = x.request_id for update;
+  if not public.can_edit_building(r.building_id) then raise exception 'Only staff on this building can accept a quote.'; end if;
+  if r.status <> 'Open' then raise exception 'This quote request is closed.'; end if;
+  if x.status <> 'Submitted' then raise exception 'Only a quote that has been sent can be accepted.'; end if;
+  if x.valid_until is not null and x.valid_until < current_date then raise exception 'This quote expired on %. Ask the contractor to send it again.', to_char(x.valid_until, 'FMDD FMMonth YYYY'); end if;
+  select name into cn from public.contractors where id = x.contractor_id;
+  select name into bn from public.buildings where id = r.building_id;
+  /* V19.5: every accepted quote has a work. Use the one the request was for, or create one. */
+  tid := r.task_id;
+  if tid is null or not exists (select 1 from public.tasks where id = tid) then
+    insert into public.tasks (org_id, building_id, title, category, priority, due, visibility, owner_id, internal_note)
+    values (r.org_id, r.building_id, left(r.title, 200), 'Maintenance', 'Medium', r.needed_by, 'Internal', auth.uid(), left('From quote request ' || r.ref || ': ' || r.scope, 500))
+    returning id into tid;
+    update public.quote_requests set task_id = tid where id = r.id; r.task_id := tid; made := true;
+  end if;
+  insert into public.purchase_orders (org_id, building_id, task_id, contractor_id, scope, heading, schedule, amount, needed_by, lines, quote_ref)
+  values (r.org_id, r.building_id, r.task_id, x.contractor_id, left(r.title || ': ' || r.scope, 500), r.heading, r.schedule, x.amount, r.needed_by,
+          case when jsonb_array_length(x.lines) > 0 then x.lines else jsonb_build_array(jsonb_build_object('d', r.title, 'qty', 1, 'price', x.amount)) end, left(r.ref, 40))
+  returning * into p;
+  update public.quotes set status = 'Accepted', decided_at = now() where id = q;
+  for y in select * from public.quotes where request_id = r.id and id <> q and status in ('Invited', 'Submitted') loop
+    update public.quotes set status = 'Not chosen', decided_at = now() where id = y.id;
+    perform public.cx_tell_con(y.contractor_id, format('Thank you for quoting for %s at %s (%s). JFM chose another quote this time.', r.title, bn, r.ref), false);
+  end loop;
+  update public.quote_requests set status = 'Awarded', po_id = p.id, closed_at = now() where id = r.id;
+  /* The work moves on, as when a works order is raised by hand: issued means Underway, waiting for approval means Arranging. */
+  update public.tasks set stage = greatest(stage, case when p.status = 'Issued' then 3 else 2 end), updated_at = now() where id = tid and stage < 4;
+  insert into public.task_notes (task_id, body) values (tid, left(format('Quote %s accepted: %s, %s + VAT. Works order %s %s.', r.ref, cn, to_char(x.amount, 'FM£999,999,990.00'), p.ref, case when p.status = 'Issued' then 'issued' else 'waiting for approval' end), 140));
+  if p.status = 'Awaiting approval' then
+    perform public.cx_tell_con(x.contractor_id, format('Your quote for %s (%s) was chosen. The works order follows once it is approved.', r.title, r.ref), false);
+  end if;  -- an issued order tells the contractor itself
+  insert into public.activity (org_id, building_id, table_name, row_id, action, actor_id, before, after)
+  values (r.org_id, r.building_id, 'quote_requests', r.id, 'update', auth.uid(), null, jsonb_build_object('summary', format('Accepted %s''s quote for %s (%s), %s + VAT: works order %s %s', cn, r.title, r.ref, to_char(x.amount, 'FM£999,999,990.00'), p.ref, lower(p.status))));
+  return jsonb_build_object('po', to_jsonb(p), 'request', r.id, 'task', tid, 'made_work', made);
+end $$;
 
 
 -- ===== seed.sql =====
@@ -5311,4 +5382,4 @@ begin
 end $$;
 
 commit;
-select 'V19.4 setup done' as result;
+select 'V19.5 setup done' as result;

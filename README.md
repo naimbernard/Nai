@@ -1,4 +1,4 @@
-# JFM Platform (V19.4, Ionic, Angular and Supabase)
+# JFM Platform (V19.5, Ionic, Angular and Supabase)
 
 The scalable rebuild of the JFM Property Platform. Standard for every project: **Ionic, Angular, Supabase, TypeScript**.
 
@@ -216,6 +216,10 @@ Before any real resident data: change the demo passwords, and tighten V13's open
 9. Every smaller V13 detail (alphas 9 to 13) ✓
 10. Replace Asana and Blockman: live confirmation and the sealed record (alpha 15) ✓
 11. Switch off V13
+
+## Added in V19.5
+
+* Migration 0034 `notification_spots`: trigger `notification_spot` adds `?tab=quotes&spot=<request>` or `?tab=reports&spot=<report>` to notification links; `resident_report_spot` fixes report links after insert. `quote_accept` now moves the linked work to stage 3 (issued) or 2 (awaiting approval), adds a task note, and creates a work when the request had none (returns `task`, `made_work`). The bell navigates and calls `spotlight()`. After accepting, `app-quotes` asks What next and emits `go` (`accounts` with the order id, or `works`); `app-accounts` input `focusPo` opens the order's heading and spotlights the order. Task detail lists works orders.
 
 ## Added in V19.4
 
