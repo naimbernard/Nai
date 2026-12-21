@@ -88,7 +88,7 @@ type Tab = 'overview' | 'works' | 'inspection' | 'site' | 'calendar' | 'complian
                 @for (n of myNotes(); track n.id) { <p class="upd1">{{ n.body }} <span class="small muted">· {{ when(n.created_at) }}</span></p> }</div>
             }
             <div class="card-pad gob"><div class="row-head"><h2>Notice board</h2><ion-button size="small" (click)="tab.set('board')">Open notice board</ion-button></div>
-              <p class="muted small">Notices from JFM to acknowledge, your complaints and their progress, and works at {{ bl.name }}.</p></div>
+              <p class="muted small">Notices from JFM to acknowledge, your maintenance issues and their progress, and works at {{ bl.name }}.</p></div>
           }
           <div class="tiles">
             <div class="tile"><span>Units</span><b>{{ bl.units_count }}</b></div>

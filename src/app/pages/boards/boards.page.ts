@@ -15,7 +15,7 @@ import { StaffBoardComponent } from '../building/staff-board.component';
   selector: 'app-boards',
   imports: [TopComponent, FormsModule, StaffBoardComponent, IonHeader, IonToolbar, IonButtons, IonMenuButton, IonContent, IonButton, IonInput, IonTextarea, IonSelect, IonSelectOption, IonCheckbox],
   template: `
-  <ion-header><ion-toolbar><ion-buttons slot="start"><ion-menu-button /></ion-buttons><app-top title="Notice boards" sub="Post to one building, several or all of them. Each building's board, with its complaints, is shown separately below." /></ion-toolbar></ion-header>
+  <ion-header><ion-toolbar><ion-buttons slot="start"><ion-menu-button /></ion-buttons><app-top title="Notice boards" sub="Post to one building, several or all of them. Each building's board, with its maintenance issues, is shown separately below." /></ion-toolbar></ion-header>
   <ion-content class="ion-padding">
     <div class="page">
       <div class="card-pad post">
@@ -43,7 +43,7 @@ import { StaffBoardComponent } from '../building/staff-board.component';
 
       @for (b of shown(); track b.id) {
         <section class="board" [id]="'board-' + b.id">
-          <div class="boardhead"><span>NOTICE BOARD</span><b>{{ b.name }}</b><small>{{ b.units_count }} flats{{ newFor(b.id) ? ' · ' + newFor(b.id) + ' new complaint' + (newFor(b.id) === 1 ? '' : 's') : '' }}</small></div>
+          <div class="boardhead"><span>NOTICE BOARD</span><b>{{ b.name }}</b><small>{{ b.units_count }} flats{{ newFor(b.id) ? ' · ' + newFor(b.id) + ' new maintenance issue' + (newFor(b.id) === 1 ? '' : 's') : '' }}</small></div>
           <app-staff-board [b]="b" [units]="units()[b.id] ?? []" />
         </section>
       }

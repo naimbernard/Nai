@@ -1,6 +1,6 @@
 # JFM Property Platform: version history
 
-**Current version: V19.7** (21 Dec 2026, not yet live). V19.5 is live at nai-jet.vercel.app (pushed 21 Dec 2026, 01:29). V13.13 is the last V13 version: it stays available at nai-jet.vercel.app/v13/.
+**Current version: V19.8** (21 Dec 2026, not yet live). V19.7 is live at nai-jet.vercel.app (pushed 21 Dec 2026, 02:12, with V19.6). V13.13 is the last V13 version: it stays available at nai-jet.vercel.app/v13/.
 
 ## How versions are numbered
 
@@ -624,6 +624,12 @@ From Kadri's MyBlockman screenshot (unit P11CEF/023).
 * Unit codes in the MyBlockman style (P11CEF/023) work as they are.
 * 222 automatic database checks pass.
 
+### V19.8: maintenance issues, not complaints (21 Dec 2026)
+
+* Residents no longer see the word complaint. On their notice board it is now **Raise a maintenance issue**, **Your maintenance issues**, and the alerts read "Your maintenance issue ... is now in progress". The building team sees **Maintenance issues from residents**, and alerts read "New maintenance issue at Beta Road".
+* Earlier issues keep the words they were sent with. Nothing else changes.
+* Migration 0036 `maintenance_wording`. All automatic database checks pass. `JFM_V19.8_update.sql` is safe to run twice.
+
 ### V19.7: the whole portfolio for everyone working, clickable Accounts tiles, notice attachments, fuller downloads (21 Dec 2026)
 
 **Every building for everyone working**
@@ -653,6 +659,7 @@ From Kadri's MyBlockman screenshot (unit P11CEF/023).
 
 **Behind it**
 * Migration 0035 `portfolio_notice_files`. All automatic database checks pass (tests updated for the new rule). `JFM_V19.7_update.sql` holds everything since V19.4 (V19.5 and V19.7; V19.6 had no database change), and is safe to run twice on V19.4 or V19.5. Browser tested.
+* Pushed live with V19.6, 21 Dec 2026, 02:12 (Nai commit 424fcf7, Vercel success). The live database needs JFM_V19.7_update.sql.
 
 ### V19.6: the contractor account, clearer (21 Dec 2026)
 
@@ -979,7 +986,7 @@ Kadri confirmed the year end varies by building, set by the terms of the lease.
 
 ## Where we are (16 Dec 2026)
 
-* V19.5 is live at nai-jet.vercel.app (pushed 21 Dec 2026), with its own live database. It is the task manager (instead of Asana) and the finance system (instead of Blockman), with every change confirmed live and sealed with its exact time.
+* V19.7 is live at nai-jet.vercel.app (pushed 21 Dec 2026), with its own live database. It is the task manager (instead of Asana) and the finance system (instead of Blockman), with every change confirmed live and sealed with its exact time.
 * V13.13 is at nai-jet.vercel.app/v13/.
 * Asana and Blockman: replaced in the platform (V15 added issuing demands and year end accounts; V16 the double entry ledger with separate funds and ground rent). Cortile: replaced, including alerts when the app is closed (V15). Re-Leased: replaced for flats and commercial leases (V15). Still to do: the Xero sync, real JFM data and the pilot.
 * All people, buildings and figures are still fictional demo data. Change the demo passwords before any real data.

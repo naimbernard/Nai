@@ -1,4 +1,4 @@
--- JFM V19.7 clean setup: clears any half finished V14 setup, then sets V14 up from the start.
+-- JFM V19.8 clean setup: clears any half finished V14 setup, then sets V14 up from the start.
 -- Paste all of this into Supabase: SQL Editor, New query, Run, then choose "Run without RLS" (every table gets RLS from the script itself).
 -- It only removes V14's own tables, functions and schedules. It does not touch V13's records table, V13's storage, or anyone's sign in.
 -- When it works, the last result shows: V17.1 setup done
@@ -4957,7 +4957,7 @@ grant execute on function public.cx_quote_submit(uuid, numeric, jsonb, text, dat
 
 
 -- ===== 20261221000034_notification_spots.sql =====
-/* V19.7: accepting a quote moves its work on (or creates the work), and
+/* V19.5: accepting a quote moves its work on (or creates the work), and
    tapping a notification takes you to the exact item and highlights it.
    Notifications about a quote request (Q1001) or a resident report (BR1001) now link to the right tab with the item's
    id (?tab=quotes&spot=... or ?tab=reports&spot=...). Done in one place, as the notification is saved, and applied to
@@ -5018,7 +5018,7 @@ begin
   if x.valid_until is not null and x.valid_until < current_date then raise exception 'This quote expired on %. Ask the contractor to send it again.', to_char(x.valid_until, 'FMDD FMMonth YYYY'); end if;
   select name into cn from public.contractors where id = x.contractor_id;
   select name into bn from public.buildings where id = r.building_id;
-  /* V19.7: every accepted quote has a work. Use the one the request was for, or create one. */
+  /* V19.5: every accepted quote has a work. Use the one the request was for, or create one. */
   tid := r.task_id;
   if tid is null or not exists (select 1 from public.tasks where id = tid) then
     insert into public.tasks (org_id, building_id, title, category, priority, due, visibility, owner_id, internal_note)
@@ -5049,7 +5049,7 @@ end $$;
 
 
 -- ===== 20261221000035_portfolio_notice_files.sql =====
-/* V19.7: everyone working at the company can open every building, and notices can carry attachments.
+/* V19.8: everyone working at the company can open every building, and notices can carry attachments.
 
    1. Whole portfolio for staff. Until now a key client manager or account manager saw only the buildings they lead or
       are put on. Now every member of staff can open, and work on, every building in their company, in case they are
@@ -5093,6 +5093,45 @@ do $$ begin
       (public.is_staff() and public.can_see_building(((storage.foldername(name))[1])::uuid))
       or exists (select 1 from public.notices n where n.files @> jsonb_build_array(jsonb_build_object('path', name)))))$p$;
   end if;
+end $$;
+
+
+-- ===== 20261221000036_maintenance_wording.sql =====
+/* V19.8: residents raise a maintenance issue, not a complaint. Only the wording changes: the alert to the building
+   lead says "New maintenance issue at", the resident is told "Your maintenance issue ... is now", and a new one starts
+   with "Maintenance issue raised". Earlier issues keep the words they were sent with. */
+create or replace function public.complaint_rules() returns trigger language plpgsql security definer set search_path = public as $$
+declare me record; lead uuid; who text;
+begin
+  select * into me from public.profiles where id = auth.uid();
+  who := coalesce(me.short_name || coalesce(' (' || me.title || ')', ''), 'JFM');
+  if tg_op = 'INSERT' then
+    new.org_id := coalesce(new.org_id, me.org_id); new.unit_id := coalesce(new.unit_id, me.unit_id);
+    new.status := 'Received'; new.response := null; new.task_id := null;
+    new.history := jsonb_build_array(jsonb_build_object('at', now(), 'status', 'Received', 'note', 'Maintenance issue raised', 'by', coalesce(me.short_name, 'Resident')));
+    new.created_at := now(); new.updated_at := now();
+    select lead_id into lead from public.buildings where id = new.building_id;
+    if lead is not null then
+      insert into public.notifications (org_id, to_id, body, urgent) values (new.org_id, lead, 'New maintenance issue at ' || (select name from public.buildings where id = new.building_id) || ': ' || new.subject, false);
+    end if;
+    return new;
+  end if;
+  -- Residents cannot change an issue after raising it; staff cannot change what the resident wrote.
+  if new.subject <> old.subject or new.details <> old.details or new.raised_by <> old.raised_by or new.building_id <> old.building_id then
+    raise exception 'What the resident wrote cannot be changed.';
+  end if;
+  if new.status in ('Resolved','Closed') and new.status <> old.status and coalesce(trim(new.response), '') = '' then
+    raise exception 'Say what was done before marking it %.', lower(new.status);
+  end if;
+  if new.status is distinct from old.status or new.response is distinct from old.response or new.task_id is distinct from old.task_id then
+    new.history := old.history || jsonb_build_array(jsonb_build_object('at', now(), 'status', new.status,
+      'note', coalesce(nullif(trim(new.response), ''), case when new.task_id is distinct from old.task_id and new.task_id is not null then 'Linked to a work' else 'Status changed' end), 'by', who));
+    new.updated_at := now();
+    if new.raised_by <> auth.uid() then
+      insert into public.notifications (org_id, to_id, body, urgent) values (new.org_id, new.raised_by, 'Your maintenance issue "' || new.subject || '" is now ' || lower(new.status) || coalesce(': ' || nullif(trim(new.response), ''), ''), false);
+    end if;
+  end if;
+  return new;
 end $$;
 
 
@@ -5430,4 +5469,4 @@ begin
 end $$;
 
 commit;
-select 'V19.7 setup done' as result;
+select 'V19.8 setup done' as result;

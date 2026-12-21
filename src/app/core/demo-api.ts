@@ -52,11 +52,11 @@ function seed4(s: Store) {
     const at = (d: number) => new Date(Date.now() - d * 864e5).toISOString();
     s.complaints = [
       { id: 'cp1', building_id: 'b0', unit_id: s.units.find(u => u.building_id === 'b0' && u.unit === '42')?.id ?? null, raised_by: 'u-priya', category: 'Bins and rubbish', subject: 'Bin store door left open', details: 'The bin store door near the car park has been propped open all week and foxes are getting in.', status: 'In progress', response: 'Contractor booked to fit a self closer on Thursday.', task_id: null,
-        history: [{ at: at(6), status: 'Received', note: 'Complaint received', by: 'Priya' }, { at: at(5), status: 'Acknowledged', note: 'Thank you, we are looking into it.', by: 'Kadri (Key Client Manager)' }, { at: at(2), status: 'In progress', note: 'Contractor booked to fit a self closer on Thursday.', by: 'Kadri (Key Client Manager)' }], created_at: at(6), updated_at: at(2) },
+        history: [{ at: at(6), status: 'Received', note: 'Maintenance issue raised', by: 'Priya' }, { at: at(5), status: 'Acknowledged', note: 'Thank you, we are looking into it.', by: 'Kadri (Key Client Manager)' }, { at: at(2), status: 'In progress', note: 'Contractor booked to fit a self closer on Thursday.', by: 'Kadri (Key Client Manager)' }], created_at: at(6), updated_at: at(2) },
       { id: 'cp2', building_id: 'b0', unit_id: s.units.find(u => u.building_id === 'b0' && u.unit === '18')?.id ?? null, raised_by: 'u-sam', category: 'Noise', subject: 'Drilling early on Saturday', details: 'Drilling from 7am on Saturday from a flat on the 4th floor.', status: 'Received', response: null, task_id: null,
-        history: [{ at: at(1), status: 'Received', note: 'Complaint received', by: 'Sam' }], created_at: at(1), updated_at: at(1) },
+        history: [{ at: at(1), status: 'Received', note: 'Maintenance issue raised', by: 'Sam' }], created_at: at(1), updated_at: at(1) },
       { id: 'cp3', building_id: 'b1', unit_id: null, raised_by: 'u-priya', category: 'Cleaning', subject: 'Stairwell not cleaned', details: 'Stairwell B has not been cleaned for two weeks.', status: 'Resolved', response: 'Cleaners re-briefed and stairwell B cleaned on Monday.', task_id: null,
-        history: [{ at: at(12), status: 'Received', note: 'Complaint received', by: 'Resident' }, { at: at(9), status: 'Resolved', note: 'Cleaners re-briefed and stairwell B cleaned on Monday.', by: 'Kadri (Key Client Manager)' }], created_at: at(12), updated_at: at(9) },
+        history: [{ at: at(12), status: 'Received', note: 'Maintenance issue raised', by: 'Resident' }, { at: at(9), status: 'Resolved', note: 'Cleaners re-briefed and stairwell B cleaned on Monday.', by: 'Kadri (Key Client Manager)' }], created_at: at(12), updated_at: at(9) },
     ] as Complaint[];
   }
   if (!s.contracts) {
@@ -651,7 +651,7 @@ export class DemoApi extends DataApi {
           const who = this.me ? `${this.me.short_name} (${this.me.title})` : 'JFM';
           r.history = [...(old.history ?? []), { at: new Date().toISOString(), status: r.status, note: String(r.response ?? '').trim() || (r.task_id !== old.task_id && r.task_id ? 'Linked to a work' : 'Status changed'), by: who }];
           r.updated_at = new Date().toISOString();
-          if (r.raised_by !== this.me?.id) this.s.notifications.push({ id: this.id('n'), org_id: ORG, to_id: r.raised_by, body: `Your complaint "${r.subject}" is now ${String(r.status).toLowerCase()}${String(r.response ?? '').trim() ? ': ' + r.response : ''}`, urgent: false, task_id: null, read_at: null, created_at: new Date().toISOString() } as any);
+          if (r.raised_by !== this.me?.id) this.s.notifications.push({ id: this.id('n'), org_id: ORG, to_id: r.raised_by, body: `Your maintenance issue "${r.subject}" is now ${String(r.status).toLowerCase()}${String(r.response ?? '').trim() ? ': ' + r.response : ''}`, urgent: false, task_id: null, read_at: null, created_at: new Date().toISOString() } as any);
         }
       }
     }
@@ -725,15 +725,15 @@ export class DemoApi extends DataApi {
   onChange(cb: (t: string) => void) { this.subs.add(cb); return () => { this.subs.delete(cb); }; }
   onMyActivity(cb: (a: Activity) => void) { this.mine.add(cb); return () => { this.mine.delete(cb); }; }
   async raiseComplaint(c: Pick<Complaint, 'category' | 'subject' | 'details'>) {
-    const me = this.me; if (!me || isStaff(me) || !me.building_id) throw new Error('Only residents raise complaints here.');
-    if (String(c.subject ?? '').trim().length < 3) throw new Error('Say what the complaint is about.');
+    const me = this.me; if (!me || isStaff(me) || !me.building_id) throw new Error('Only residents raise maintenance issues here.');
+    if (String(c.subject ?? '').trim().length < 3) throw new Error('Say what the issue is.');
     if (String(c.details ?? '').trim().length < 3) throw new Error('Give some details.');
     const now = new Date().toISOString();
     const r: Complaint = { id: this.id('cp'), building_id: me.building_id, unit_id: me.unit_id ?? null, raised_by: me.id, category: c.category || 'Other', subject: c.subject.trim(), details: c.details.trim(), status: 'Received', response: null, task_id: null,
-      history: [{ at: now, status: 'Received', note: 'Complaint received', by: me.short_name }], created_at: now, updated_at: now };
+      history: [{ at: now, status: 'Received', note: 'Maintenance issue raised', by: me.short_name }], created_at: now, updated_at: now };
     (this.s.complaints ??= []).push(r); this.log('complaints', r as any, 'insert', null, r);
     const lead = this.s.buildings.find(b => b.id === me.building_id)?.lead_id;
-    if (lead) this.s.notifications.push({ id: this.id('n'), org_id: ORG, to_id: lead, body: `New complaint at ${this.s.buildings.find(b => b.id === me.building_id)?.name}: ${r.subject}`, urgent: false, task_id: null, read_at: null, created_at: now } as any);
+    if (lead) this.s.notifications.push({ id: this.id('n'), org_id: ORG, to_id: lead, body: `New maintenance issue at ${this.s.buildings.find(b => b.id === me.building_id)?.name}: ${r.subject}`, urgent: false, task_id: null, read_at: null, created_at: now } as any);
     this.save('complaints'); return this.clone(r);
   }
   async verifyLedger(): Promise<LedgerCheck> {

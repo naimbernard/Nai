@@ -16,7 +16,7 @@ import { NoticesComponent } from './notices.component';
   template: `
   <app-notices [b]="b()" [units]="units()" />
   <div class="card-pad">
-    <div class="row-head"><h2>Complaints from residents ({{ openList().length }} open)</h2>
+    <div class="row-head"><h2>Maintenance issues from residents ({{ openList().length }} open)</h2>
       <div class="chips"><button class="chip" [class.on]="!showAll()" (click)="showAll.set(false)">Open</button><button class="chip" [class.on]="showAll()" (click)="showAll.set(true)">All</button></div></div>
     @for (c of shown(); track c.id) {
       <div class="cp" [attr.data-spot]="c.id" [class.new]="c.status === 'Received'">
@@ -35,7 +35,7 @@ import { NoticesComponent } from './notices.component';
           </div>
         }
       </div>
-    } @empty { <p class="muted small">{{ showAll() ? 'No complaints yet.' : 'No open complaints.' }}</p> }
+    } @empty { <p class="muted small">{{ showAll() ? 'No maintenance issues yet.' : 'No open maintenance issues.' }}</p> }
   </div>
   <div class="card-pad">
     <h2>Works residents can see ({{ resWorks().length }})</h2>
@@ -76,14 +76,14 @@ export class StaffBoardComponent implements OnDestroy {
     const note = await this.ui.ask(`${to === 'In progress' && c.status === 'In progress' ? 'Post an update' : 'Mark as ' + to.toLowerCase()}?`, ask, { placeholder: need ? 'What was done (needed)' : 'Note to the resident' }, 'Next');
     if (note === null) return;
     if ((need || to === 'In progress') && !note.trim()) return this.ui.say(need ? 'Say what was done before closing it.' : 'Say what is happening, so the resident can see progress.', true);
-    if (!await this.ui.sure('Send this to the resident?', [['Complaint', c.subject], ['Resident', this.who(c)], ['Status', `${c.status} to ${to}`], ['Note they will see', note.trim() || (to === 'Acknowledged' ? 'Thank you, we have received your complaint and are looking into it.' : '')]], 'Yes, update')) return;
-    const response = note.trim() || (to === 'Acknowledged' ? 'Thank you, we have received your complaint and are looking into it.' : c.response);
+    if (!await this.ui.sure('Send this to the resident?', [['Issue', c.subject], ['Resident', this.who(c)], ['Status', `${c.status} to ${to}`], ['Note they will see', note.trim() || (to === 'Acknowledged' ? 'Thank you, we have received your maintenance issue and are looking into it.' : '')]], 'Yes, update')) return;
+    const response = note.trim() || (to === 'Acknowledged' ? 'Thank you, we have received your maintenance issue and are looking into it.' : c.response);
     if (await this.ui.run(() => this.api.update<Complaint>('complaints', c.id, { status: to, response }), 'Resident updated')) this.load();
   }
   async makeWork(c: Complaint) {
-    if (!await this.ui.sure('Create a work from this complaint?', [['Work', c.subject], ['Residents see it', 'Yes, its stage and your updates'], ['What happens', 'The complaint is linked to the work and marked in progress.']], 'Yes, create')) return;
+    if (!await this.ui.sure('Create a work from this maintenance issue?', [['Work', c.subject], ['Residents see it', 'Yes, its stage and your updates'], ['What happens', 'The complaint is linked to the work and marked in progress.']], 'Yes, create')) return;
     const t = await this.ui.run(() => this.api.createTask({ building_id: this.b().id, title: c.subject, category: c.category === 'Cleaning' ? 'Cleaning' : c.category === 'Security' ? 'Safety' : 'Maintenance', priority: 'Medium', due: addDays(today(), 14), visibility: 'Residents',
-      description: 'We have received reports about this and are dealing with it.', internal_note: `From a resident's complaint: ${c.details}`.slice(0, 500), owner_id: this.session.me()?.id ?? null }), 'Work created');
+      description: 'We have received reports about this and are dealing with it.', internal_note: `From a resident's maintenance issue: ${c.details}`.slice(0, 500), owner_id: this.session.me()?.id ?? null }), 'Work created');
     if (!t) return;
     await this.ui.run(() => this.api.update<Complaint>('complaints', c.id, { task_id: t.id, status: 'In progress', response: 'A work has been raised and the team is dealing with it. You can follow it under Works progress.' }));
     this.load();
