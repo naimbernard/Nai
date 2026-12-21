@@ -1,6 +1,7 @@
 import { WorkFlatsComponent } from '../../shared/work-flats.component';
 import { Component, computed, effect, inject, input, OnDestroy, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { Router } from '@angular/router';
 import { IonButton, IonCheckbox, IonInput, IonSelect, IonSelectOption, IonTextarea, ModalController } from '@ionic/angular';
 import { DataApi } from '../../core/api';
 import { Building, Profile, REPORT_STEPS, REPORT_TYPES, ResidentReport, reportLabel, reportStep, STAGES, Task, Unit } from '../../core/models';
@@ -34,7 +35,7 @@ import { Ui } from '../../shared/ui';
         @if (r.photos.length) { <div class="ph">@for (p of r.photos; track p.path) { <button class="thumb" (click)="photo(p)" [attr.aria-label]="'Open photo ' + p.name">@if (urls()[p.path]; as u) { <img [src]="u" alt=""> } @else { <span>Photo</span> }</button> }</div> }
         <div class="track">@for (s of steps; track s; let i = $index) { <span class="st" [class.on]="step(r) >= i"><i></i>{{ s }}</span> }</div>
         @if (r.response) { <p class="small"><b>Last update to the resident:</b> {{ r.response }}</p> }
-        @if (work(r); as t) { <p class="small">Work: <a (click)="openT(t)">{{ t.title }}</a> · {{ stages[t.stage] }}</p> }
+        @if (work(r); as t) { <p class="small">Work: <a (click)="openT(t)">{{ t.title }}</a> · {{ stages[t.stage] }}@if (t.stage < 4) { · <a (click)="quotes(t)">Get quotes</a> }</p> }
         @if (open(r)) {
           <div class="actions">
             @if (r.status === 'Received') { <ion-button size="small" (click)="move(r, 'Acknowledged')">Accept</ion-button> }
@@ -135,7 +136,7 @@ import { Ui } from '../../shared/ui';
   `],
 })
 export class ReportsComponent implements OnDestroy {
-  private api = inject(DataApi); private ui = inject(Ui); private session = inject(Session); private modal = inject(ModalController);
+  private api = inject(DataApi); private ui = inject(Ui); private session = inject(Session); private modal = inject(ModalController); private router = inject(Router);
   readonly b = input.required<Building>();
   readonly units = input<Unit[]>([]);
   readonly tasks = input<Task[]>([]);
@@ -165,6 +166,7 @@ export class ReportsComponent implements OnDestroy {
   tone(r: ResidentReport) { return r.status === 'Resolved' || r.status === 'Closed' ? 'success' : r.status === 'Received' ? 'warning' : 'info'; }
   who(r: ResidentReport) { const p = this.people().find(x => x.id === r.raised_by), u = this.units().find(x => x.id === r.unit_id); return `${p?.full_name ?? 'Resident'}${u ? ', flat ' + u.unit : ''}${p ? ' (' + (!p.unit_id && /RMC/.test(p.title ?? '') ? p.title : p.role === 'leaseholder' ? 'leaseholder' : 'tenant') + ')' : ''}`; }
   work(r: ResidentReport) { return r.task_id ? this.tasks().find(t => t.id === r.task_id) ?? null : null; }
+  quotes(t: Task) { this.router.navigate(['/buildings', this.b().id], { queryParams: { tab: 'quotes', quote: t.id } }); }
   openT(t: Task) { openTask(this.modal, t, this.people()); }
   async photo(p: { name: string; path: string }) {
     const u = this.urls()[p.path] ?? await this.api.reportPhoto(p.path).catch(() => null);

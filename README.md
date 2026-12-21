@@ -1,4 +1,4 @@
-# JFM Platform (V19, Ionic, Angular and Supabase)
+# JFM Platform (V19.2, Ionic, Angular and Supabase)
 
 The scalable rebuild of the JFM Property Platform. Standard for every project: **Ionic, Angular, Supabase, TypeScript**.
 
@@ -217,11 +217,20 @@ Before any real resident data: change the demo passwords, and tighten V13's open
 10. Replace Asana and Blockman: live confirmation and the sealed record (alpha 15) ✓
 11. Switch off V13
 
+## Added in V19.2: Quotes tab
+
+* `app-quotes` moved from the Accounts tab to its own building tab `quotes`; `?tab=quotes&quote=<work id>` opens the form for that work (input `forTask`). Get quotes on the work detail and on Reports (BR). The component loads contractors itself.
+
+## Added in V19.1: blocks
+
+* Migration 0032 `blocks`: table `blocks` (per building, unique name), `units.block_id`, `assign_block(b, flats, blk)`, `my_block()`, `blocks_ok()`. `key_dates.blocks`, `notices.blocks` and `tasks.blocks` hold block ids; `key_date_tell`, `resident_calendar`, the `notices_read` policy and `resident_works` filter on the resident's block. V19 events shared by schedule are set back to Staff.
+* App: `src/app/pages/building/blocks.component.ts` on the People tab; block choice in the calendar, notices and the new work form. Demo: `seedBlocks` in `demo-rmc19.ts` (Saffron Square has Blocks A, B and C).
+
 ## Added in V19: RMC accounts and a shared calendar
 
 * Migration 0030 `rmc`: `rmc_access` (per building: company, `perms` jsonb), `rmc_members` (profile, building, position, active), `rmc_comments`; functions `rmc_settings`, `rmc_set_access` and `rmc_member_add`/`rmc_member_active` (CEO or admin only, `is_ceo_level()`), `rmc_portal()` (returns only the sections the access allows), `rmc_thread`, `rmc_comment_add`, `my_rmc()`, `rmc_can()`. An RMC account is a `leaseholder` profile with no flat; `poll_vote` now needs a flat. Trigger `rmc_request_check` on resident_reports.
 * `supabase/functions/invite-employee` creates RMC accounts when called with `rmc_building` (CEO or admin). Redeploy it.
-* Migration 0031 `calendar_share`: `key_dates` gains `ends`, `details`, `audience` (Staff, All residents, Leaseholders), `blocks` (schedule ids), `po_id` (an accepted works order, once), more kinds; triggers `key_date_rules` and `key_date_tell`; `resident_calendar(b)`.
+* Migration 0031 `calendar_share`: `key_dates` gains `ends`, `details`, `audience` (Staff, All residents, Leaseholders), `blocks` (block ids from V19.1), `po_id` (an accepted works order, once), more kinds; triggers `key_date_rules` and `key_date_tell`; `resident_calendar(b)`.
 * App: `src/app/pages/rmc/rmc.page.ts` (route `/rmc`, guard `rmcOnly`; `signedIn` sends RMC accounts there), `pages/building/rmc-settings.component.ts` (Overview), `shared/rmc-thread.component.ts` (work detail), calendar sharing and accepted jobs in `calendar.component.ts`, `pages/building/resident-calendar.component.ts`. Demo: `src/app/core/demo-rmc19.ts` (sign in `saffron.rmc`).
 * `supabase/JFM_V19_update.sql` moves a V18.1 database to V19.
 

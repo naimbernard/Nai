@@ -5,7 +5,15 @@ import { isStaff, RMC_DEFAULT } from './models';
 const day = (n) => { const d = new Date(Date.now() + n * 864e5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const KEYS = ['works', 'works_comment', 'works_request', 'compliance', 'budget', 'reports', 'invoices', 'arrears'];
 
+export function seedBlocks(s) {
+  if (s.blocks) return;
+  s.blocks = [{ id: 'blk-a', building_id: 'b0', name: 'Block A', sort: 1 }, { id: 'blk-b', building_id: 'b0', name: 'Block B', sort: 2 }, { id: 'blk-c', building_id: 'b0', name: 'Block C', sort: 3 }];
+  const u0 = s.units.filter(u => u.building_id === 'b0').sort((a, z) => String(a.unit).localeCompare(String(z.unit), undefined, { numeric: true }));
+  u0.forEach((u, i) => { u.block_id = ['blk-a', 'blk-b', 'blk-c'][Math.min(2, Math.floor((i * 3) / Math.max(1, u0.length)))]; });
+  const f42 = s.units.find(u => u.id === 'b0-u42'), f18 = s.units.find(u => u.id === 'b0-u18'); if (f42) f42.block_id = 'blk-a'; if (f18) f18.block_id = 'blk-b';
+}
 export function seedRmc19(s) {
+  seedBlocks(s);
   if (s.rmc_members) return;
   s.rmc_access = [{ building_id: 'b0', company: 'Saffron Square RMC Ltd', perms: { ...RMC_DEFAULT }, updated_by: 'u-dana', updated_at: new Date().toISOString() }];
   if (!s.people.some(p => p.id === 'u-helen'))
@@ -120,15 +128,15 @@ export const cal19 = {
     if (r.audience !== 'Staff' && (!old || (old.audience ?? 'Staff') === 'Staff')) {
       const bn = this.s.buildings.find(x => x.id === r.building_id)?.name, sched = this.s.apportionments ?? [];
       for (const p of this.s.people.filter(x => x.building_id === r.building_id && x.unit_id && (x.role === 'leaseholder' || (r.audience === 'All residents' && x.role === 'tenant'))
-        && (!r.blocks || sched.some(a => a.unit_id === x.unit_id && r.blocks.includes(a.schedule_id)))))
+        && (!r.blocks || r.blocks.includes(this.s.units.find(u => u.id === x.unit_id)?.block_id))))
         this.s.notifications.unshift({ id: this.id('nt'), to_id: p.id, body: `New on the ${bn} calendar: ${r.what}, ${fdl(r.date)}${r.ends ? ' to ' + fdl(r.ends) : ''}.`, urgent: false, task_id: null, link: `/buildings/${r.building_id}?tab=calendar`, created_at: new Date().toISOString(), read_at: null });
     }
   },
   residentCalendar(b) {
     const me = this.me; if (!me || me.building_id !== b || !['leaseholder', 'tenant'].includes(me.role)) return [];
-    const sched = this.s.apportionments ?? [], names = (this.s.schedules ?? []);
+    const names = (this.s.blocks ?? []), myBlock = this.s.units.find(u => u.id === me.unit_id)?.block_id;
     const ev = (this.s.key_dates ?? []).filter(k => k.building_id === b && (k.audience ?? 'Staff') !== 'Staff' && (k.audience === 'All residents' || me.role === 'leaseholder')
-      && (!k.blocks || (me.unit_id && sched.some(a => a.unit_id === me.unit_id && k.blocks.includes(a.schedule_id))) || this.s.rmc_members?.some(m => m.profile_id === me.id && m.active))
+      && (!k.blocks || (myBlock && k.blocks.includes(myBlock)) || this.s.rmc_members?.some(m => m.profile_id === me.id && m.active))
       && (k.ends ?? k.date) >= day(-60))
       .map(k => ({ id: k.id, kind: k.kind, title: k.what, details: k.details ?? null, date: k.date, ends: k.ends ?? null, every: k.every, blocks: k.blocks ? names.filter(s2 => k.blocks.includes(s2.id)).map(s2 => s2.name).join(', ') : null }));
     const works = this.resWorks ? this.resWorks(b).filter(w => w.due && w.stage < 4).map(w => ({ id: w.id, kind: 'Works', title: w.title, details: w.description, date: w.due, ends: null, every: null, blocks: null, work: true })) : [];

@@ -8,7 +8,7 @@ create schema auth; create table auth.users(id uuid primary key, email text);
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true),'')::uuid $$;
 create role authenticated; create role anon;`;
 await db.exec(stub);
-for (const m of ['20261208000001_core.sql','20261209000001_operations.sql','20261209000002_people.sql','20261209000003_accounts.sql','20261209000004_client_account.sql','20261209000005_team.sql','20261209000006_comms.sql','20261209000007_tasks_more.sql','20261209000008_accounts_more.sql','20261209000009_reminders.sql','20261209000010_live_ledger.sql','20261209000011_contracts.sql','20261209000012_works_orders.sql','20261209000013_complaints.sql','20261210000014_invoice_amend.sql','20261210000015_contractor_portal.sql','20261211000016_schedules.sql','20261211000017_lease_schedules.sql','20261211000018_year_end.sql','20261213000019_demands.sql','20261213000020_year_end_accounts.sql','20261213000021_push.sql','20261213000022_commercial.sql','20261214000023_setup_alerts.sql','20261215000024_monthly_inspections.sql','20261216000025_ledger.sql','20261218000026_contractor_v17.sql','20261219000027_quotes.sql','20261220000028_resident_portal.sql','20261220000029_work_flats.sql','20261220000030_rmc.sql','20261220000031_calendar_share.sql']) await db.exec(fs.readFileSync(new URL('../migrations/'+m, import.meta.url), 'utf8'));
+for (const m of ['20261208000001_core.sql','20261209000001_operations.sql','20261209000002_people.sql','20261209000003_accounts.sql','20261209000004_client_account.sql','20261209000005_team.sql','20261209000006_comms.sql','20261209000007_tasks_more.sql','20261209000008_accounts_more.sql','20261209000009_reminders.sql','20261209000010_live_ledger.sql','20261209000011_contracts.sql','20261209000012_works_orders.sql','20261209000013_complaints.sql','20261210000014_invoice_amend.sql','20261210000015_contractor_portal.sql','20261211000016_schedules.sql','20261211000017_lease_schedules.sql','20261211000018_year_end.sql','20261213000019_demands.sql','20261213000020_year_end_accounts.sql','20261213000021_push.sql','20261213000022_commercial.sql','20261214000023_setup_alerts.sql','20261215000024_monthly_inspections.sql','20261216000025_ledger.sql','20261218000026_contractor_v17.sql','20261219000027_quotes.sql','20261220000028_resident_portal.sql','20261220000029_work_flats.sql','20261220000030_rmc.sql','20261220000031_calendar_share.sql','20261220000032_blocks.sql']) await db.exec(fs.readFileSync(new URL('../migrations/'+m, import.meta.url), 'utf8'));
 await db.exec(fs.readFileSync(new URL('../seed.sql', import.meta.url), 'utf8'));
 const ORG='00000000-0000-0000-0000-00000000a001', S='00000000-0000-0000-0000-0000000b0000';
 const ids={dana:'10000000-0000-0000-0000-000000000001',kadri:'10000000-0000-0000-0000-000000000003',stella:'10000000-0000-0000-0000-000000000004',priya:'10000000-0000-0000-0000-000000000006',sam:'10000000-0000-0000-0000-000000000007',other:'10000000-0000-0000-0000-000000000009'};
@@ -730,9 +730,13 @@ let st=await as('kadri',`select public.rmc_settings($1) s`,[S]);ok(st[0].s.membe
 { // V19: shared calendar events
 const U42=(await db.query(`select unit_id from profiles where id=$1`,[ids.priya])).rows[0].unit_id;
 const U18=(await db.query(`select unit_id from profiles where id=$1`,[ids.sam])).rows[0].unit_id;
-const sch=async(no,name)=>(await db.query(`insert into schedules(org_id,building_id,no,name) values ($1,$2,$3,$4) on conflict (building_id,no) do update set name=excluded.name returning id`,[ORG,S,no,name])).rows[0].id;
-const BA=await sch(91,'Block A'), BB=await sch(92,'Block B');
-await db.query(`insert into apportionments(org_id,building_id,unit_id,schedule_id,pct) values ($1,$2,$3,$4,1),($1,$2,$5,$6,1) on conflict do nothing`,[ORG,S,U42,BA,U18,BB]);
+/* V19.1: blocks are their own list per building (one schedule can cover five blocks) */
+let bq=await as('priya',`insert into blocks(building_id,name) values ($1,'Block Z') returning id`,[S]);ok(bq.error||n(bq)===0,'Residents cannot add blocks');
+const BA=(await as('kadri',`insert into blocks(building_id,name) values ($1,'Block A') returning id`,[S]))[0].id, BB=(await as('kadri',`insert into blocks(building_id,name) values ($1,'Block B') returning id`,[S]))[0].id;
+bq=await as('kadri',`insert into blocks(building_id,name) values ($1,'block a') returning id`,[S]);ok(bq.error,'Block names are unique in a building');
+bq=await as('kadri',`select public.assign_block($1,$2,$3) n`,[S,`{${U42}}`,BA]);ok(!bq.error&&bq[0].n===1,'Staff put flat 42 in Block A');
+bq=await as('priya',`select public.assign_block($1,$2,$3) n`,[S,`{${U18}}`,BA]);ok(bq.error,'Residents cannot move flats between blocks');
+await as('kadri',`select public.assign_block($1,$2,$3) n`,[S,`{${U18}}`,BB]);
 let q=await as('kadri',`insert into key_dates(building_id,what,date,ends,kind,audience,details) values ($1,'Section 20 consultation: roof works',current_date,current_date+30,'Section 20 consultation','Leaseholders','Observations to JFM by the end date.') returning id`,[S]);
 ok(!q.error,'Staff add a section 20 consultation over 30 days, shared with leaseholders');
 ok(n(await as('priya',`select id from notifications where body like 'New on the % calendar: Section 20 consultation%'`))===1,'Leaseholders are told');
@@ -753,5 +757,17 @@ q=await as('kadri',`insert into key_dates(building_id,what,date,kind,po_id) valu
 await db.query(`update purchase_orders set cx_status='Accepted' where id=$1`,[po.id]);
 q=await as('kadri',`insert into key_dates(building_id,what,date,kind,po_id,audience) values ($1,'Contractor visit: lift service',current_date+4,'Works',$2,'All residents') returning id`,[S,po.id]);ok(!q.error,'Once accepted, the manager puts the booked date on the calendar and shares it');
 q=await as('kadri',`insert into key_dates(building_id,what,date,kind,po_id) values ($1,'Again',current_date+4,'Works',$2) returning id`,[S,po.id]);ok(q.error,'A job goes on the calendar once (then it is edited)');}
+}
+{ // V19.1: notices and shared works limited to blocks
+const BA=(await db.query(`select id from blocks where building_id=$1 and name='Block A'`,[S])).rows[0].id, BB=(await db.query(`select id from blocks where building_id=$1 and name='Block B'`,[S])).rows[0].id;
+let q=await as('kadri',`insert into notices(building_id,title,body,audience,blocks) values ($1,'Block B water off','Water off in Block B on Tuesday 9am to 12pm.','All residents',$2) returning id`,[S,`{${BB}}`]);ok(!q.error,'Staff post a notice for Block B only');
+ok(n(await as('sam',`select id from notices where title='Block B water off'`))===1,'A Block B resident sees it');
+ok(n(await as('priya',`select id from notices where title='Block B water off'`))===0,'A Block A resident does not');
+q=await as('kadri',`insert into notices(building_id,title,body,blocks) values ($1,'x','y',$2) returning id`,[S,`{00000000-0000-0000-0000-000000000099}`]);ok(q.error,'Blocks must belong to the building');
+const T=(await db.query(`select id from tasks where building_id=$1 and visibility='Residents' limit 1`,[S])).rows[0].id;
+q=await as('kadri',`update tasks set blocks=$2 where id=$1 returning id`,[T,`{${BA}}`]);ok(!q.error,'Staff limit a shared work to Block A');
+let w=await as('priya','select public.resident_works($1) w',[S]);ok(w[0].w.some(x=>x.id===T),'Block A sees the work');
+w=await as('sam','select public.resident_works($1) w',[S]);ok(!w[0].w.some(x=>x.id===T),'Block B does not');
+await db.query(`update tasks set blocks=null where id=$1`,[T]);
 }
 console.log(fails?`\n${fails} FAILED`:'\nAll checks passed');process.exit(fails?1:0);

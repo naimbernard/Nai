@@ -133,7 +133,8 @@ export const flats181 = {
   wf() { this.s.work_flats ??= []; this.s.work_comments ??= []; return this.s.work_flats; },
   resWorks(b) {
     const me = this.me, fl = this.wf();
-    return this.s.tasks.filter(t => t.building_id === b && me.building_id === b && (t.visibility === 'Residents' || fl.some(x => x.task_id === t.id && x.unit_id === me.unit_id)))
+    const myBlock = this.s.units.find(u => u.id === me.unit_id)?.block_id;
+    return this.s.tasks.filter(t => t.building_id === b && me.building_id === b && ((t.visibility === 'Residents' && (!t.blocks?.length || !me.unit_id || t.blocks.includes(myBlock))) || fl.some(x => x.task_id === t.id && x.unit_id === me.unit_id)))
       .map(t => { const f = fl.find(x => x.task_id === t.id && x.unit_id === me.unit_id); const o = {}; PUBLIC.forEach(k => o[k] = t[k]);
         return { ...o, owner_id: null, internal_note: null, assign: null, repeat: null, my_flat: !!f, can_comment: !!f?.can_comment }; });
   },

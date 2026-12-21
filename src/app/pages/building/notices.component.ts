@@ -2,7 +2,7 @@ import { Component, computed, effect, inject, input, OnDestroy, signal } from '@
 import { FormsModule } from '@angular/forms';
 import { IonButton, IonCheckbox, IonInput, IonSelect, IonSelectOption, IonTextarea } from '@ionic/angular';
 import { DataApi } from '../../core/api';
-import { BoardNotice, Building, MONEY, NoticeRead, Rcpt, Unit } from '../../core/models';
+import { Block, BoardNotice, Building, MONEY, NoticeRead, Rcpt, Unit } from '../../core/models';
 import { Session } from '../../core/session';
 import { fmtDate, today, when } from '../../shared/format';
 import { Ui } from '../../shared/ui';
@@ -20,6 +20,7 @@ import { Ui } from '../../shared/ui';
         <ion-textarea label="Notice" labelPlacement="stacked" fill="outline" rows="4" [(ngModel)]="f.body" />
         <div class="grid2">
           <ion-select label="Who sees it" labelPlacement="stacked" interface="popover" [(ngModel)]="f.audience"><ion-select-option value="All residents">All residents</ion-select-option><ion-select-option value="Leaseholders">Leaseholders only</ion-select-option></ion-select>
+          @if (blocks().length) { <ion-select label="Which blocks" labelPlacement="stacked" interface="popover" [multiple]="true" [(ngModel)]="f.blocks" placeholder="The whole building">@for (k of blocks(); track k.id) { <ion-select-option [value]="k.id">{{ k.name }}</ion-select-option> }</ion-select> }
           <ion-input label="Show until (optional)" labelPlacement="stacked" type="date" [min]="today()" [(ngModel)]="f.ends" />
         </div>
         <ion-checkbox labelPlacement="end" [(ngModel)]="f.pinned">Pin to the top</ion-checkbox><br />
@@ -28,7 +29,7 @@ import { Ui } from '../../shared/ui';
         <div class="actions"><ion-button (click)="post()">Post notice</ion-button></div>
       }
       @for (n of list(); track n.id) {
-        <div class="nt" [class.pin]="n.pinned"><b>{{ n.pinned ? '📌 ' : '' }}{{ n.title }}</b> <span class="pill">{{ n.audience }}</span>@if (n.ends && n.ends < today()) { <span class="pill">Ended</span> }
+        <div class="nt" [class.pin]="n.pinned"><b>{{ n.pinned ? '📌 ' : '' }}{{ n.title }}</b> <span class="pill">{{ n.audience }}</span>@if (n.blocks?.length) { <span class="pill">{{ blockNames(n.blocks!) }}</span> }@if (n.ends && n.ends < today()) { <span class="pill">Ended</span> }
           <p class="wrap">{{ n.body }}</p><p class="small muted">{{ when(n.created_at) }}@if (n.emailed) { · emailed }@if (n.ends) { · until {{ fmtDate(n.ends) }} } · acknowledged by {{ readCount(n.id) }} of {{ reach(n) }}</p>
           <div class="actions"><ion-button size="small" fill="clear" (click)="pin(n)">{{ n.pinned ? 'Unpin' : 'Pin' }}</ion-button><ion-button size="small" fill="clear" color="danger" (click)="remove(n)">Take down</ion-button></div></div>
       } @empty { <p class="muted small">No notices yet.</p> }
@@ -52,11 +53,15 @@ export class NoticesComponent implements OnDestroy {
   readonly units = input<Unit[]>([]);
   readonly staff = this.session.staff; readonly today = today; readonly when = when; readonly fmtDate = fmtDate;
   readonly notices = signal<BoardNotice[]>([]); readonly reads = signal<NoticeRead[]>([]); readonly adding = signal(false);
-  f: { title: string; body: string; audience: BoardNotice['audience']; ends: string; pinned: boolean; email: boolean } = { title: '', body: '', audience: 'All residents', ends: '', pinned: false, email: false };
+  f: { title: string; body: string; audience: BoardNotice['audience']; ends: string; pinned: boolean; email: boolean; blocks: string[] } = { title: '', body: '', audience: 'All residents', ends: '', pinned: false, email: false, blocks: [] };
+  readonly blocks = signal<Block[]>([]);
+  blockNames(ids: string[]) { return this.blocks().filter(k => ids.includes(k.id)).map(k => k.name).join(', ') || 'Chosen blocks'; }
+  private inBlocks(u: Unit) { return !this.f.blocks.length || this.f.blocks.includes(u.block_id ?? ''); }
   /** Leaseholders, and tenants too for notices to all residents, who have an email address. */
   mailList(): Rcpt[] {
     const R: Rcpt[] = [];
     for (const u of this.units()) {
+      if (!this.inBlocks(u)) continue;
       if (u.leaseholder && u.details?.lh_email) R.push({ name: u.leaseholder, email: u.details.lh_email, kind: 'leaseholder', unit: u.unit });
       if (this.f.audience === 'All residents' && u.tenant && u.details?.t_email) R.push({ name: u.tenant, email: u.details.t_email, kind: 'tenant', unit: u.unit });
     }
@@ -67,20 +72,20 @@ export class NoticesComponent implements OnDestroy {
   private off = this.api.onChange(t => { if (['notices', 'notice_reads', 'all'].includes(t)) this.load(); });
   constructor() { effect(() => { this.b(); this.load(); }); }
   ngOnDestroy() { this.off(); }
-  async load() { const id = this.b().id; const [n, r] = await Promise.all([this.api.list<BoardNotice>('notices', id), this.api.noticeReads(id)]); this.notices.set(n); this.reads.set(r); }
+  async load() { const id = this.b().id; const [n, r, k] = await Promise.all([this.api.list<BoardNotice>('notices', id), this.api.noticeReads(id), this.session.staff() ? this.api.list<Block>('blocks', id).catch(() => []) : Promise.resolve([] as Block[])]); this.notices.set(n); this.reads.set(r); this.blocks.set(k); }
   readCount(id: string) { return this.reads().filter(r => r.notice_id === id).length; }
-  reach(n: BoardNotice) { return this.units().filter(u => u.leaseholder).length + (n.audience === 'All residents' ? this.units().filter(u => u.tenant).length : 0); }
+  reach(n: BoardNotice) { const U = this.units().filter(u => !n.blocks?.length || n.blocks.includes(u.block_id ?? '')); return U.filter(u => u.leaseholder).length + (n.audience === 'All residents' ? U.filter(u => u.tenant).length : 0); }
   readAt(id: string) { const r = this.reads().find(x => x.notice_id === id && x.profile_id === this.session.me()?.id); return r ? when(r.read_at) : ''; }
   isRead(id: string) { return this.reads().some(r => r.notice_id === id && r.profile_id === this.session.me()?.id); }
   async post() {
     const f = this.f; if (!f.title.trim() || !f.body.trim()) return this.ui.say('Add a title and the notice.', true);
-    if (!await this.ui.sure('Post this notice?', [['Title', f.title.trim()], ['Who sees it', f.audience], ['Until', f.ends ? fmtDate(f.ends) : 'Taken down'], ['Email', f.email ? `To ${this.mailList().length} people from the building inbox` : 'Not emailed']], 'Yes, post')) return;
+    if (!await this.ui.sure('Post this notice?', [['Title', f.title.trim()], ['Who sees it', f.audience + (f.blocks.length ? ', ' + this.blockNames(f.blocks) + ' only' : ', whole building')], ['Until', f.ends ? fmtDate(f.ends) : 'Taken down'], ['Email', f.email ? `To ${this.mailList().length} people from the building inbox` : 'Not emailed']], 'Yes, post')) return;
     const R = f.email ? this.mailList() : [];
     const ok = await this.ui.run(async () => {
       if (R.length) await this.api.sendEmail({ building_id: this.b().id, to_text: R.map(r => r.email).join(', '), rcpts: R, subject: f.title.trim(), body: f.body.trim() + `\n\nThis notice is also on the ${this.b().name} notice board.` });
-      return this.api.insert<BoardNotice>('notices', { building_id: this.b().id, title: f.title.trim(), body: f.body.trim(), audience: f.audience, ends: f.ends || null, pinned: f.pinned, emailed: R.length > 0 });
+      return this.api.insert<BoardNotice>('notices', { building_id: this.b().id, title: f.title.trim(), body: f.body.trim(), audience: f.audience, blocks: f.blocks.length ? f.blocks : null, ends: f.ends || null, pinned: f.pinned, emailed: R.length > 0 });
     }, R.length ? `Notice posted and emailed to ${R.length} people` : 'Notice posted');
-    if (ok) { this.adding.set(false); this.f = { title: '', body: '', audience: 'All residents', ends: '', pinned: false, email: false }; this.load(); }
+    if (ok) { this.adding.set(false); this.f = { title: '', body: '', audience: 'All residents', ends: '', pinned: false, email: false, blocks: [] }; this.load(); }
   }
   async pin(n: BoardNotice) { if (await this.ui.run(() => this.api.update<BoardNotice>('notices', n.id, { pinned: !n.pinned }))) this.load(); }
   async remove(n: BoardNotice) { if (await this.ui.sure('Take this notice down?', [['Notice', n.title]], 'Yes, take down') && await this.ui.run(() => this.api.update<BoardNotice>('notices', n.id, { ends: today() < n.created_at.slice(0, 10) ? today() : new Date(Date.now() - 864e5).toISOString().slice(0, 10) }), 'Taken down')) this.load(); }

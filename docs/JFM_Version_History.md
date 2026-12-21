@@ -1,6 +1,6 @@
 # JFM Property Platform: version history
 
-**Current version: V19** (20 Dec 2026). V18 is live at nai-jet.vercel.app (pushed 20 Dec 2026, 13:08, with V17.2); V18.1 and V19 go live when you say push. V13.13 is the last V13 version: it stays available at nai-jet.vercel.app/v13/.
+**Current version: V19.2** (21 Dec 2026). V19 is live at nai-jet.vercel.app (pushed 20 Dec 2026, 16:25, with V18.1); V19.1 and V19.2 go live when you say push. V13.13 is the last V13 version: it stays available at nai-jet.vercel.app/v13/.
 
 ## How versions are numbered
 
@@ -624,6 +624,28 @@ From Kadri's MyBlockman screenshot (unit P11CEF/023).
 * Unit codes in the MyBlockman style (P11CEF/023) work as they are.
 * 222 automatic database checks pass.
 
+### V19.2: quotes easy to find (21 Dec 2026)
+
+* Quote requests were hard to find, near the bottom of the Accounts tab. Every building now has a **Quotes** tab, next to Works.
+* **Get quotes** on every open work: it opens the Quotes tab with the request already filled in for that work (job, what to price, linked to the work).
+* **Get quotes** on a resident report once it has a work, in Reports (BR).
+* The Accounts tab points to the Quotes tab.
+* No database change.
+
+### V19.1: blocks, separate from schedules (20 Dec 2026)
+
+From Kadri: a building must be set up block by block. A lease may allow only one schedule while there are five blocks, and works in one block should reach only that block, even if everyone pays for it.
+
+* Every building has its own list of blocks (People, Blocks): add, rename, remove. Put flats in a block in bulk: find flats by number or a range (1-20), tick all shown, choose the block, save. A summary shows how many flats are in each block and how many are in none.
+* Blocks have nothing to do with service charge schedules: who pays for what is unchanged.
+* Choose blocks when you share:
+  * Calendar events (V19 used schedules for this; it now uses blocks).
+  * Notice board posts. Emails for the notice go only to those blocks, and the read count counts only them.
+  * Works shared with residents (New work, Who can see it: Staff and residents, then Which blocks).
+* Only residents of the chosen blocks see it and are told. Leave blocks empty for the whole building.
+* Any calendar event shared by schedule in V19 is taken back to staff only, so nobody sees what they should not.
+* Migration 0032 `blocks`. 485 automatic database checks pass. `JFM_V19.1_update.sql` moves a V19 database to V19.1 and is safe to run twice. Browser tested.
+
 ### V19: RMC accounts and a shared calendar (20 Dec 2026, major)
 
 **RMC accounts (resident management companies)**
@@ -645,6 +667,7 @@ From Kadri's MyBlockman screenshot (unit P11CEF/023).
 
 **Behind it**
 * Migrations 0030 `rmc` and 0031 `calendar_share`. 474 automatic database checks pass. `JFM_V19_update.sql` moves a V18.1 database to V19 and is safe to run twice. Browser tested as the CEO, a manager, an RMC director, a leaseholder and a tenant.
+* Pushed live with V18.1, 20 Dec 2026, 16:25 (Nai commit 102428f, Vercel success). The live database needs JFM_V18.1_update.sql then JFM_V19_update.sql.
 * The invite-employee function has an RMC branch: redeploy it in Supabase (Edge Functions, invite-employee) so the CEO can add RMC accounts on the live site.
 
 ### V18.1: flats involved in a work, and residents' privacy (20 Dec 2026)
@@ -887,7 +910,7 @@ Kadri confirmed the year end varies by building, set by the terms of the lease.
 
 ## Where we are (16 Dec 2026)
 
-* V18 is live at nai-jet.vercel.app (pushed 20 Dec 2026), with its own live database. It is the task manager (instead of Asana) and the finance system (instead of Blockman), with every change confirmed live and sealed with its exact time.
+* V19 is live at nai-jet.vercel.app (pushed 20 Dec 2026), with its own live database. It is the task manager (instead of Asana) and the finance system (instead of Blockman), with every change confirmed live and sealed with its exact time.
 * V13.13 is at nai-jet.vercel.app/v13/.
 * Asana and Blockman: replaced in the platform (V15 added issuing demands and year end accounts; V16 the double entry ledger with separate funds and ground rent). Cortile: replaced, including alerts when the app is closed (V15). Re-Leased: replaced for flats and commercial leases (V15). Still to do: the Xero sync, real JFM data and the pilot.
 * All people, buildings and figures are still fictional demo data. Change the demo passwords before any real data.
@@ -910,5 +933,6 @@ Kadri confirmed the year end varies by building, set by the terms of the lease.
    * Site inspection frequency: monthly is the standard (V15.3); a company could choose a different standard at sign up.
    * Contractor rules: how long a contractor has to accept a job (24 hours at JFM), how much over the order an invoice can be before it is flagged (10%), and whether a finished job needs photos and a sign off.
    * Which funds each building keeps (service charge, reserve fund, ground rent), how much of the opening bank balance is reserve, and how money received is split between funds (in proportion at JFM).
+   * The building's blocks and which flats are in each (separate from schedules).
    * Which RMC access is offered by default, and whether managers (not only the CEO) may add RMC accounts.
    * Release rule: anything a company must set up before going live (summary of rights first) reaches its CEO as an urgent pop up that opens the exact setting (built in V15.2).

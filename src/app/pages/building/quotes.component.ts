@@ -35,7 +35,7 @@ interface Draft { title: string; scope: string; heading: string; schedule: strin
         <ion-textarea label="What to price" labelPlacement="stacked" placeholder="The work, where it is, access, anything they must include" [(ngModel)]="d.scope" [autoGrow]="true" maxlength="2000" />
         <h3 class="sub">Ask these contractors</h3>
         <div class="cons">
-          @for (c of contractors(); track c.id) {
+          @for (c of cons(); track c.id) {
             <label [class.off]="expired(c)"><ion-checkbox [(ngModel)]="d.cons[c.id]" [disabled]="expired(c)" labelPlacement="end">{{ c.name }}<span class="muted">{{ c.trade ? ' · ' + c.trade : '' }}{{ expired(c) ? ' · insurance expired' : '' }}</span></ion-checkbox></label>
           } @empty { <p class="muted">Add a contractor first.</p> }
         </div>
@@ -105,6 +105,10 @@ export class QuotesComponent implements OnDestroy {
   readonly contractors = input<Contractor[]>([]);
   readonly heads = input<string[]>([]);
   readonly tasks = input<Task[]>([]);
+  /** V19.2: open the form ready for this work (from Get quotes on a work or a resident report). */
+  readonly forTask = input<string | undefined>(undefined);
+  private conList = signal<Contractor[]>([]);
+  readonly cons = computed(() => this.contractors().length ? this.contractors() : this.conList());
   readonly changed = output<void>();
   readonly list = signal<any[]>([]);
   readonly f = signal<Draft | null>(null);
@@ -117,7 +121,12 @@ export class QuotesComponent implements OnDestroy {
   readonly shown = computed(() => this.showAll() ? this.list() : this.open());
   readonly headsAll = computed(() => { const h = this.heads(); return h.length ? h : ['Repairs and maintenance']; });
   private off = this.api.onChange(t => { if (['quotes', 'quote_requests', 'contractors', 'all'].includes(t)) this.load(); });
-  constructor() { effect(() => { this.b(); this.load(); }); }
+  constructor() {
+    effect(() => { this.b(); this.load(); if (!this.contractors().length) this.api.contractors().then(c => this.conList.set(c)).catch(() => {}); });
+    effect(() => { const id = this.forTask(), t = this.tasks().find(x => x.id === id); if (id && t && !this.f()) {
+      this.toggle(); const d = this.f()!; d.title = t.title.slice(0, 120); d.task_id = t.id; d.scope = (t.description ?? '').slice(0, 2000);
+      this.f.set({ ...d }); setTimeout(() => document.querySelector('app-quotes .qform')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100); } });
+  }
   ngOnDestroy() { this.off?.(); }
 
   async load() { this.list.set(await this.api.quoteList(this.b().id).catch(() => [])); }
@@ -125,7 +134,7 @@ export class QuotesComponent implements OnDestroy {
   picked(d: Draft) { return Object.values(d.cons).filter(Boolean).length; }
   submitted(r: any) { return r.quotes.filter((q: any) => q.status === 'Submitted').length; }
   cheapest(r: any) { return r.quotes.filter((q: any) => q.status === 'Submitted').sort((a: any, z: any) => a.amount - z.amount)[0]?.id; }
-  notAsked(r: any) { const ids = new Set(r.quotes.map((q: any) => q.contractor_id)); return this.contractors().filter(c => !ids.has(c.id) && !this.expired(c)); }
+  notAsked(r: any) { const ids = new Set(r.quotes.map((q: any) => q.contractor_id)); return this.cons().filter(c => !ids.has(c.id) && !this.expired(c)); }
   label(r: any) { if (r.status !== 'Open') return r.status; const n = this.submitted(r); return n ? `${n} of ${r.quotes.length} in` : 'Waiting for quotes'; }
   tone(r: any) { return r.status === 'Awarded' ? 'success' : r.status === 'Cancelled' ? 'muted' : r.due_by < this.today ? 'warning' : ''; }
   qTone(s: string) { return s === 'Accepted' ? 'success' : s === 'Submitted' ? 'info' : s === 'Declined' || s === 'Not chosen' ? 'muted' : 'warning'; }
@@ -133,7 +142,7 @@ export class QuotesComponent implements OnDestroy {
 
   async send() {
     const d = this.f()!; const cons = Object.keys(d.cons).filter(k => d.cons[k]);
-    const names = this.contractors().filter(c => cons.includes(c.id)).map(c => c.name);
+    const names = this.cons().filter(c => cons.includes(c.id)).map(c => c.name);
     if (cons.length && !await this.ui.sure(`Ask ${cons.length} contractor${cons.length === 1 ? '' : 's'} to quote?`, [['Job', d.title], ['Contractors', names.join(', ')], ['Due by', fmtDate(d.due_by)], ['Then', 'Each gets an alert and an email with the job. They answer in their portal.']], 'Yes, send')) return;
     const r = await this.ui.run(() => this.api.quoteRequest(this.b().id, { title: d.title, scope: d.scope, heading: d.heading, schedule: d.schedule, needed_by: d.needed_by || null, due_by: d.due_by, contractors: cons, task_id: d.task_id }), 'Quote request sent');
     if (r) { this.f.set(null); await this.load(); }

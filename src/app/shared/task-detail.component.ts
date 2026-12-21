@@ -1,6 +1,7 @@
 import { RmcThreadComponent } from './rmc-thread.component';
 import { WorkFlatsComponent } from './work-flats.component';
 import { Component, computed, inject, Input, OnDestroy, OnInit, signal } from '@angular/core';
+import { Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { AlertController, IonBadge, IonButton, IonButtons, IonCheckbox, IonContent, IonDatetime, IonHeader, IonIcon, IonInput, IonItem, IonLabel, IonList, IonNote, IonProgressBar, IonSegment, IonSegmentButton, IonSelect, IonSelectOption, IonTextarea, IonTitle, IonToolbar, ModalController, ToastController } from '@ionic/angular';
 import { addIcons } from 'ionicons';
@@ -62,6 +63,7 @@ import { raiseOrder } from './raise-order.component';
 
       @if (t().description) { <p class="desc"><b>For residents:</b> {{ t().description }}</p> }
       @if (staff() && t().internal_note) { <p class="note"><b>Internal:</b> {{ t().internal_note }}</p> }
+      @if (staff() && t().building_id && t().stage < 4) { <div class="actions"><ion-button size="small" fill="outline" (click)="getQuotes()">Get quotes</ion-button><span class="small muted">Ask contractors to price this work. Accepting a quote raises the works order.</span></div> }
       @if (t().building_id) { <app-work-flats [task]="t()" />@if (staff()) { <app-rmc-thread [task]="t()" /> } }
       @if (staff() && t().building_id && canEdit()) {
         <details class="upd" [open]="updOpen()" (toggle)="updOpen.set($any($event.target).open)"><summary>Update everywhere</summary>
@@ -164,6 +166,9 @@ import { raiseOrder } from './raise-order.component';
 })
 export class TaskDetailComponent implements OnInit, OnDestroy {
   readonly modalCtrl = inject(ModalController);
+  private router = inject(Router);
+  /** V19.2: to the building's Quotes tab, ready to ask for quotes for this work. */
+  async getQuotes() { const t = this.t(); await this.modalCtrl.dismiss(); this.router.navigate(['/buildings', t.building_id], { queryParams: { tab: 'quotes', quote: t.id } }); }
   async order() { const t = this.t(); await raiseOrder(this.modalCtrl, { buildingId: t.building_id, taskId: t.id, scope: t.title, heading: t.category === 'Safety' ? 'Fire and safety' : t.category === 'Cleaning' ? 'Cleaning and grounds' : t.category === 'Finance' ? 'Management fee' : 'Repairs and maintenance', source: `For work: ${t.ref ? t.ref + ' · ' : ''}${t.title}` }); }
   private api = inject(DataApi);
   private alert = inject(AlertController);

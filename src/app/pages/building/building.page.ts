@@ -1,3 +1,5 @@
+import { QuotesComponent } from './quotes.component';
+import { BlocksComponent } from './blocks.component';
 import { ResidentCalendarComponent } from './resident-calendar.component';
 import { RmcSettingsComponent } from './rmc-settings.component';
 import { ReportsComponent } from './reports.component';
@@ -40,11 +42,11 @@ import { buildStatement, statementData, statementPdf } from '../../shared/statem
 import { PeopleComponent } from './people.component';
 import { SiteComponent } from './site.component';
 
-type Tab = 'overview' | 'works' | 'inspection' | 'site' | 'calendar' | 'compliance' | 'people' | 'accounts' | 'client' | 'inbox' | 'documents' | 'history' | 'legal' | 'contracts' | 'board' | 'reports';
+type Tab = 'overview' | 'works' | 'inspection' | 'site' | 'calendar' | 'compliance' | 'people' | 'accounts' | 'client' | 'inbox' | 'documents' | 'history' | 'legal' | 'contracts' | 'board' | 'reports' | 'quotes';
 
 @Component({
   selector: 'app-building',
-  imports: [ResidentCalendarComponent, RmcSettingsComponent, ReportsComponent, PollsComponent, TopComponent, ChargeBreakdownComponent, ContractsComponent, StaffBoardComponent, ResidentBoardComponent, FormsModule, IonButton, IonInput, IonTextarea, IonHeader, IonToolbar, IonTitle, IonButtons, IonMenuButton, IonContent, IonSegment, IonSegmentButton, IonLabel, IonList, IonItem, IonNote, IonFab, IonFabButton, IonIcon, IonSearchbar, TaskCardComponent, PeriodComponent, FactsComponent, SiteComponent, CalendarComponent, ComplianceComponent, InspectionComponent, DocumentsComponent, PeopleComponent, AccountsComponent, ClientAccountComponent, NoticesComponent, KeyDatesComponent, LegalComponent, InboxComponent],
+  imports: [QuotesComponent, BlocksComponent, ResidentCalendarComponent, RmcSettingsComponent, ReportsComponent, PollsComponent, TopComponent, ChargeBreakdownComponent, ContractsComponent, StaffBoardComponent, ResidentBoardComponent, FormsModule, IonButton, IonInput, IonTextarea, IonHeader, IonToolbar, IonTitle, IonButtons, IonMenuButton, IonContent, IonSegment, IonSegmentButton, IonLabel, IonList, IonItem, IonNote, IonFab, IonFabButton, IonIcon, IonSearchbar, TaskCardComponent, PeriodComponent, FactsComponent, SiteComponent, CalendarComponent, ComplianceComponent, InspectionComponent, DocumentsComponent, PeopleComponent, AccountsComponent, ClientAccountComponent, NoticesComponent, KeyDatesComponent, LegalComponent, InboxComponent],
   template: `
   <ion-header>
     <ion-toolbar><ion-buttons slot="start"><ion-menu-button /></ion-buttons><app-top [title]="b()?.name || 'Building'" [sub]="bsub()" /></ion-toolbar>
@@ -57,6 +59,7 @@ type Tab = 'overview' | 'works' | 'inspection' | 'site' | 'calendar' | 'complian
         @else { <ion-segment-button value="reports"><ion-label>Report an issue</ion-label></ion-segment-button> }
         @if (staff()) { <ion-segment-button value="inbox"><ion-label>Inbox</ion-label></ion-segment-button> }
         <ion-segment-button value="works"><ion-label>Works</ion-label></ion-segment-button>
+        @if (staff()) { <ion-segment-button value="quotes"><ion-label>Quotes</ion-label></ion-segment-button> }
         @if (staff()) {
           <ion-segment-button value="inspection"><ion-label>Site inspection</ion-label></ion-segment-button>
           <ion-segment-button value="site"><ion-label>Site</ion-label></ion-segment-button>
@@ -173,10 +176,11 @@ type Tab = 'overview' | 'works' | 'inspection' | 'site' | 'calendar' | 'complian
           @if (staff()) { <app-staff-board [b]="bl" [units]="units()" /><app-polls [b]="bl" /> }
           @else { <app-notices [b]="bl" [units]="units()" /><app-polls [b]="bl" /><app-resident-board [b]="bl" [tasks]="tasks()" /> }
         }
+        @case ('quotes') { <app-quotes [b]="bl" [heads]="quoteHeads()" [tasks]="tasks()" [forTask]="qquote()" (changed)="load()" /> }
         @case ('reports') { <app-reports [b]="bl" [units]="units()" [tasks]="tasks()" (changed)="load()" /> }
         @case ('compliance') { <app-compliance [b]="bl" (openContracts)="goTo({ tab: 'contracts', id: $event ?? '' })" /> }
         @case ('contracts') { <app-contracts [b]="bl" [focus]="focusContract()" (openCompliance)="tab.set('compliance')" /> }
-        @case ('people') { <app-people [b]="bl" [units]="units()" [budget]="curBudget()" [people]="people()" /> }
+        @case ('people') { @if (staff()) { <app-blocks [b]="bl" (changed)="load()" /> }<app-people [b]="bl" [units]="units()" [budget]="curBudget()" [people]="people()" /> }
         @case ('documents') { <app-documents [b]="bl" /> }
         @case ('legal') { <app-legal [b]="bl" [people]="people()" (toInbox)="tab.set('inbox')" /> }
         @case ('history') {
@@ -208,6 +212,8 @@ export class BuildingPage implements OnInit, OnDestroy {
   readonly id = input.required<string>();
   /** ?tab=accounts and so on, from Portfolio's Needs attention. */
   readonly qtab = input<string | undefined>(undefined, { alias: 'tab' });
+  /** V19.2: ?quote=<work id> opens Quotes ready to ask for quotes for that work. */
+  readonly qquote = input<string | undefined>(undefined, { alias: 'quote' });
   readonly bsub = computed(() => { const m = this.session.me(); if (!m) return ''; return this.session.staff() ? `${m.short_name}, ${m.title || 'JFM'}` : `${this.myUnit() ? 'Flat ' + this.myUnit()!.unit + ' · ' : ''}${m.role === 'leaseholder' ? 'Leaseholder' : 'Resident'}`; });
   readonly tab = signal<Tab>('overview');
   readonly focusContract = signal<string | null>(null);
@@ -234,6 +240,7 @@ export class BuildingPage implements OnInit, OnDestroy {
   readonly shownOpen = computed(() => { const q = this.q().toLowerCase(); return q ? this.open().filter(t => (t.title + ' ' + (t.ref ?? '') + ' ' + t.category).toLowerCase().includes(q)) : this.open(); });
   readonly owing = computed(() => this.units().filter(u => u.balance > 0).sort((a, z) => z.balance - a.balance));
   readonly arrears = computed(() => this.owing().reduce((s, u) => s + u.balance, 0));
+  readonly quoteHeads = computed(() => [...new Set(this.curBudget().map(h => h.heading))]);
   readonly curBudget = computed(() => this.budget().filter(h => h.year_end === yearEndOf(today(), yeMonth(this.b()))));
   readonly poFor = signal<string | null>(null);
   readonly bank = signal<any>(null);

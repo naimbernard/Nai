@@ -4,7 +4,7 @@ import { cxAwaitingOrders, cxImpl, cxSeed, installCx } from './demo-cx';
 import { chargeFor, lineFor, seedSchedules, setYearEndIn, unitCodeOf } from './demo-sched';
 import { cx17, quotes17 } from './demo-cx17';
 import { res18, flats181 } from './demo-res18';
-import { rmc19, seedRmc19, cal19 } from './demo-rmc19';
+import { rmc19, seedRmc19, seedBlocks, cal19 } from './demo-rmc19';
 import { demoLedger, trialOf, statusOf, unitFundsOf, closingLines, grPreview } from './demo-ledger';
 import { Fund, fundName, QUARTER_DAYS, CommercialLease, YearEndFigures, YearEndAccount, Demand, DemandRow, DemandSettings, r2d, yeMonth, checkSplits, invParts, AccFigs, AccountsVersion, Activity, LedgerCheck, Contract, Complaint, Asset, Assign, BankAccount, BoardNotice, Client, Email, NoticeRead, StaffLink, BankTx, Contractor, ManualPayment, Reconciliation, Invoice, LIMIT, Letter, MONEY, PurchaseOrder, yearEndOf, Building, BudgetLine, BuildingFacts, ComplianceItem, Doc, isStaff, isTop, KeyDate, NewTask, Profile, Table, Task, TaskFile, TaskNote, TaskStep, Unit } from './models';
 import { fmtDate } from '../shared/format';
@@ -472,14 +472,16 @@ export class DemoApi extends DataApi {
     if (!isStaff(this.me)) throw new Error('Only JFM staff can send notifications.');
     this.s.notifications.unshift({ id: this.id('nt'), to_id, body, urgent, task_id, created_at: new Date().toISOString(), read_at: null }); this.save('notifications');
   }
-  private rows(table: Table) { return (this.s as any)[table] as any[]; }
+  private rows(table: Table) { if (table === 'blocks') seedBlocks(this.s as any); return (this.s as any)[table] as any[]; }
   private canRead(table: Table, row: any) {
     const b = this.s.buildings.find(x => x.id === row.building_id); if (!b || !this.seesBuilding(b)) return false;
     if (isStaff(this.me)) return true;
     if (table === 'contracts') return false;
     if (table === 'complaints') return row.raised_by === this.me!.id;
     if (table === 'invoices') return row.approver_id === this.me!.id;
-    if (table === 'notices') return (!row.ends || row.ends >= day(0)) && (row.audience === 'All residents' || this.me!.role === 'leaseholder');
+    if (table === 'notices') return (!row.ends || row.ends >= day(0)) && (row.audience === 'All residents' || this.me!.role === 'leaseholder')
+      && (!row.blocks?.length || row.blocks.includes(this.s.units.find(u => u.id === this.me!.unit_id)?.block_id) || !!(this.me as any).rmc);
+    if (table === 'blocks') return true;
     if (table === 'bank_tx') return this.me!.role === 'leaseholder' && row.unit_id === this.me!.unit_id && row.status === 'Matched';
     if (table === 'manual_payments') return this.me!.role === 'leaseholder' && row.unit_id === this.me!.unit_id && !row.reversed_at;
     if (table === 'letters') return row.unit_id === this.me!.unit_id && row.kind === this.me!.role;
@@ -621,6 +623,9 @@ export class DemoApi extends DataApi {
   async list<T>(table: Table, buildingId: string) { return this.clone(this.rows(table).filter(r => r.building_id === buildingId && this.canRead(table, r))) as T[]; }
   private checkRow(table: Table, r: any) {
     if (table === 'key_dates') (cal19 as any).kdCheck.call(this, r);
+    if ((table === 'key_dates' || table === 'notices') && r.blocks?.length) { const ok = new Set(((this.s as any).blocks ?? []).filter((k: any) => k.building_id === r.building_id).map((k: any) => k.id)); if (r.blocks.some((x: string) => !ok.has(x))) throw new Error('Choose blocks from this building.'); }
+    if (table === 'blocks') { const n = String(r.name ?? '').trim(); if (!n || n.length > 60) throw new Error('Give the block a name.');
+      if (((this.s as any).blocks ?? []).some((k: any) => k.building_id === r.building_id && k.id !== r.id && k.name.toLowerCase() === n.toLowerCase())) throw new Error('There is already a block with that name.'); r.name = n; r.sort ??= 0; }
     if (table === 'assets' && r.last_service && r.last_service > day(0)) throw new Error('The last service date cannot be in the future.');
     if (table === 'compliance' && r.last_done && r.last_done > day(0)) throw new Error('The date done cannot be in the future.');
     if (table === 'complaints' && this.s.complaints) {
@@ -1059,6 +1064,14 @@ export class DemoApi extends DataApi {
   async cxReassign(...a: any[]): Promise<any> { return (cx17 as any).cxReassign.apply(this, a); }
   async cxChecks(): Promise<number> { return (cx17 as any).cxChecks.apply(this); }
   async cxFile(path: string): Promise<string | null> { return (cx17 as any).cxFileData.apply(this, [path]); }
+  async assignBlock(b: string, ids: string[], blk: string | null): Promise<number> {
+    this.mustEdit(b); seedBlocks(this.s as any); const S: any = this.s;
+    if (blk && !S.blocks.some((k: any) => k.id === blk && k.building_id === b)) throw new Error('That block is not in this building.');
+    let n = 0; for (const u of this.s.units) if (u.building_id === b && ids.includes(u.id)) { (u as any).block_id = blk; n++; }
+    const bn = S.blocks.find((k: any) => k.id === blk)?.name;
+    this.log('blocks', { id: blk ?? b, building_id: b }, 'update', null, { summary: `${n} flat${n === 1 ? '' : 's'} ${blk ? 'put in ' + bn : 'taken out of their block'}` }, b);
+    this.save('units'); return n;
+  }
   async residentCalendar(b: string): Promise<any[]> { return (cal19 as any).residentCalendar.call(this, b); }
   /* V19: RMC accounts (demo-rmc19.ts). */
   async rmcSettings(b: string): Promise<any> { return (rmc19 as any).rmcSettings.call(this, b); }

@@ -2,7 +2,7 @@ import { Component, computed, effect, inject, input, OnDestroy, output, signal }
 import { FormsModule } from '@angular/forms';
 import { IonButton, IonCheckbox, IonInput, IonItem, IonLabel, IonList, IonSelect, IonSelectOption, IonTextarea } from '@ionic/angular';
 import { DataApi } from '../../core/api';
-import { Asset, Building, ComplianceItem, Contractor, EVENT_KINDS, EventAudience, Inspection, KeyDate, Schedule, Task } from '../../core/models';
+import { Asset, Building, ComplianceItem, Block, Contractor, EVENT_KINDS, EventAudience, Inspection, KeyDate, Task } from '../../core/models';
 import { Session } from '../../core/session';
 import { fmtDate, today } from '../../shared/format';
 import { Ui } from '../../shared/ui';
@@ -74,12 +74,12 @@ export interface CalGo { tab: string; id: string; }
             <ion-select fill="outline" label="Who can see it" labelPlacement="stacked" interface="popover" [(ngModel)]="d.audience">
               <ion-select-option value="Staff">Staff only</ion-select-option><ion-select-option value="All residents">All residents (leaseholders and tenants)</ion-select-option><ion-select-option value="Leaseholders">Leaseholders only</ion-select-option>
             </ion-select>
-            @if (d.audience !== 'Staff') {
-              <ion-select fill="outline" label="Which blocks" labelPlacement="stacked" interface="popover" [multiple]="true" [(ngModel)]="d.blocks" placeholder="The whole building">@for (sc of schedules(); track sc.id) { <ion-select-option [value]="sc.id">{{ sc.name }}</ion-select-option> }</ion-select>
+            @if (d.audience !== 'Staff' && blocks().length) {
+              <ion-select fill="outline" label="Which blocks" labelPlacement="stacked" interface="popover" [multiple]="true" [(ngModel)]="d.blocks" placeholder="The whole building">@for (sc of blocks(); track sc.id) { <ion-select-option [value]="sc.id">{{ sc.name }}</ion-select-option> }</ion-select>
             }
           </div>
           @if (d.audience !== 'Staff') { <p class="small muted">{{ d.blocks.length ? 'Only residents in ' + blockNames(d.blocks) + ' see it.' : 'Everyone ' + (d.audience === 'Leaseholders' ? 'with a lease' : 'living') + ' in the building sees it.' }} They are told when it is first shared. Events for all residents cannot mention money.</p> }
-          @if (!schedules().length && d.audience !== 'Staff') { <p class="small muted">To share with one block only, set up the building's schedules (Accounts, Schedules).</p> }
+          @if (!blocks().length && d.audience !== 'Staff') { <p class="small muted">To share with one block only, set up the building's blocks (People, Blocks).</p> }
           <ion-checkbox labelPlacement="end" [(ngModel)]="d.yearly">Repeats every year</ion-checkbox>
           <div class="actions"><ion-button (click)="save()">{{ d.id ? 'Save' : 'Add to calendar' }}</ion-button>@if (d.id) { <ion-button fill="clear" color="danger" (click)="remove(d)">Remove</ion-button> }<ion-button fill="clear" (click)="f.set(null)">Cancel</ion-button></div>
         </div>
@@ -117,7 +117,7 @@ export class CalendarComponent implements OnDestroy {
   readonly month = signal(today().slice(0, 7));
   readonly kind = signal<'All' | Kind>('All');
   readonly assets = signal<Asset[]>([]); readonly comp = signal<ComplianceItem[]>([]); readonly dates = signal<KeyDate[]>([]); readonly insp = signal<Inspection[]>([]); readonly visits = signal<any[]>([]);
-  readonly schedules = signal<Schedule[]>([]); readonly cons = signal<Contractor[]>([]); readonly f = signal<Draft | null>(null);
+  readonly blocks = signal<Block[]>([]); readonly cons = signal<Contractor[]>([]); readonly f = signal<Draft | null>(null);
   readonly eventKinds = EVENT_KINDS; readonly localDay = localDay;
   readonly events = computed<Ev[]>(() => [
     ...this.assets().flatMap(a => { const n = nextService(a); return n ? [{ d: n, t: a.name + ' service', k: 'Asset' as Kind, tone: n < today() ? 'danger' as const : '' as const, tab: 'site', id: a.id }] : []; }),
@@ -139,18 +139,18 @@ export class CalendarComponent implements OnDestroy {
     const [y, m] = this.month().split('-').map(Number), first = new Date(Date.UTC(y, m - 1, 1)), days = new Date(Date.UTC(y, m, 0)).getUTCDate(), lead = (first.getUTCDay() + 6) % 7;
     return [...Array(lead).fill(null), ...Array.from({ length: days }, (_, k) => { const date = `${this.month()}-${String(k + 1).padStart(2, '0')}`; return { n: k + 1, date, ev: this.shown().filter(e => e.d === date) }; })];
   });
-  private off = this.api.onChange(t => { if (['assets', 'compliance', 'key_dates', 'inspections', 'purchase_orders', 'all'].includes(t)) this.load(); });
+  private off = this.api.onChange(t => { if (['assets', 'compliance', 'key_dates', 'inspections', 'purchase_orders', 'blocks', 'all'].includes(t)) this.load(); });
   constructor() { effect(() => { this.b(); this.load(); }); }
   ngOnDestroy() { this.off(); }
   async load() {
     const id = this.b().id;
     const [a, c, d, i, v] = await Promise.all([this.api.list<Asset>('assets', id), this.api.list<ComplianceItem>('compliance', id), this.api.list<KeyDate>('key_dates', id), this.api.list<Inspection>('inspections', id), this.api.list<any>('purchase_orders', id).catch(() => [])]);
     this.assets.set(a); this.comp.set(c); this.dates.set(d); this.insp.set(i); this.visits.set(v);
-    if (this.staff()) { const [sc, cn] = await Promise.all([this.api.schedules(id).catch(() => []), this.cons().length ? Promise.resolve(this.cons()) : this.api.contractors().catch(() => [])]); this.schedules.set(sc); this.cons.set(cn); }
+    if (this.staff()) { const [sc, cn] = await Promise.all([this.api.list<Block>('blocks', id).catch(() => []), this.cons().length ? Promise.resolve(this.cons()) : this.api.contractors().catch(() => [])]); this.blocks.set(sc.slice().sort((a, z) => a.sort - z.sort || a.name.localeCompare(z.name))); this.cons.set(cn); }
   }
   con(id: string) { return this.cons().find(c => c.id === id)?.name ?? 'Contractor'; }
   onCal(poId: string) { return this.dates().find(k => k.po_id === poId) ?? null; }
-  blockNames(ids: string[]) { return this.schedules().filter(s => ids.includes(s.id)).map(s => s.name).join(', '); }
+  blockNames(ids: string[]) { return this.blocks().filter(s => ids.includes(s.id)).map(s => s.name).join(', '); }
   shareLabel(k: KeyDate) { return `${k.audience === 'Leaseholders' ? 'Leaseholders' : 'All residents'}, ${k.blocks?.length ? this.blockNames(k.blocks) || 'chosen blocks' : 'whole building'}`; }
   plus30(d: string) { return addDay(d, 30); }
   tap(e: Ev) { if (e.tab === 'calendar') { const k = this.dates().find(x => x.id === e.id); if (k && this.staff()) this.edit(k); } else this.go.emit({ tab: e.tab, id: e.id }); }

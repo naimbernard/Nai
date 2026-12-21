@@ -25,7 +25,7 @@ export interface Building {
   landlord_name?: string | null; landlord_address?: string | null; notices_address?: string | null;
 }
 export interface BuildingFacts { acc_issued?: string | null; hs?: string | null; fra?: string | null; }
-export interface Unit { id: string; building_id: string; unit: string; unit_code?: string | null; unit_type?: string | null; area_sqft?: number | null; leaseholder: string | null; tenant: string | null; balance: number; lease_start: string | null; lease_term: number | null; ground_rent: number | null; details: UnitDetails; wants_dd?: string | null;
+export interface Unit { id: string; building_id: string; unit: string; block_id?: string | null; unit_code?: string | null; unit_type?: string | null; area_sqft?: number | null; leaseholder: string | null; tenant: string | null; balance: number; lease_start: string | null; lease_term: number | null; ground_rent: number | null; details: UnitDetails; wants_dd?: string | null;
   /** V15: residential flats get the summary of rights with each demand; commercial units do not. */
   use?: 'Residential' | 'Commercial'; }
 /** Contact details, who lives there, fire help and emergency contact. Staff only. */
@@ -73,6 +73,8 @@ export interface Task {
   priority: Priority; stage: number; due: string | null; owner_id: string | null; visibility: 'Internal' | 'Residents';
   /** V18.1, residents only: the work involves their flat, and whether they can comment. */
   my_flat?: boolean; can_comment?: boolean;
+  /** V19.1: residents of these blocks only (none = the whole building). */
+  blocks?: string[] | null;
   description: string | null; internal_note: string | null; repeat: string | null;
   created_by: string | null; created_at: string; updated_at: string; updated_by: string | null;
   source?: string | null; insp_key?: string | null; insp_id?: string | null;
@@ -87,7 +89,7 @@ export interface LedgerCheck { entries: number; intact: boolean; broken_at: numb
 export type NewTask = Pick<Task, 'building_id' | 'title' | 'category' | 'priority' | 'due' | 'visibility' | 'description' | 'internal_note' | 'owner_id'> & Partial<Pick<Task, 'source' | 'insp_key' | 'insp_id'>>;
 
 /* ---------- V14 alpha 2: site, assets, dates, compliance, inspections, documents ---------- */
-export type Table = 'demands' | 'complaints' | 'contracts' | 'assets' | 'key_dates' | 'compliance' | 'inspections' | 'documents' | 'letters' | 'purchase_orders' | 'invoices' | 'bank_tx' | 'manual_payments' | 'reconciliations' | 'notices' | 'legal_matters';
+export type Table = 'demands' | 'complaints' | 'contracts' | 'assets' | 'key_dates' | 'compliance' | 'inspections' | 'documents' | 'letters' | 'purchase_orders' | 'invoices' | 'bank_tx' | 'manual_payments' | 'reconciliations' | 'notices' | 'legal_matters' | 'blocks';
 export const LEGAL_TYPES = ['Section 20', 'Arrears recovery', 'Insurance claim', 'Lease query', 'Dispute'] as const;
 export interface LegalMatter { id: string; org_id?: string; building_id: string; unit_id: string | null; type: typeof LEGAL_TYPES[number]; title: string; stage: number; next_action: string | null; note: string | null; created_by: string | null; created_at: string; }
 /** Section 20 follows the statutory consultation; everything else a simple path. */
@@ -229,7 +231,7 @@ export interface Email {
   id: string; org_id?: string; building_id: string | null; owner_id: string | null; dir: 'in' | 'out'; from_name: string | null; from_email: string | null; to_text: string | null; rcpts: Rcpt[];
   subject: string; body: string; status: 'Received' | 'Draft' | 'Queued' | 'Sent' | 'Failed'; sent_by: string | null; read_at: string | null; task_ids: string[]; reply_to: string | null; created_at: string;
 }
-export interface BoardNotice { id: string; org_id?: string; building_id: string; title: string; body: string; audience: 'All residents' | 'Leaseholders'; pinned: boolean; ends: string | null; emailed: boolean; created_by: string | null; created_at: string; }
+export interface BoardNotice { id: string; org_id?: string; building_id: string; title: string; body: string; audience: 'All residents' | 'Leaseholders'; blocks?: string[] | null; pinned: boolean; ends: string | null; emailed: boolean; created_by: string | null; created_at: string; }
 export interface NoticeRead { notice_id: string; profile_id: string; read_at: string; }
 export interface Prefs { theme?: 'light' | 'dark' | 'system'; reduceMotion?: boolean; phoneAlerts?: boolean; confirm?: boolean; pushToken?: string; sound?: boolean; haptics?: 'on' | 'off'; hapAsked?: boolean; fx?: boolean; }
 
@@ -342,3 +344,6 @@ export const RMC_PERMS: { key: string; label: string; hint: string }[] = [
   { key: 'arrears', label: 'Arrears total', hint: 'The total owed by leaseholders and how many flats; never who owes what' },
 ];
 export const RMC_DEFAULT: Record<string, boolean> = { works: true, works_comment: true, works_request: true, compliance: true, budget: true, reports: true, invoices: false, arrears: false };
+
+/* V19.1: blocks, set up per building, separate from service charge schedules. */
+export interface Block { id: string; org_id?: string; building_id: string; name: string; sort: number; created_at?: string; }

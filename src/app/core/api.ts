@@ -161,6 +161,8 @@ export abstract class DataApi {
   abstract cxChecks(): Promise<number>;
   /** A job photo or compliance document: a link to open it (or the demo's data), or null if it was not kept. */
   abstract cxFile(path: string): Promise<string | null>;
+  /** V19.1: put flats in a block (null takes them out). Returns how many changed. */
+  abstract assignBlock(buildingId: string, unitIds: string[], blockId: string | null): Promise<number>;
   /** V19: a resident's calendar: events shared with them and the due dates of works they can see. */
   abstract residentCalendar(buildingId: string): Promise<any[]>;
   /** V19: RMC accounts. */

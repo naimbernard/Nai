@@ -290,6 +290,7 @@ export class SupabaseApi extends DataApi {
   }
   cxReassign(po: string, cid: string) { return this.must<any>(this.sb.rpc('cx_reassign', { po, cid })); }
   cxChecks() { return this.must<number>(this.sb.rpc('cx_checks')).catch(() => 0); }
+  assignBlock(b: string, flats: string[], blk: string | null) { return this.must<number>(this.sb.rpc('assign_block', { b, flats, blk })); }
   residentCalendar(b: string) { return this.must<any[]>(this.sb.rpc('resident_calendar', { b })).then(r => r ?? []); }
   rmcSettings(b: string) { return this.must<any>(this.sb.rpc('rmc_settings', { b })); }
   async rmcSetAccess(b: string, co: string, p: Record<string, boolean>) { await this.must(this.sb.rpc('rmc_set_access', { b, co, p })); }
@@ -346,7 +347,7 @@ export class SupabaseApi extends DataApi {
     this.liveCbs.add(cb);
     if (!this.live) {
       const ch = this.sb.channel('jfm-live');
-      for (const table of ['tasks', 'task_steps', 'task_notes', 'buildings', 'building_staff', 'units', 'assets', 'key_dates', 'compliance', 'inspections', 'documents', 'letters', 'invoices', 'purchase_orders', 'contractors', 'budget_lines', 'accounts_versions', 'bank_accounts', 'bank_tx', 'manual_payments', 'reconciliations', 'notifications', 'profiles', 'clients', 'emails', 'notices', 'notice_reads', 'quotes', 'quote_requests', 'resident_reports', 'polls']) {
+      for (const table of ['tasks', 'task_steps', 'task_notes', 'buildings', 'building_staff', 'units', 'assets', 'key_dates', 'compliance', 'inspections', 'documents', 'letters', 'invoices', 'purchase_orders', 'contractors', 'budget_lines', 'accounts_versions', 'bank_accounts', 'bank_tx', 'manual_payments', 'reconciliations', 'notifications', 'profiles', 'clients', 'emails', 'notices', 'notice_reads', 'quotes', 'quote_requests', 'resident_reports', 'polls', 'blocks']) {
         ch.on('postgres_changes', { event: '*', schema: 'public', table }, () => this.liveCbs.forEach(f => f(table)));
       }
       ch.subscribe(); this.live = ch;
