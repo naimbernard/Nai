@@ -57,11 +57,16 @@ interface Draft { title: string; scope: string; heading: string; schedule: strin
             <div class="q" [class.best]="r.status === 'Open' && q.status === 'Submitted' && q.id === cheapest(r)" [class.won]="q.status === 'Accepted'">
               <div class="qn"><b>{{ q.contractor }}</b>@if (q.trade) { <span class="muted small"> {{ q.trade }}</span> }</div>
               @if (q.amount != null && q.status !== 'Declined') { <div class="amt">{{ gbp(q.amount) }} <span class="small muted">+ VAT</span></div> }
-              <span [class]="'pill ' + qTone(q.status)">{{ q.status === 'Invited' ? 'Waiting' : q.status }}</span>
+              <span [class]="'pill ' + qTone(q.status)">{{ q.status === 'Invited' ? (q.visit_at ? 'Visiting first' : 'Waiting') : q.status }}</span>
               @if (r.status === 'Open' && q.status === 'Submitted' && q.id === cheapest(r) && submitted(r) > 1) { <span class="pill success">Cheapest</span> }
               @if (q.lines?.length) { <ul class="lines">@for (l of q.lines; track $index) { <li>{{ l.d }} · {{ l.qty }} × {{ gbp(l.price) }}</li> }</ul> }
               @if (q.note) { <p class="small">"{{ q.note }}"</p> }
               @if (q.reason) { <p class="small muted">{{ q.status === 'Declined' ? 'Will not quote: ' : '' }}{{ q.reason }}</p> }
+              @if (q.visit_at && r.status === 'Open') {
+                <div class="vis"><b>{{ q.visit_ok ? 'Visit confirmed' : 'Wants to visit first' }}:</b> {{ fdt(q.visit_at) }}@if (q.visit_note) { <span class="muted"> · {{ q.visit_note }}</span> }
+                  @if (!q.visit_ok) { <div class="actions"><ion-button size="small" (click)="visit(q, true)">Confirm visit</ion-button><ion-button size="small" fill="clear" (click)="visit(q, false)">Ask for another time</ion-button></div> }</div>
+              }
+              @if (q.duration) { <p class="small">Takes {{ q.duration }}</p> }
               <p class="small muted">@if (q.start_by) { Can start {{ fmtDate(q.start_by) }} }@if (q.valid_until) { {{ q.start_by ? ' · ' : '' }}valid to {{ fmtDate(q.valid_until) }}@if (q.valid_until < today) { <span class="danger-t"> (expired)</span> } }</p>
               <div class="actions">
                 @if (q.file_path) { <ion-button size="small" fill="outline" (click)="file(q)">Quote PDF</ion-button> }
@@ -97,6 +102,7 @@ interface Draft { title: string; scope: string; heading: string; schedule: strin
     .q.best { border-color: var(--ion-color-success, #2e7d32); } .q.won { border-color: var(--ion-color-primary); background: color-mix(in srgb, var(--ion-color-primary) 6%, transparent); }
     .q p { margin: 0; } .amt { font-size: 20px; font-weight: 600; } .lines { margin: 0; padding-left: 18px; font-size: 13px; }
     .danger-t { color: var(--ion-color-danger); }
+    .vis { font-size: 13px; background: color-mix(in srgb, var(--warn, #f0ad4e) 12%, transparent); border-radius: 8px; padding: 6px 8px; width: 100%; }
   `],
 })
 export class QuotesComponent implements OnDestroy {
@@ -154,6 +160,13 @@ export class QuotesComponent implements OnDestroy {
     if (x) { await this.load(); this.changed.emit(); }
   }
   showMore(id: string) { this.more.set({ ...this.more(), [id]: true }); }
+  fdt(d: string) { return new Date(d).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); }
+  async visit(q: any, ok: boolean) {
+    const msg = ok ? await this.ui.ask('Confirm the visit', `${q.contractor}, ${this.fdt(q.visit_at)}. Anything they need to know? (optional)`, { placeholder: 'e.g. Concierge has the plant room key' }, 'Confirm visit')
+      : await this.ui.ask('Ask for another time', 'Say what would suit instead. The contractor is told.', { placeholder: 'e.g. Any weekday after 10am' }, 'Send');
+    if (msg === null) return;
+    if (await this.ui.run(() => this.api.quoteVisitReply(q.id, ok, msg).then(() => true), ok ? 'Visit confirmed, contractor told' : 'Contractor asked for another time')) await this.load();
+  }
   async invite(r: any) {
     const ids = this.extra[r.id] ?? []; if (!ids.length) return;
     const n = await this.ui.run(() => this.api.quoteInviteMore(r.id, ids), 'Request sent');

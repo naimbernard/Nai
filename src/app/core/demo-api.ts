@@ -1103,6 +1103,8 @@ export class DemoApi extends DataApi {
   async quoteCancel(...a: any[]): Promise<void> { return (quotes17 as any).quoteCancel.apply(this, a); }
   async cxQuotes(): Promise<any[]> { return (quotes17 as any).cxQuotes.apply(this); }
   async cxQuoteSubmit(...a: any[]): Promise<any> { return (quotes17 as any).cxQuoteSubmit.apply(this, a); }
+  async cxQuoteVisit(...a: any[]): Promise<any> { return (quotes17 as any).cxQuoteVisit.apply(this, a); }
+  async quoteVisitReply(...a: any[]): Promise<void> { return (quotes17 as any).quoteVisitReply.apply(this, a); }
   async cxQuoteDecline(...a: any[]): Promise<any> { return (quotes17 as any).cxQuoteDecline.apply(this, a); }
   async cxSeen(...a: any[]): Promise<any> { return (cxImpl as any).cxSeen.apply(this, a); }
   async cxProgress(...a: any[]): Promise<any> { return (cx17 as any).cxProgress.apply(this, a); }

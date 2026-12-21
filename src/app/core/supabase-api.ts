@@ -334,8 +334,10 @@ export class SupabaseApi extends DataApi {
   cxQuotes() { return this.must<any[]>(this.sb.rpc('cx_quotes')).then(r => r ?? []); }
   async cxQuoteSubmit(q: string, f: any) {
     const fpath = f.file ? await this.cxUpload('quotes', f.file) : null;
-    return this.must<any>(this.sb.rpc('cx_quote_submit', { q, amt: f.amount, items: f.lines ?? [], msg: f.note ?? '', valid: f.valid_until || null, start_on: f.start_by || null, fname: f.file?.name ?? null, fpath }));
+    return this.must<any>(this.sb.rpc('cx_quote_submit', { q, amt: f.amount, items: f.lines ?? [], msg: f.note ?? '', valid: f.valid_until || null, start_on: f.start_by || null, fname: f.file?.name ?? null, fpath, takes: f.takes || null }));
   }
+  cxQuoteVisit(q: string, at: string, note: string) { return this.must<any>(this.sb.rpc('cx_quote_visit', { q, at_: new Date(at).toISOString(), msg: note })); }
+  async quoteVisitReply(q: string, ok: boolean, msg: string) { await this.must(this.sb.rpc('quote_visit_reply', { q, ok, msg })); }
   cxQuoteDecline(q: string, why: string) { return this.must<any>(this.sb.rpc('cx_quote_decline', { q, why })); }
   async cxFile(path: string) { const { data } = await this.sb.storage.from('v14-contractor-invoices').createSignedUrl(path, 600); return data?.signedUrl ?? null; }
   async verifyLedger() { const r = await this.must<LedgerCheck[]>(this.sb.rpc('verify_ledger')); return r[0] ?? { entries: 0, intact: true, broken_at: null, last_at: null }; }

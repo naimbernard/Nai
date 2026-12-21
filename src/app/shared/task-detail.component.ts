@@ -63,7 +63,6 @@ import { raiseOrder } from './raise-order.component';
 
       @if (t().description) { <p class="desc"><b>For residents:</b> {{ t().description }}</p> }
       @if (staff() && t().internal_note) { <p class="note"><b>Internal:</b> {{ t().internal_note }}</p> }
-      @if (staff() && t().building_id && t().stage < 4) { <div class="actions"><ion-button size="small" fill="outline" (click)="getQuotes()">Get quotes</ion-button><span class="small muted">Ask contractors to price this work. Accepting a quote raises the works order.</span></div> }
       @if (t().building_id) { <app-work-flats [task]="t()" />@if (staff()) { <app-rmc-thread [task]="t()" /> } }
       @if (staff() && t().building_id && canEdit()) {
         <details class="upd" [open]="updOpen()" (toggle)="updOpen.set($any($event.target).open)"><summary>Update everywhere</summary>
@@ -78,7 +77,10 @@ import { raiseOrder } from './raise-order.component';
       }
       @if (staff() && t().source) { <p class="muted">{{ t().source }}</p> }
       @if (staff()) {
-        @if (canEdit() && t().building_id && t().stage < 4) { <div class="actions"><ion-button size="small" fill="outline" (click)="order()">Raise works order</ion-button></div> }
+        @if (t().building_id && t().stage < 4) {
+          <div class="actions qa"><ion-button size="small" (click)="getQuotes()">Get quotes</ion-button>@if (canEdit()) { <ion-button size="small" fill="outline" (click)="order()">Raise works order</ion-button> }</div>
+          <p class="small muted">Get quotes: ask contractors to price it, compare, accept one and the works order is raised for you. Raise works order: when you already know the contractor and price.</p>
+        }
         <h3>Responsible</h3>
         <ion-select interface="popover" placeholder="Nobody yet" [value]="t().owner_id" (ionChange)="setOwner($event.detail.value)" [disabled]="!canEdit()" aria-label="Responsible">
           @for (p of colleagues(); track p.id) { <ion-select-option [value]="p.id">{{ p.short_name }} ({{ p.title }})</ion-select-option> }

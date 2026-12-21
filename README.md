@@ -1,4 +1,4 @@
-# JFM Platform (V19.2, Ionic, Angular and Supabase)
+# JFM Platform (V19.4, Ionic, Angular and Supabase)
 
 The scalable rebuild of the JFM Property Platform. Standard for every project: **Ionic, Angular, Supabase, TypeScript**.
 
@@ -216,6 +216,14 @@ Before any real resident data: change the demo passwords, and tighten V13's open
 9. Every smaller V13 detail (alphas 9 to 13) ✓
 10. Replace Asana and Blockman: live confirmation and the sealed record (alpha 15) ✓
 11. Switch off V13
+
+## Added in V19.4
+
+* Migration 0033 `quote_visits`: `quotes.duration`, `visit_at`, `visit_note`, `visit_ok`; `cx_quote_visit(q, at_, msg)`, `quote_visit_reply(q, ok, msg)`; `cx_quote_submit` gains `takes`. UI in the contractor Quotes tab and the staff Quotes tab.
+
+## Added in V19.3
+
+* Get quotes beside Raise works order in the work detail. The shell listens to `SwUpdate.versionUpdates` and checks every 5 minutes and on focus; on VERSION_READY it asks to reload.
 
 ## Added in V19.2: Quotes tab
 

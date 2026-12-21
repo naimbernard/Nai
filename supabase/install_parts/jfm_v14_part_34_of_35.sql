@@ -2,6 +2,64 @@
 -- When it works, the result shows: Part 34 of 35 done
 begin;
 
+-- V14 alpha 3: demo contact details for every flat (fictional)
+update public.units u set details = jsonb_build_object(
+  'lh_phone', '07700 9' || lpad(((u.unit::int * 37 + length(u.leaseholder)) % 100000)::text, 5, '0'),
+  'lh_email', lower(coalesce(u.leaseholder,'owner')) || '.flat' || u.unit || '@example.com',
+  'lh_addr', case when u.tenant is not null then (12 + u.unit::int) || ' Elm Grove, London' else '' end,
+  't_phone', case when u.tenant is not null then '07700 8' || lpad(((u.unit::int * 53) % 100000)::text, 5, '0') else '' end,
+  't_email', case when u.tenant is not null then lower(u.tenant) || '.flat' || u.unit || '@example.com' else '' end,
+  'occ', 1 + (u.unit::int % 4),
+  'help', case when u.unit::int % 13 = 0 then 'yes' else 'no' end,
+  'help_note', case when u.unit::int % 13 = 0 then 'Uses a wheelchair. Needs help on the stairs.' else '' end,
+  'ec_name', 'Contact for flat ' || u.unit, 'ec_rel', (array['Daughter','Son','Partner','Friend'])[1 + u.unit::int % 4],
+  'ec_phone', '07700 7' || lpad(((u.unit::int * 71) % 100000)::text, 5, '0'))
+where u.org_id = '00000000-0000-0000-0000-00000000a001' and u.details = '{}'::jsonb;
+
+-- V14 alpha 4: contractors, previous years' accounts, invoices and orders (all fictional)
+insert into public.contractors (org_id, name, trade, email, phone, insurance_expiry) values
+ ('00000000-0000-0000-0000-00000000a001','Northway Lifts','Lifts','jobs@northwaylifts.example','020 7946 0101', current_date + 200),
+ ('00000000-0000-0000-0000-00000000a001','Sentinel Fire','Fire safety','service@sentinelfire.example','020 7946 0102', current_date + 20),
+ ('00000000-0000-0000-0000-00000000a001','ClearFlow Drainage','Drainage','office@clearflow.example','020 7946 0103', current_date + 300),
+ ('00000000-0000-0000-0000-00000000a001','Brightside Cleaning','Cleaning','team@brightside.example','020 7946 0104', current_date + 150),
+ ('00000000-0000-0000-0000-00000000a001','Secure Access Ltd','Security and access','help@secureaccess.example','020 7946 0105', current_date - 10)
+on conflict do nothing;
+
+with b as (select id, (right(id::text,1))::int as i from public.buildings where org_id = '00000000-0000-0000-0000-00000000a001'),
+     cur as (select * from public.budget_lines where year_end = date '2027-03-31'),
+     yrs(k) as (values (1),(2),(3))
+insert into public.budget_lines (org_id, building_id, year_end, heading, budget, actual)
+select cur.org_id, cur.building_id, make_date(2027 - yrs.k, 3, 31), cur.heading,
+       round(cur.budget / power(1.05, yrs.k) / 10) * 10,
+       round(cur.budget / power(1.05, yrs.k) * (1 + ((b.i*7 + length(cur.heading)*13 + yrs.k*5) % 17 - 8) / 100.0) / 10) * 10
+from cur join b on b.id = cur.building_id, yrs
+on conflict do nothing;
+
+-- V14 alpha 5: each building's client money account (fictional details)
+insert into public.bank_accounts (building_id, org_id, bank, account_name, sort_code, account_no, opening_balance, opening_date)
+select b.id, b.org_id, 'Barclays', 'JFM Client Account re ' || b.name, '20-45-' || lpad((10 + (right(b.id::text,1))::int)::text, 2, '0'),
+       lpad((40112200 + (right(b.id::text,1))::int * 1313)::text, 8, '0'), 15000 + (right(b.id::text,1))::int * 2500, current_date - 60
+from public.buildings b where b.org_id = '00000000-0000-0000-0000-00000000a001' on conflict do nothing;
+
+-- V14 alpha 7: a few emails in each building inbox (fictional)
+with b as (select id, name, (right(id::text,1))::int as i from public.buildings where org_id = '00000000-0000-0000-0000-00000000a001'),
+     m(k, who, email, subject, body, mins) as (values
+ (0,'Priya Patel','patel.flat42@example.com','Leak in the bin store','Hi, water is coming through the bin store ceiling again after the rain. Also the light by the stairs on the 3rd floor is out. Thanks for fixing the gate last week.', 50),
+ (1,'Northway Lifts','jobs@northwaylifts.example','Lift service visit','Our engineer will attend on Thursday for the routine service. Please arrange access to the motor room.', 300),
+ (2,'Jane Hollis','jane@saffron.example','Budget for next year','Could you send a copy of next year''s draft budget before the board meeting?', 1500))
+insert into public.emails (org_id, building_id, dir, from_name, from_email, subject, body, status, created_at)
+select '00000000-0000-0000-0000-00000000a001', b.id, 'in', m.who, m.email, m.subject, m.body, 'Received', now() - make_interval(mins => m.mins + b.i * 37)
+from b, m;
+
+-- Legal matters (alpha 13)
+insert into public.legal_matters (org_id, building_id, type, title, stage, next_action, note, created_by)
+select '00000000-0000-0000-0000-00000000a001', b.id, x.type, x.title, x.stage, current_date + x.plus, x.note, null
+from public.buildings b join (values
+  ('Saffron Square','Section 20','Lift replacement major works',1,21,'Two estimates received. Observation period running.'),
+  ('Saffron Square','Arrears recovery','Flat 12 service charge arrears',1,10,'Letter before action sent. Solicitor instructed.'),
+  ('Spline Place','Insurance claim','Escape of water, flat 7 leaking to flat 3',2,7,'Loss adjuster visited. Waiting for the report.')
+) as x(bname, type, title, stage, plus, note) on b.name = x.bname;
+
 -- V14.1: live contracts for every building, linked to compliance, and this year's invoices with numbers (all fictional)
 with b as (select id, org_id, name, (right(id::text,1))::int as i from public.buildings where org_id = '00000000-0000-0000-0000-00000000a001'),
      c(k, con, service, heading, value, renewal, starts, ends, notice) as (values
@@ -72,34 +130,6 @@ alter table public.purchase_orders enable trigger user;
 insert into public.contractors (org_id, name, trade, email, phone, insurance_expiry) values
  ('00000000-0000-0000-0000-00000000a001','Aviva Insurance','Insurance','commercial@aviva.example','0800 015 1498', null)
 on conflict do nothing;
-
-insert into public.contracts (org_id, building_id, contractor_id, service, ref, heading, start_date, end_date, renewal, notice_days, annual_value, contact_name, contact_phone, contact_email, notes)
-select b.org_id, b.id, k.id, 'Buildings insurance policy', 'AV-' || (480100 + (right(b.id::text,1))::int * 731)::text, 'Insurance',
-       coalesce(cp.due, current_date + 120) - 365, coalesce(cp.due, current_date + 120), 'Fixed term', 60, round(b.units_count * 310 * (1 + (right(b.id::text,1))::int * 0.03)),
-       'Hollis Broking, Sam Carter', '020 7946 0190', 'renewals@hollisbroking.example', 'Placed through Hollis Broking. Reinstatement value checked at last renewal.'
-from public.buildings b join public.contractors k on k.org_id = b.org_id and k.name = 'Aviva Insurance'
-left join public.compliance cp on cp.building_id = b.id and cp.item = 'Buildings insurance renewal'
-where b.org_id = '00000000-0000-0000-0000-00000000a001' and not exists (select 1 from public.contracts x where x.building_id = b.id and x.service = 'Buildings insurance policy');
-
-update public.compliance cp set contract_id = ct.id from public.contracts ct
-where ct.building_id = cp.building_id and cp.item = 'Buildings insurance renewal' and ct.service = 'Buildings insurance policy' and cp.contract_id is null;
-
--- V14.1: a few invoices waiting for a decision, so Approvals has work in it (fictional)
-alter table public.invoices disable trigger user;
-
-with b as (select id, org_id, (right(id::text,1))::int as i from public.buildings where org_id = '00000000-0000-0000-0000-00000000a001'),
-     a(k, supplier, heading, descr, amount, days, big) as (values
-  (0, 'Brightside Cleaning', 'Cleaning and grounds', 'Communal cleaning, December', 1200, 3, false),
-  (1, 'ClearFlow Drainage', 'Repairs and maintenance', 'Gully clearance after the storm', 465, 2, false),
-  (2, 'Northway Lifts', 'Lifts', 'Lift car door replacement, both doors', 7850, 4, true))
-insert into public.invoices (org_id, building_id, supplier, contractor_id, heading, description, amount, date, status, approver_id, inv_no, created_at)
-select b.org_id, b.id, a.supplier, k.id, a.heading, a.descr, a.amount + b.i * 20, current_date - a.days, 'Awaiting approval',
-       case when a.big then (select id from public.profiles where role = 'ceo' and org_id = b.org_id limit 1) end,
-       upper(left(regexp_replace(a.supplier, '[^A-Za-z]', '', 'g'), 3)) || '-' || (3100 + b.i * 41 + a.k * 7)::text, now() - make_interval(days => a.days)
-from b cross join a left join public.contractors k on k.name = a.supplier and k.org_id = b.org_id
-where (not a.big or b.i = 0) and not exists (select 1 from public.invoices x where x.building_id = b.id and x.description = a.descr);
-
-alter table public.invoices enable trigger user;
 
 commit;
 select 'Part 34 of 35 done' as result;

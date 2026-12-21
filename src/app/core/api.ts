@@ -194,6 +194,9 @@ export abstract class DataApi {
   abstract quoteAccept(quoteId: string): Promise<any>;
   abstract quoteCancel(requestId: string, why: string): Promise<void>;
   abstract cxQuotes(): Promise<any[]>;
-  abstract cxQuoteSubmit(quoteId: string, f: { amount: number; lines: { d: string; qty: number; price: number }[]; note: string; valid_until: string | null; start_by: string | null; file: File | null }): Promise<any>;
+  abstract cxQuoteSubmit(quoteId: string, f: { amount: number; lines: { d: string; qty: number; price: number }[]; note: string; valid_until: string | null; start_by: string | null; file: File | null; takes?: string | null }): Promise<any>;
+  /** V19.4: the contractor needs to see it first: propose a visit; JFM confirms or asks for another time. */
+  abstract cxQuoteVisit(quoteId: string, at: string, note: string): Promise<any>;
+  abstract quoteVisitReply(quoteId: string, ok: boolean, msg: string): Promise<void>;
   abstract cxQuoteDecline(quoteId: string, why: string): Promise<any>;
 }

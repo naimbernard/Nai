@@ -1,6 +1,6 @@
 # JFM Property Platform: version history
 
-**Current version: V19.2** (21 Dec 2026). V19 is live at nai-jet.vercel.app (pushed 20 Dec 2026, 16:25, with V18.1); V19.1 and V19.2 go live when you say push. V13.13 is the last V13 version: it stays available at nai-jet.vercel.app/v13/.
+**Current version: V19.4** (21 Dec 2026). V19.2 is live at nai-jet.vercel.app (pushed 21 Dec 2026, 00:48, with V19.1); V19.3 and V19.4 go live when you say push. V13.13 is the last V13 version: it stays available at nai-jet.vercel.app/v13/.
 
 ## How versions are numbered
 
@@ -624,6 +624,19 @@ From Kadri's MyBlockman screenshot (unit P11CEF/023).
 * Unit codes in the MyBlockman style (P11CEF/023) work as they are.
 * 222 automatic database checks pass.
 
+### V19.4: visit before quoting, and how long the job takes (21 Dec 2026)
+
+* On a quote request the contractor can now either send a price, or say **Need to see it first?** and propose a date and time to visit, with a note.
+* JFM is told and sees "Wants to visit first" on the quote with **Confirm visit** (with an optional note, for example where the key is) or **Ask for another time** (says what would suit). The contractor is told either way.
+* After the visit the contractor sends the price as usual. The quote now also has **How long the job takes** (for example 2 days) next to Can start from. JFM's alert reads, for example, "£640.00 + VAT, can start 28 Dec, takes 1 day", and both show on the quote.
+* Migration 0033 `quote_visits`. 495 automatic database checks pass. `JFM_V19.4_update.sql` is safe to run twice. Browser tested from both sides.
+
+### V19.3: Get quotes beside Raise works order, and new versions load straight away (21 Dec 2026)
+
+* On every open work, **Get quotes** now sits next to **Raise works order**, with a line explaining when to use each. Get quotes opens the building's Quotes tab with the form filled in for that work.
+* After V19.2 went live, a computer that already had JFM open kept the old version until it was reloaded twice, so the Quotes tab and button did not show. JFM now checks for a new version every 5 minutes and when you come back to it, and asks "A new version of JFM is ready", with Reload now.
+* No database change.
+
 ### V19.2: quotes easy to find (21 Dec 2026)
 
 * Quote requests were hard to find, near the bottom of the Accounts tab. Every building now has a **Quotes** tab, next to Works.
@@ -631,6 +644,7 @@ From Kadri's MyBlockman screenshot (unit P11CEF/023).
 * **Get quotes** on a resident report once it has a work, in Reports (BR).
 * The Accounts tab points to the Quotes tab.
 * No database change.
+* Pushed live with V19.1, 21 Dec 2026, 00:48 (Nai commit 1481a68, Vercel success). The live database needs JFM_V19.1_update.sql (after V18.1 and V19).
 
 ### V19.1: blocks, separate from schedules (20 Dec 2026)
 
@@ -910,7 +924,7 @@ Kadri confirmed the year end varies by building, set by the terms of the lease.
 
 ## Where we are (16 Dec 2026)
 
-* V19 is live at nai-jet.vercel.app (pushed 20 Dec 2026), with its own live database. It is the task manager (instead of Asana) and the finance system (instead of Blockman), with every change confirmed live and sealed with its exact time.
+* V19.2 is live at nai-jet.vercel.app (pushed 21 Dec 2026), with its own live database. It is the task manager (instead of Asana) and the finance system (instead of Blockman), with every change confirmed live and sealed with its exact time.
 * V13.13 is at nai-jet.vercel.app/v13/.
 * Asana and Blockman: replaced in the platform (V15 added issuing demands and year end accounts; V16 the double entry ledger with separate funds and ground rent). Cortile: replaced, including alerts when the app is closed (V15). Re-Leased: replaced for flats and commercial leases (V15). Still to do: the Xero sync, real JFM data and the pilot.
 * All people, buildings and figures are still fictional demo data. Change the demo passwords before any real data.

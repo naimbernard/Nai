@@ -8,7 +8,7 @@ create schema auth; create table auth.users(id uuid primary key, email text);
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true),'')::uuid $$;
 create role authenticated; create role anon;`;
 await db.exec(stub);
-for (const m of ['20261208000001_core.sql','20261209000001_operations.sql','20261209000002_people.sql','20261209000003_accounts.sql','20261209000004_client_account.sql','20261209000005_team.sql','20261209000006_comms.sql','20261209000007_tasks_more.sql','20261209000008_accounts_more.sql','20261209000009_reminders.sql','20261209000010_live_ledger.sql','20261209000011_contracts.sql','20261209000012_works_orders.sql','20261209000013_complaints.sql','20261210000014_invoice_amend.sql','20261210000015_contractor_portal.sql','20261211000016_schedules.sql','20261211000017_lease_schedules.sql','20261211000018_year_end.sql','20261213000019_demands.sql','20261213000020_year_end_accounts.sql','20261213000021_push.sql','20261213000022_commercial.sql','20261214000023_setup_alerts.sql','20261215000024_monthly_inspections.sql','20261216000025_ledger.sql','20261218000026_contractor_v17.sql','20261219000027_quotes.sql','20261220000028_resident_portal.sql','20261220000029_work_flats.sql','20261220000030_rmc.sql','20261220000031_calendar_share.sql','20261220000032_blocks.sql']) await db.exec(fs.readFileSync(new URL('../migrations/'+m, import.meta.url), 'utf8'));
+for (const m of ['20261208000001_core.sql','20261209000001_operations.sql','20261209000002_people.sql','20261209000003_accounts.sql','20261209000004_client_account.sql','20261209000005_team.sql','20261209000006_comms.sql','20261209000007_tasks_more.sql','20261209000008_accounts_more.sql','20261209000009_reminders.sql','20261209000010_live_ledger.sql','20261209000011_contracts.sql','20261209000012_works_orders.sql','20261209000013_complaints.sql','20261210000014_invoice_amend.sql','20261210000015_contractor_portal.sql','20261211000016_schedules.sql','20261211000017_lease_schedules.sql','20261211000018_year_end.sql','20261213000019_demands.sql','20261213000020_year_end_accounts.sql','20261213000021_push.sql','20261213000022_commercial.sql','20261214000023_setup_alerts.sql','20261215000024_monthly_inspections.sql','20261216000025_ledger.sql','20261218000026_contractor_v17.sql','20261219000027_quotes.sql','20261220000028_resident_portal.sql','20261220000029_work_flats.sql','20261220000030_rmc.sql','20261220000031_calendar_share.sql','20261220000032_blocks.sql','20261221000033_quote_visits.sql']) await db.exec(fs.readFileSync(new URL('../migrations/'+m, import.meta.url), 'utf8'));
 await db.exec(fs.readFileSync(new URL('../seed.sql', import.meta.url), 'utf8'));
 const ORG='00000000-0000-0000-0000-00000000a001', S='00000000-0000-0000-0000-0000000b0000';
 const ids={dana:'10000000-0000-0000-0000-000000000001',kadri:'10000000-0000-0000-0000-000000000003',stella:'10000000-0000-0000-0000-000000000004',priya:'10000000-0000-0000-0000-000000000006',sam:'10000000-0000-0000-0000-000000000007',other:'10000000-0000-0000-0000-000000000009'};
@@ -769,5 +769,19 @@ q=await as('kadri',`update tasks set blocks=$2 where id=$1 returning id`,[T,`{${
 let w=await as('priya','select public.resident_works($1) w',[S]);ok(w[0].w.some(x=>x.id===T),'Block A sees the work');
 w=await as('sam','select public.resident_works($1) w',[S]);ok(!w[0].w.some(x=>x.id===T),'Block B does not');
 await db.query(`update tasks set blocks=null where id=$1`,[T]);
+}
+{ // V19.4: visit before quoting, and how long the job takes
+const req=(await as('kadri',`select public.quote_request_create($1,'Fix gate motor','Front gate motor stops half way.','Repairs and maintenance',null,null,current_date+7,$2::uuid[],null) r`,[S,`{${(await db.query(`select contractor_id from profiles where id=$1`,[ids.ravi])).rows[0].contractor_id}}`]))[0];
+ok(req&&!req.error,'A quote request is sent');
+const Q=(await db.query(`select q.id from quotes q join quote_requests r on r.id=q.request_id where r.title='Fix gate motor'`)).rows[0].id;
+let q=await as('ravi',`select public.cx_quote_visit($1,now()-interval '1 day','x')`,[Q]);ok(q.error,'A visit must be in the future');
+q=await as('ravi',`select public.cx_quote_visit($1,now()+interval '2 days','Need to see the motor and the control board.')`,[Q]);ok(!q.error,'The contractor asks to visit before quoting');
+ok(n(await as('kadri',`select id from notifications where body like '%needs to see Fix gate motor%before quoting. Proposed visit:%'`))===1,'JFM is told, with the proposed time');
+q=await as('ravi',`select public.quote_visit_reply($1,true,null)`,[Q]);ok(q.error,'Only JFM confirms the visit');
+q=await as('kadri',`select public.quote_visit_reply($1,true,'Concierge has the gate key.')`,[Q]);ok(!q.error,'JFM confirms the visit');
+ok(n(await as('ravi',`select id from notifications where body like 'Visit confirmed:%Fix gate motor%'`))===1,'The contractor is told');
+q=await as('ravi',`select public.cx_quote_submit($1,640,'[]'::jsonb,'Replace motor',current_date+30,current_date+5,null,null,'1 day')`,[Q]);ok(!q.error,'After the visit they send the price, when they can start and how long it takes');
+ok(n(await as('kadri',`select id from notifications where body like '%quote for Fix gate motor%£640.00 + VAT, can start%takes 1 day%'`))===1,'JFM sees the price, start and how long');
+const L=(await as('kadri','select public.quote_list($1) l',[S]))[0].l.find(r=>r.title==='Fix gate motor');ok(L.quotes[0].duration==='1 day'&&L.quotes[0].visit_ok===true,'Staff see how long it takes and the confirmed visit');
 }
 console.log(fails?`\n${fails} FAILED`:'\nAll checks passed');process.exit(fails?1:0);

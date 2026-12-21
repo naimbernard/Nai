@@ -224,10 +224,30 @@ export const quotes17 = {
     if (f.valid_until && f.valid_until < day(0)) throw new Error('The quote cannot already have expired.');
     const again = q.status === 'Submitted';
     const data = f.file && f.file.size <= 700e3 ? await new Promise(res => { const x = new FileReader(); x.onload = () => res(x.result); x.onerror = () => res(null); x.readAsDataURL(f.file); }) : null;
-    Object.assign(q, { status: 'Submitted', amount: tot, lines: f.lines ?? [], note: String(f.note ?? '').trim() || null, valid_until: f.valid_until || null, start_by: f.start_by || null, reason: null, submitted_at: new Date().toISOString() });
+    Object.assign(q, { status: 'Submitted', amount: tot, lines: f.lines ?? [], note: String(f.note ?? '').trim() || null, valid_until: f.valid_until || null, start_by: f.start_by || null, duration: String(f.takes ?? '').trim().slice(0, 60) || null, reason: null, submitted_at: new Date().toISOString() });
     if (f.file) Object.assign(q, { file_name: f.file.name, file_path: `${c.id}/quotes/${Date.now()}`, file_data: data });
-    this.cxTell({ building_id: r.building_id, raised_by: r.created_by }, `${c.name} ${again ? 'sent a new' : 'sent'} a quote for ${r.title} (${r.ref}): ${gbp(tot)} + VAT`, false, `/buildings/${r.building_id}`);
+    this.cxTell({ building_id: r.building_id, raised_by: r.created_by }, `${c.name} ${again ? 'sent a new' : 'sent'} a quote for ${r.title} (${r.ref}): ${gbp(tot)} + VAT${f.start_by ? ', can start ' + fd(f.start_by) : ''}${String(f.takes ?? '').trim() ? ', takes ' + String(f.takes).trim() : ''}`, false, `/buildings/${r.building_id}`);
     this.save('quotes'); this.save('notifications'); return this.clone({ ...q, file_data: undefined });
+  },
+  cxQuoteVisit(qid, at, note) {
+    const c = this.cxMe(), q = (this.s.quotes ?? []).find(x => x.id === qid && x.contractor_id === c.id); if (!q) throw new Error('Quote request not found.');
+    const r = this.s.quote_requests.find(x => x.id === q.request_id);
+    if (r.status !== 'Open' || !['Invited', 'Submitted'].includes(q.status)) throw new Error('This quote request is closed.');
+    const t = new Date(at); if (!at || isNaN(+t) || +t < Date.now()) throw new Error('Choose a date and time in the future.');
+    if (+t > Date.now() + 120 * 864e5) throw new Error('Choose a visit within the next 4 months.');
+    Object.assign(q, { visit_at: t.toISOString(), visit_note: String(note ?? '').trim().slice(0, 500) || null, visit_ok: false });
+    const when = t.toLocaleString('en-GB', { weekday: 'short', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+    this.cxTell({ building_id: r.building_id, raised_by: r.created_by }, `${c.name} needs to see ${r.title} (${r.ref}) before quoting. Proposed visit: ${when}${q.visit_note ? '. ' + q.visit_note : ''}`, false, `/buildings/${r.building_id}?tab=quotes`);
+    this.save('quotes'); this.save('notifications'); return this.clone({ ...q, file_data: undefined });
+  },
+  quoteVisitReply(qid, ok, msg) {
+    const q = (this.s.quotes ?? []).find(x => x.id === qid); if (!q) throw new Error('Quote not found.');
+    const r = this.s.quote_requests.find(x => x.id === q.request_id); this.qStaff(r.building_id);
+    if (!q.visit_at) throw new Error('No visit has been proposed.');
+    const bn = this.s.buildings.find(x => x.id === r.building_id)?.name, when = new Date(q.visit_at).toLocaleString('en-GB', { weekday: 'short', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+    if (ok) { q.visit_ok = true; this.cxTellCon(q.contractor_id, `Visit confirmed: ${bn}, ${when}, for ${r.title} (${r.ref})${String(msg ?? '').trim() ? '. ' + msg.trim() : ''}`); }
+    else { if (String(msg ?? '').trim().length < 3) throw new Error('Say what time would suit instead.'); Object.assign(q, { visit_at: null, visit_ok: false }); this.cxTellCon(q.contractor_id, `Please propose another visit time for ${r.title} at ${bn} (${r.ref}): ${msg.trim().slice(0, 200)}`); }
+    this.save('quotes'); this.save('notifications');
   },
   cxQuoteDecline(qid, why) {
     const c = this.cxMe(), q = (this.s.quotes ?? []).find(x => x.id === qid && x.contractor_id === c.id); if (!q) throw new Error('Quote request not found.');

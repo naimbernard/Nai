@@ -104,56 +104,60 @@ do $$ begin
   begin alter publication supabase_realtime add table public.blocks; exception when others then null; end;
 end $$;
 
--- ===== seed.sql =====
--- Demo data, the same fictional buildings and figures as V13. People are created by scripts/demo-users.mjs.
-insert into public.organisations (id, name) values ('00000000-0000-0000-0000-00000000a001', 'JFM Management') on conflict do nothing;
+-- ===== 20261221000033_quote_visits.sql =====
+/* V19.4: contractors can visit before quoting, and say how long the job takes.
+   On a quote request a contractor can either send a price (with when they can start and how long it takes), or say
+   they need to see it first and propose a date and time to visit. JFM is told and can confirm the visit (which can
+   go on the building calendar). Once they have been, they send the price as usual. */
 
-insert into public.clients (id, org_id, name, kind) values
- ('00000000-0000-0000-0000-0000000c0001','00000000-0000-0000-0000-00000000a001','Saffron Square RMC Ltd','Residents management company'),
- ('00000000-0000-0000-0000-0000000c0002','00000000-0000-0000-0000-00000000a001','Northfield Estates','Freeholder'),
- ('00000000-0000-0000-0000-0000000c0003','00000000-0000-0000-0000-00000000a001','Garrick Housing Association','Housing association')
-on conflict do nothing;
+alter table public.quotes add column if not exists duration text check (duration is null or length(duration) <= 60);
 
-with names(i, name, client) as (values
- (0,'Saffron Square','00000000-0000-0000-0000-0000000c0001'),(1,'Spline Place','00000000-0000-0000-0000-0000000c0002'),
- (2,'Beta Road','00000000-0000-0000-0000-0000000c0002'),(3,'Blue Lion Place','00000000-0000-0000-0000-0000000c0002'),
- (4,'Horton Kirby','00000000-0000-0000-0000-0000000c0002'),(5,'Garrick Hendon','00000000-0000-0000-0000-0000000c0003'),
- (6,'Glen Eagle Heights','00000000-0000-0000-0000-0000000c0003'),(7,'Hamilton Court','00000000-0000-0000-0000-0000000c0003'),
- (8,'Park View Estate','00000000-0000-0000-0000-0000000c0003'))
-insert into public.buildings (id, org_id, client_id, name, units_count, reserve, inbox_email)
-select ('00000000-0000-0000-0000-0000000b000' || i)::uuid, '00000000-0000-0000-0000-00000000a001', client::uuid, name,
-       24 + ((i*13+3) % 5) * 8, (24 + ((i*13+3) % 5) * 8) * (900 + i*60),
-       lower(replace(name,' ','')) || '@jfm.example'
-from names on conflict do nothing;
+alter table public.quotes add column if not exists visit_at timestamptz;
 
--- flats
-with sur(k, s) as (select ordinality - 1, s from unnest(array['Hughes','Okafor','Lindqvist','Barros','Nowak','Adeyemi','Castell','Whitlock','Rahman','Fenwick','Marlow','Osei','Draper','Kovacs','Ibarra','Thorne','Mensah','Radley','Suzuki','Pell']) with ordinality s),
-     b as (select id, units_count, (right(id::text,1))::int as i from public.buildings where org_id = '00000000-0000-0000-0000-00000000a001')
-insert into public.units (org_id, building_id, unit, leaseholder, tenant, balance, lease_start, lease_term, ground_rent)
-select '00000000-0000-0000-0000-00000000a001', b.id, n::text,
-       (select s from sur where k = (n*7 + b.i*3) % 20),
-       case when (n + b.i) % 4 = 0 then (select s from sur where k = (n*3 + b.i + 5) % 20) end,
-       case when (n*5 + b.i) % 11 = 0 then 300 + ((n*97 + b.i*41) % 14) * 85 else 0 end,
-       make_date(1985 + ((n*7 + b.i) % 35), 1 + ((n + b.i) % 12), 1),
-       (array[99,125,999,99])[1 + ((n + b.i) % 4)],
-       (array[250,100,0,350])[1 + ((n + b.i) % 4)]
-from b, generate_series(1, b.units_count) n
-on conflict do nothing;
+alter table public.quotes add column if not exists visit_note text check (visit_note is null or length(visit_note) <= 500);
 
-update public.units set leaseholder = 'Patel', tenant = null, balance = 612
- where building_id = '00000000-0000-0000-0000-0000000b0000' and unit = '42';
+alter table public.quotes add column if not exists visit_ok boolean not null default false;
 
-update public.units set leaseholder = 'Okafor', tenant = 'Reed', balance = 0
- where building_id = '00000000-0000-0000-0000-0000000b0000' and unit = '18';
+drop function if exists public.cx_quote_submit(uuid, numeric, jsonb, text, date, date, text, text);
 
--- service charge budget for the year ending 31 March 2027
-with heads(k, head, p) as (values (0,'Cleaning and grounds',.16),(1,'Repairs and maintenance',.22),(2,'Lifts',.09),(3,'Utilities',.14),(4,'Insurance',.18),(5,'Fire and safety',.08),(6,'Management fee',.13)),
-     b as (select id, units_count, (right(id::text,1))::int as i from public.buildings where org_id = '00000000-0000-0000-0000-00000000a001')
-insert into public.budget_lines (org_id, building_id, year_end, heading, budget, actual)
-select '00000000-0000-0000-0000-00000000a001', b.id, date '2027-03-31', heads.head,
-       round(b.units_count*(2100+b.i*90)*heads.p/100)*100,
-       round(round(b.units_count*(2100+b.i*90)*heads.p/100)*100 * (.6 + ((b.i + heads.k*3) % 6)*.1) / 10) * 10
-from b, heads on conflict do nothing;
+create or replace function public.cx_quote_submit(q uuid, amt numeric, items jsonb, msg text, valid date, start_on date, fname text, fpath text, takes text default null)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare x public.quotes; r public.quote_requests; tot numeric; cn text; again boolean;
+begin
+  select * into x from public.quotes where id = q and contractor_id = public.my_contractor() for update;
+  if x.id is null then raise exception 'Quote request not found.'; end if;
+  select * into r from public.quote_requests where id = x.request_id;
+  if r.status <> 'Open' then raise exception 'This quote request is closed.'; end if;
+  if x.status not in ('Invited', 'Submitted', 'Declined') then raise exception 'JFM has already decided on this quote.'; end if;
+  tot := public.quote_lines_ok(coalesce(items, '[]'::jsonb));
+  tot := coalesce(tot, round(amt, 2));
+  if coalesce(tot, 0) <= 0 then raise exception 'Enter your price.'; end if;
+  if valid is not null and valid < current_date then raise exception 'The quote cannot already have expired.'; end if;
+  if fpath is not null and split_part(fpath, '/', 1) <> public.my_contractor()::text then raise exception 'Upload the quote first.'; end if;
+  again := x.status = 'Submitted';
+  update public.quotes set status = 'Submitted', amount = tot, lines = coalesce(items, '[]'::jsonb), note = nullif(left(trim(coalesce(msg, '')), 1000), ''), valid_until = valid, start_by = start_on, duration = nullif(left(trim(coalesce(takes, '')), 60), ''),
+    file_name = coalesce(nullif(trim(fname), ''), file_name), file_path = coalesce(fpath, file_path), reason = null, submitted_at = now() where id = q returning * into x;
+  select name into cn from public.contractors where id = x.contractor_id;
+  perform public.cx_tell(r.building_id, r.created_by, format('%s %s a quote for %s (%s): %s + VAT%s%s', cn, case when again then 'sent a new' else 'sent' end, r.title, r.ref, to_char(tot, 'FM£999,999,990.00'), coalesce(', can start ' || to_char(start_on, 'DD Mon'), ''), coalesce(', takes ' || nullif(trim(takes), ''), '')), false, '/buildings/' || r.building_id);
+  return to_jsonb(x);
+end $$;
+
+/* The contractor needs to see it first: propose a date and time to visit. */
+create or replace function public.cx_quote_visit(q uuid, at_ timestamptz, msg text) returns jsonb language plpgsql security definer set search_path = public as $$
+declare x public.quotes; r public.quote_requests; cn text;
+begin
+  select * into x from public.quotes where id = q and contractor_id = public.my_contractor() for update;
+  if x.id is null then raise exception 'Quote request not found.'; end if;
+  select * into r from public.quote_requests where id = x.request_id;
+  if r.status <> 'Open' or x.status not in ('Invited','Submitted') then raise exception 'This quote request is closed.'; end if;
+  if at_ is null or at_ < now() then raise exception 'Choose a date and time in the future.'; end if;
+  if at_ > now() + interval '120 days' then raise exception 'Choose a visit within the next 4 months.'; end if;
+  update public.quotes set visit_at = at_, visit_note = nullif(left(trim(coalesce(msg, '')), 500), ''), visit_ok = false where id = q returning * into x;
+  select name into cn from public.contractors where id = x.contractor_id;
+  perform public.cx_tell(r.building_id, r.created_by, format('%s needs to see %s (%s) before quoting. Proposed visit: %s%s', cn, r.title, r.ref,
+    to_char(at_ at time zone 'Europe/London', 'Dy DD Mon, HH24:MI'), coalesce('. ' || nullif(trim(msg), ''), '')), false, '/buildings/' || r.building_id || '?tab=quotes');
+  return to_jsonb(x);
+end $$;
 
 commit;
 select 'Part 32 of 35 done' as result;
