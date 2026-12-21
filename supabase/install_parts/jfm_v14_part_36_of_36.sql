@@ -2,6 +2,34 @@
 -- When it works, the result shows: Part 36 of 36 done
 begin;
 
+insert into public.contracts (org_id, building_id, contractor_id, service, ref, heading, start_date, end_date, renewal, notice_days, annual_value, contact_name, contact_phone, contact_email, notes)
+select b.org_id, b.id, k.id, 'Buildings insurance policy', 'AV-' || (480100 + (right(b.id::text,1))::int * 731)::text, 'Insurance',
+       coalesce(cp.due, current_date + 120) - 365, coalesce(cp.due, current_date + 120), 'Fixed term', 60, round(b.units_count * 310 * (1 + (right(b.id::text,1))::int * 0.03)),
+       'Hollis Broking, Sam Carter', '020 7946 0190', 'renewals@hollisbroking.example', 'Placed through Hollis Broking. Reinstatement value checked at last renewal.'
+from public.buildings b join public.contractors k on k.org_id = b.org_id and k.name = 'Aviva Insurance'
+left join public.compliance cp on cp.building_id = b.id and cp.item = 'Buildings insurance renewal'
+where b.org_id = '00000000-0000-0000-0000-00000000a001' and not exists (select 1 from public.contracts x where x.building_id = b.id and x.service = 'Buildings insurance policy');
+
+update public.compliance cp set contract_id = ct.id from public.contracts ct
+where ct.building_id = cp.building_id and cp.item = 'Buildings insurance renewal' and ct.service = 'Buildings insurance policy' and cp.contract_id is null;
+
+-- V14.1: a few invoices waiting for a decision, so Approvals has work in it (fictional)
+alter table public.invoices disable trigger user;
+
+with b as (select id, org_id, (right(id::text,1))::int as i from public.buildings where org_id = '00000000-0000-0000-0000-00000000a001'),
+     a(k, supplier, heading, descr, amount, days, big) as (values
+  (0, 'Brightside Cleaning', 'Cleaning and grounds', 'Communal cleaning, December', 1200, 3, false),
+  (1, 'ClearFlow Drainage', 'Repairs and maintenance', 'Gully clearance after the storm', 465, 2, false),
+  (2, 'Northway Lifts', 'Lifts', 'Lift car door replacement, both doors', 7850, 4, true))
+insert into public.invoices (org_id, building_id, supplier, contractor_id, heading, description, amount, date, status, approver_id, inv_no, created_at)
+select b.org_id, b.id, a.supplier, k.id, a.heading, a.descr, a.amount + b.i * 20, current_date - a.days, 'Awaiting approval',
+       case when a.big then (select id from public.profiles where role = 'ceo' and org_id = b.org_id limit 1) end,
+       upper(left(regexp_replace(a.supplier, '[^A-Za-z]', '', 'g'), 3)) || '-' || (3100 + b.i * 41 + a.k * 7)::text, now() - make_interval(days => a.days)
+from b cross join a left join public.contractors k on k.name = a.supplier and k.org_id = b.org_id
+where (not a.big or b.i = 0) and not exists (select 1 from public.invoices x where x.building_id = b.id and x.description = a.descr);
+
+alter table public.invoices enable trigger user;
+
 -- V14.3: contractor records: contact, cover, health and safety, certificates and workers (all fictional)
 update public.contractors c set
   details = jsonb_build_object('contact', d.contact, 'address', d.addr, 'areas', d.areas,

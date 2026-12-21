@@ -25,19 +25,75 @@ import { raiseOrder } from '../../shared/raise-order.component';
 import { editInvoice } from '../../shared/invoice-edit.component';
 import { Decisions } from '../../shared/decisions';
 import { SchedulesComponent } from './schedules.component';
+import { ResidentComponent } from './resident.component';
+import { payRef } from '../../shared/bank';
 import { worksOrderPdf } from '../../shared/works-order-pdf';
 @Component({
   selector: 'app-accounts',
   imports: [FormsModule, IonList, IonItem, IonLabel, IonButton, IonInput, IonSelect, IonSelectOption, IonTextarea, SchedulesComponent, DemandsComponent, YearEndComponent, LedgerComponent, CommercialComponent, RouterLink],
   template: `
   <div class="tiles">
-    <div class="tile"><span>Annual budget</span><b>{{ money(cur().bud) }}</b></div>
-    <div class="tile"><span>Spent to date</span><b>{{ money(cur().act) }}</b></div>
-    <div class="tile"><span>Committed on orders</span><b>{{ money(committed()) }}</b></div>
-    <div class="tile" [class.alert]="arrears()"><span>Arrears</span><b>{{ money(arrears()) }}</b></div>
-    <div class="tile"><span>Reserve fund</span><b>{{ money(b().reserve) }}</b></div>
-    <div class="tile"><span>Asked for Direct Debit</span><b>{{ ddUnits().length }} of {{ units().length }}</b></div>
+    @for (t of tileList(); track t.k) {
+      <button class="tile tap" [class.alert]="t.alert" [class.sel]="panel() === t.k" (click)="openPanel(t.k)" [attr.aria-expanded]="panel() === t.k"><span>{{ t.label }}</span><b>{{ t.value }}</b><em>{{ panel() === t.k ? 'Close ▴' : t.hint + ' ▾' }}</em></button>
+    }
   </div>
+  @if (panel(); as P) {
+    <div class="card-pad tpanel">
+      @switch (P) {
+        @case ('arrears') {
+          <div class="row-head"><h2>Arrears: {{ money(arrears()) }} across {{ owing().length }} flat{{ owing().length === 1 ? '' : 's' }}</h2><div class="actions" style="margin:0"><ion-button size="small" fill="outline" (click)="arrearsExcel()">Arrears, Excel</ion-button><button class="xb" (click)="panel.set(null)" aria-label="Close">✕</button></div></div>
+          <p class="small muted">Oldest first by what is unpaid. Account number is the flat's unit code; the payment reference is what they quote on a standing order. Tap a flat for its full account and statement.</p>
+          <div class="tablewrap"><table class="at">
+            <thead><tr><th>Flat</th><th>Account no.</th><th>Payment reference</th><th>Leaseholder</th><th>Contact</th><th>Unpaid since</th><th class="n">Owes</th><th></th></tr></thead>
+            <tbody>@for (r of arrearsRows(); track r.u.id) {
+              <tr [class.late]="r.days > 30">
+                <td><b>{{ r.u.unit }}</b></td><td><code>{{ r.u.unit_code || 'Not set' }}</code></td>
+                <td><code>{{ r.ref }}</code> <button class="cp" (click)="copy(r.ref)" [attr.aria-label]="'Copy ' + r.ref">Copy</button></td>
+                <td>{{ r.u.leaseholder || 'No leaseholder' }}</td>
+                <td class="small">@if (r.u.details?.lh_phone) { <a [href]="'tel:' + r.u.details.lh_phone">{{ r.u.details.lh_phone }}</a><br> }@if (r.u.details?.lh_email) { <a [href]="'mailto:' + r.u.details.lh_email">{{ r.u.details.lh_email }}</a> }@if (!r.u.details?.lh_phone && !r.u.details?.lh_email) { <span class="muted">None held</span> }</td>
+                <td>@if (r.due) { {{ fmtDate(r.due) }}<div class="small" [class.bad]="r.days > 0">{{ r.days > 0 ? r.days + ' days overdue' : r.days === 0 ? 'Due today' : 'Due in ' + (-r.days) + ' days' }}</div> } @else { <span class="muted small">Before the platform</span> }</td>
+                <td class="n bad"><b>{{ money(r.u.balance) }}</b></td>
+                <td><ion-button size="small" fill="outline" (click)="openFlat(r.u)">Open account</ion-button></td>
+              </tr>
+            } @empty { <tr><td colspan="8" class="muted">Nobody owes anything.</td></tr> }</tbody>
+          </table></div>
+        }
+        @case ('spent') {
+          <div class="row-head"><h2>Spent to date: {{ money(cur().act) }}</h2><button class="xb" (click)="panel.set(null)" aria-label="Close">✕</button></div>
+          <p class="small muted">Approved and paid invoices this service charge year, newest first. Tap a heading in the table below for the breakdown by heading.</p>
+          <div class="tablewrap"><table class="at"><thead><tr><th>Date</th><th>Invoice no.</th><th>Supplier</th><th>Heading</th><th>Works order</th><th class="n">Amount</th><th>Status</th></tr></thead>
+            <tbody>@for (v of spentRows(); track v.id) { <tr><td>{{ fmtDate(v.date) }}</td><td>{{ v.inv_no || 'Not given' }}</td><td>{{ v.supplier }}</td><td>{{ v.splits?.length ? 'Split' : v.heading }}</td><td>{{ v.po_id ? poRef(v.po_id) : 'None' }}</td><td class="n">{{ money2(+v.amount) }}</td><td>{{ v.status === 'Paid' ? 'Paid ' + fmtDate(v.paid_on ?? '') : 'Approved, not paid' }}</td></tr> }
+              @empty { <tr><td colspan="7" class="muted">No approved invoices this year yet.</td></tr> }</tbody></table></div>
+        }
+        @case ('committed') {
+          <div class="row-head"><h2>Committed on orders: {{ money(committed()) }}</h2><button class="xb" (click)="panel.set(null)" aria-label="Close">✕</button></div>
+          <p class="small muted">Works orders issued and not yet invoiced. Tap one to see it in Purchase orders.</p>
+          <div class="tablewrap"><table class="at"><thead><tr><th>Order</th><th>Contractor</th><th>Job</th><th>Heading</th><th>Needed by</th><th>Contractor's status</th><th class="n">Amount</th></tr></thead>
+            <tbody>@for (p of openOrders(); track p.id) { <tr class="tapr" (click)="toOrder(p.id)"><td><b>{{ p.ref }}</b></td><td>{{ conName(p.contractor_id) }}</td><td>{{ p.scope }}</td><td>{{ p.heading }}</td><td [class.bad]="p.needed_by && p.needed_by < today()">{{ p.needed_by ? fmtDate(p.needed_by) : 'Not given' }}</td><td>{{ $any(p).cx_status || 'New' }}</td><td class="n">{{ money2(+p.amount) }}</td></tr> }
+              @empty { <tr><td colspan="7" class="muted">No open orders.</td></tr> }</tbody></table></div>
+        }
+        @case ('budget') {
+          <div class="row-head"><h2>Annual budget: {{ money(cur().bud) }}</h2><button class="xb" (click)="panel.set(null)" aria-label="Close">✕</button></div>
+          <p class="small muted">This year by heading. The full table with schedules is in Service charge accounts below.</p>
+          <div class="tablewrap"><table class="at"><thead><tr><th>Heading</th><th class="n">Budget</th><th class="n">Spent</th><th class="n">Left</th><th class="n">Used</th></tr></thead>
+            <tbody>@for (h of budgetRows(); track h.id) { <tr><td>{{ label(h) }}</td><td class="n">{{ money(h.budget) }}</td><td class="n">{{ money(h.actual) }}</td><td class="n" [class.bad]="h.budget - h.actual < 0">{{ money(h.budget - h.actual) }}</td><td class="n" [class.bad]="h.actual > h.budget">{{ h.budget ? round(h.actual / h.budget * 100) + '%' : '' }}</td></tr> }</tbody></table></div>
+        }
+        @case ('reserve') {
+          <div class="row-head"><h2>Reserve fund: {{ money(b().reserve) }}</h2><button class="xb" (click)="panel.set(null)" aria-label="Close">✕</button></div>
+          <p class="small muted">Money set aside for major works. This year's contributions in the budget:</p>
+          <div class="tablewrap"><table class="at"><thead><tr><th>Contribution</th><th class="n">This year</th></tr></thead>
+            <tbody>@for (h of reserveRows(); track h.id) { <tr><td>{{ label(h) }}</td><td class="n">{{ money(h.budget) }}</td></tr> } @empty { <tr><td colspan="2" class="muted">No reserve contribution in this year's budget.</td></tr> }</tbody></table></div>
+          <p class="small">For every movement into and out of the reserve fund, open the Ledger below and choose Reserve fund.</p>
+        }
+        @case ('dd') {
+          <div class="row-head"><h2>Asked for Direct Debit: {{ ddUnits().length }} of {{ units().length }}</h2><button class="xb" (click)="panel.set(null)" aria-label="Close">✕</button></div>
+          <div class="tablewrap"><table class="at"><thead><tr><th>Flat</th><th>Account no.</th><th>Leaseholder</th><th>Contact</th><th>Asked on</th><th></th></tr></thead>
+            <tbody>@for (u of ddUnits(); track u.id) { <tr><td><b>{{ u.unit }}</b></td><td><code>{{ u.unit_code || 'Not set' }}</code></td><td>{{ u.leaseholder }}</td><td class="small">{{ u.details?.lh_email || u.details?.lh_phone || '' }}</td><td>{{ fmtDate(u.wants_dd!.slice(0, 10)) }}</td><td><ion-button size="small" fill="outline" (click)="openFlat(u)">Open account</ion-button></td></tr> }
+              @empty { <tr><td colspan="6" class="muted">Nobody has asked yet.</td></tr> }</tbody></table></div>
+        }
+      }
+    </div>
+  }
 
   <div class="card-pad">
     <div class="row-head"><h2>Service charge accounts</h2><ion-button size="small" (click)="excel()">Download accounts, Excel</ion-button></div>
@@ -215,7 +271,13 @@ import { worksOrderPdf } from '../../shared/works-order-pdf';
       @empty { <ion-item><ion-label class="muted">Nobody has asked yet.</ion-label></ion-item> }
     </ion-list>
   </div>`,
-  styles: [`.consearch { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin: 8px 0; } .dist { margin-left: 8px; font-size: 12px; font-weight: 600; color: var(--accent); background: var(--accent-soft); border-radius: 999px; padding: 2px 8px; } .sch td { background: var(--accent-soft); font-size: 13px; padding-top: 10px; } .code { font: 600 11px var(--body); color: var(--muted); margin-right: 6px; } .pill { margin-left: 6px; font-size: 11px; }
+  styles: [`.tile.tap { text-align: left; font: inherit; color: inherit; cursor: pointer; display: flex; flex-direction: column; gap: 2px; transition: border-color .15s, box-shadow .15s; }
+    .tile.tap:hover { border-color: var(--brand); } .tile.tap.sel { border-color: var(--brand); box-shadow: 0 0 0 2px var(--brand) inset; } .tile.tap em { font-style: normal; font-size: 12px; color: var(--accent); font-weight: 600; margin-top: 4px; }
+    .tpanel { border: 1.5px solid var(--brand); } .xb { border: 0; background: transparent; font-size: 18px; cursor: pointer; color: inherit; min-width: 40px; min-height: 40px; border-radius: 8px; } .xb:hover { background: var(--accent-soft); }
+    table.at { width: 100%; border-collapse: collapse; font-size: 13.5px; } table.at th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 600; padding: 6px; border-bottom: 1px solid var(--line); } table.at td { padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    table.at tr.late td:first-child { box-shadow: inset 3px 0 0 var(--crit); } table.at code { font: 600 12.5px ui-monospace, monospace; background: var(--accent-soft); padding: 2px 6px; border-radius: 5px; }
+    .cp { border: 1px solid var(--line); background: transparent; border-radius: 6px; font-size: 11.5px; padding: 2px 6px; cursor: pointer; color: inherit; } tr.tapr { cursor: pointer; } tr.tapr:hover td { background: var(--accent-soft); }
+    .consearch { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin: 8px 0; } .dist { margin-left: 8px; font-size: 12px; font-weight: 600; color: var(--accent); background: var(--accent-soft); border-radius: 999px; padding: 2px 8px; } .sch td { background: var(--accent-soft); font-size: 13px; padding-top: 10px; } .code { font: 600 11px var(--body); color: var(--muted); margin-right: 6px; } .pill { margin-left: 6px; font-size: 11px; }
     .part { display: inline-block; background: var(--accent-soft); border-radius: 999px; padding: 2px 9px; margin: 2px 4px 2px 0; font-size: 12px; } .amended { color: var(--warn); } .nopo { color: var(--crit); font-weight: 600; }
     .chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0; } .chip { border: 1px solid var(--ion-color-light-shade); background: none; border-radius: 999px; padding: 4px 10px; font: inherit; font-size: 13px; color: var(--ion-text-color); cursor: pointer; }
     .chip.on { background: var(--ion-color-primary); color: var(--ion-color-primary-contrast); border-color: var(--ion-color-primary); } .tiles.three { margin: 8px 0 12px; }
@@ -293,6 +355,39 @@ export class AccountsComponent implements OnDestroy {
   readonly openPos = computed(() => this.pos().filter(p => p.status === 'Issued'));
   readonly committed = computed(() => this.pos().filter(p => p.status === 'Issued').reduce((s, p) => s + +p.amount, 0));
   readonly owing = computed(() => this.units().filter(u => u.balance > 0).sort((a, z) => z.balance - a.balance));
+  /** V19.7: every tile on Accounts opens its detail. */
+  readonly panel = signal<string | null>(null);
+  readonly demands = signal<any[]>([]);
+  readonly tileList = computed(() => [
+    { k: 'budget', label: 'Annual budget', value: money(this.cur().bud), hint: 'By heading', alert: false },
+    { k: 'spent', label: 'Spent to date', value: money(this.cur().act), hint: `${this.spentRows().length} invoices`, alert: false },
+    { k: 'committed', label: 'Committed on orders', value: money(this.committed()), hint: `${this.openOrders().length} open orders`, alert: false },
+    { k: 'arrears', label: 'Arrears', value: money(this.arrears()), hint: `${this.owing().length} flats, accounts and due dates`, alert: this.arrears() > 0 },
+    { k: 'reserve', label: 'Reserve fund', value: money(this.b().reserve), hint: 'Contributions', alert: false },
+    { k: 'dd', label: 'Asked for Direct Debit', value: `${this.ddUnits().length} of ${this.units().length}`, hint: 'Who asked', alert: false }]);
+  readonly spentRows = computed(() => this.invoices().filter(v => ['Approved', 'Paid'].includes(v.status) && yearEndOf(v.date, yeMonth(this.b())) === this.thisYear).sort((a, z) => z.date.localeCompare(a.date)));
+  readonly openOrders = computed(() => this.pos().filter(p => p.status === 'Issued').sort((a, z) => String(a.needed_by ?? '9').localeCompare(String(z.needed_by ?? '9'))));
+  readonly budgetRows = computed(() => this.budget().filter(h => h.year_end === this.thisYear && !h.reserve).sort((a, z) => z.budget - a.budget));
+  readonly reserveRows = computed(() => this.budget().filter(h => h.year_end === this.thisYear && h.reserve));
+  /** Each flat in arrears with its account number, payment reference and the due date of the oldest demand still unpaid. */
+  readonly arrearsRows = computed(() => this.owing().map(u => {
+    const D = this.demands().filter(d => d.unit_id === u.id && d.status === 'Issued' && +d.amount > 0).sort((a, z) => z.due_date.localeCompare(a.due_date));
+    let left = u.balance, due: string | null = null; for (const d of D) { due = d.due_date; left -= +d.amount; if (left <= 0.005) break; }
+    const days = due ? Math.round((Date.parse(today() + 'T12:00:00Z') - Date.parse(due + 'T12:00:00Z')) / 864e5) : 0;
+    return { u, ref: payRef(this.b(), u), due, days };
+  }).sort((a, z) => (z.due ? z.days : -1e6) - (a.due ? a.days : -1e6) || z.u.balance - a.u.balance));
+  round = Math.round;
+  async openPanel(k: string) {
+    this.panel.set(this.panel() === k ? null : k);
+    if (k === 'arrears' && this.panel()) this.demands.set(await this.api.demands(this.b().id).catch(() => []));
+  }
+  async openFlat(u: Unit) { const m = await this.modal.create({ component: ResidentComponent, componentProps: { building: this.b(), unit: u, budget: this.budget() } }); await m.present(); }
+  async copy(t: string) { try { await navigator.clipboard.writeText(t); this.ui.say(`Copied ${t}`); } catch { this.ui.say(t); } }
+  toOrder(id: string) { this.year.set(this.thisYear); setTimeout(() => spotlight(id)); }
+  async arrearsExcel() {
+    await styledExcel(`Arrears_${fileSafe(this.b().name)}_${today()}`, this.session.label(), [{ name: 'Arrears', title: `Arrears, ${this.b().name}, ${fmtDate(today())}`, head: ['Flat', 'Account no.', 'Payment reference', 'Leaseholder', 'Phone', 'Email', 'Unpaid since', 'Days overdue', 'Owes'], money: [8], total: true,
+      rows: this.arrearsRows().map(r => [r.u.unit, r.u.unit_code ?? '', r.ref, r.u.leaseholder ?? '', r.u.details?.lh_phone ?? '', r.u.details?.lh_email ?? '', r.due ?? '', r.due ? Math.max(0, r.days) : '', +r.u.balance]) }] as any);
+  }
   readonly arrears = computed(() => this.owing().reduce((s, u) => s + u.balance, 0));
   readonly approvers = computed(() => this.people().filter(p => p.role === 'ceo' || p.role === 'senior'));
   readonly openTasks = computed(() => this.tasks().filter(t => t.stage < 4));
@@ -440,15 +535,36 @@ export class AccountsComponent implements OnDestroy {
     await raiseOrder(this.modal, { buildingId: this.b().id, taskId, scope: t?.title ?? '', heading: t?.category === 'Safety' ? 'Fire and safety' : 'Repairs and maintenance', source: t ? 'For work: ' + t.title : undefined });
     this.load();
   }
-  excel() {
-    const y = this.year(), yr = 'Year to ' + fmtDate(y), inv = this.yInv(), po = this.yPo();
-    styledExcel(`Accounts_${fileSafe(this.b().name)}_${y}`, this.session.label(), [
-      { name: 'Summary', title: `${this.b().name}, ${yr}`, head: ['Item', 'Amount'], money: [1], rows: [['Budget', this.sel().bud], [this.live() ? 'Spent to date' : 'Actual spend', this.sel().act], [this.live() ? 'Left to spend' : this.sel().bud >= this.sel().act ? 'Surplus' : 'Deficit', this.sel().bud - this.sel().act], ['Committed on orders', this.committed()], ['Arrears today', this.arrears()], ['Reserve fund', +this.b().reserve], ['Flats asking for Direct Debit', this.ddUnits().length]] },
-      { name: 'Budget', title: `Service charge budget, ${yr}`, head: ['Heading', 'Budget', 'Actual', 'Variance', 'Status'], money: [1, 2, 3], total: true, rows: this.groups().flatMap(g => g.lines).map(h => [this.label(h), +h.budget, +h.actual, +h.budget - +h.actual, h.actual > h.budget ? 'Over budget' : 'Under budget']) },
-      { name: 'Invoices', title: `Supplier invoices, ${yr}`, head: ['Date', 'Supplier', 'Heading and schedule', 'Description', 'Amount', 'Status', 'Order', 'Entered by', 'Decided by', 'Paid on', 'Amended'], money: [4], total: true, rows: inv.map(v => [v.date, v.supplier, invParts(v).map(p => `${p.heading}${p.schedule ? ' (' + p.schedule + ')' : ''} ${m2(p.amount)}`).join('; '), v.description ?? '', +v.amount, v.status === 'Approved' ? 'Approved, not paid' : v.status, v.po_id ? this.poRef(v.po_id) : '', this.name(v.requested_by), v.decided_by ? this.name(v.decided_by) : '', v.paid_on ?? '', (v.amend_log ?? []).map(a => `${this.stamp(a.at)} ${this.name(a.by)}: ${a.note}`).join('; ')]) },
-      { name: 'Purchase orders', title: `Purchase orders, ${yr}`, head: ['Order', 'Raised', 'Contractor', 'Scope', 'Heading', 'Amount (net)', 'Status', 'Raised by', 'Authorised by'], money: [5], total: true, rows: po.map(p => [p.ref, p.created_at.slice(0, 10), this.conName(p.contractor_id), p.scope, p.heading, +p.amount, p.status, this.name(p.raised_by), p.decided_by ? this.name(p.decided_by) : '']) },
-      { name: 'Arrears', title: 'Arrears today', head: ['Flat', 'Leaseholder', 'Balance'], money: [2], total: true, rows: this.owing().map(u => [u.unit, u.leaseholder, +u.balance]) },
-      { name: 'Direct Debit', title: 'Leaseholders asking for Direct Debit', head: ['Flat', 'Leaseholder', 'Asked on'], rows: this.ddUnits().map(u => [u.unit, u.leaseholder, u.wants_dd!.slice(0, 10)]) },
+  /** V19.7: the accounts workbook with every detail: who, when, references, contacts, schedules, funds, lines and the trail. */
+  async excel() {
+    const y = this.year(), yr = 'Year to ' + fmtDate(y), inv = this.yInv(), po = this.yPo(), B = this.b(), bank = this.bankAcc(), ye = yeMonth(B);
+    if (!this.demands().length) this.demands.set(await this.api.demands(B.id).catch(() => []));
+    const start = (() => { const d = new Date(y + 'T12:00:00Z'); d.setUTCFullYear(d.getUTCFullYear() - 1); d.setUTCDate(d.getUTCDate() + 1); return d.toISOString().slice(0, 10); })();
+    const sch = (id?: string | null) => { const x = this.schedules().find(k => k.id === id); return x ? `Schedule ${x.no} ${x.name}` : ''; };
+    const invOf = (poId: string) => this.invoices().filter(v => v.po_id === poId);
+    const task = (id: string | null) => id ? this.tasks().find(t => t.id === id)?.title ?? '' : '';
+    const sum = (L: Invoice[]) => L.reduce((n, v) => n + +v.amount, 0);
+    const lines = this.groups().flatMap(g => g.lines);
+    const comOn = (h: BudgetLine) => po.filter(p => p.status === 'Issued' && p.heading === h.heading).reduce((n, p) => n + +p.amount, 0);
+    const flats = this.units().length || 1;
+    styledExcel(`Accounts_${fileSafe(B.name)}_${y}`, this.session.label(), [
+      { name: 'Summary', title: `${B.name}, ${yr}`, head: ['Item', 'Amount'], money: [1], rows: [['Budget', this.sel().bud], [this.live() ? 'Spent to date' : 'Actual spend', this.sel().act], [this.live() ? 'Left to spend' : this.sel().bud >= this.sel().act ? 'Surplus' : 'Deficit', this.sel().bud - this.sel().act], ['Committed on orders', this.committed()], ['Arrears today', this.arrears()], ['Reserve fund', +B.reserve], ['Flats asking for Direct Debit', this.ddUnits().length],
+        ['Invoices waiting for approval', sum(inv.filter(v => v.status === 'Awaiting approval'))], ['Invoices approved, not paid', sum(inv.filter(v => v.status === 'Approved'))], ['Invoices paid', sum(inv.filter(v => v.status === 'Paid'))], ['Invoices rejected', sum(inv.filter(v => v.status === 'Rejected'))]] },
+      { name: 'Building', title: `${B.name}: details`, head: ['Detail', 'Value'], rows: [['Building', B.name], ['Address', (B as any).site?.address ?? (B as any).address ?? ''], ['Service charge year', `${fmtDate(start)} to ${fmtDate(y)}`], ['Year end month (set by the lease)', String(ye)], ['Flats', String(this.units().length)],
+        ['Lead', this.name(B.lead_id)], ['Bank', bank?.bank ?? ''], ['Account name', bank?.account_name ?? ''], ['Sort code', bank?.sort_code ?? ''], ['Account number', bank?.account_no ?? ''], ['Downloaded by', this.session.label()], ['Downloaded at', new Date().toLocaleString('en-GB')],
+        ['Invoices in the year', String(inv.length)], ['Works orders in the year', String(po.length)], ['Flats in arrears', String(this.owing().length)]] },
+      { name: 'Budget', title: `Service charge budget, ${yr}`, head: ['Heading', 'Budget', 'Actual', 'Variance', 'Status'], money: [1, 2, 3], total: true, rows: lines.map(h => [this.label(h), +h.budget, +h.actual, +h.budget - +h.actual, h.actual > h.budget ? 'Over budget' : 'Under budget']) },
+      { name: 'Budget detail', title: `Budget by schedule and heading, ${yr}`, head: ['Schedule', 'Code', 'Group', 'Heading', 'Reserve contribution', 'Budget', 'Actual', 'Committed on open orders', 'Left after orders', 'Used %', 'Budget per flat', 'Status'], money: [5, 6, 7, 8, 10], total: true,
+        rows: lines.map(h => { const c = comOn(h); return [sch(h.schedule_id), h.code ?? '', h.grp ?? '', h.heading, h.reserve ? 'Yes' : 'No', +h.budget, +h.actual, c, +h.budget - +h.actual - c, h.budget ? Math.round(h.actual / h.budget * 100) : '', Math.round(+h.budget / flats * 100) / 100, h.actual > h.budget ? 'Over budget' : h.actual + c > h.budget ? 'Over once orders are invoiced' : 'Within budget']; }) },
+      { name: 'Invoices', title: `Supplier invoices, ${yr}`, head: ['Date', 'Invoice no.', 'Supplier', 'Heading and schedule', 'Description', 'Amount (net)', 'Paid from', 'Status', 'Works order', 'Order job', 'Retrospective order', 'From contractor portal', 'File', 'Entered by', 'Entered at', 'Approver', 'Decided by', 'Decided at', 'Reason', 'Paid on', 'Amended', 'Amendment trail'], money: [5], total: true,
+        rows: inv.map(v => { const o = v.po_id ? this.poOf(v.po_id) : null; return [v.date, v.inv_no ?? '', v.supplier, invParts(v).map(p => `${p.heading}${p.schedule ? ' (' + p.schedule + ')' : ''} ${m2(p.amount)}`).join('; '), v.description ?? '', +v.amount, v.fund === 'RF' ? 'Reserve fund' : 'Service charge', v.status === 'Approved' ? 'Approved, not paid' : v.status, o?.ref ?? '', o?.scope ?? '', o?.retro ? 'Yes' : '', v.from_contractor ? 'Yes' : '', v.file_name ?? '', this.name(v.requested_by), (v.created_at ?? '').slice(0, 16).replace('T', ' '), v.approver_id ? this.name(v.approver_id) : '', v.decided_by ? this.name(v.decided_by) : '', (v.decided_at ?? '').slice(0, 16).replace('T', ' '), v.reason ?? '', v.paid_on ?? '', v.amended_at ? `${fmtDate(v.amended_at.slice(0, 10))} by ${this.name(v.amended_by ?? null)}: ${v.amend_note ?? ''}` : '', (v.amend_log ?? []).map((a: any) => `${(a.at ?? '').slice(0, 10)} ${a.by_name ?? ''} ${a.note ?? ''}`).join(' | ')]; }) },
+      { name: 'Purchase orders', title: `Purchase orders, ${yr}`, head: ['Order', 'Raised', 'Contractor', 'Job', 'Work', 'Heading', 'Schedule', 'Items', 'Amount (net)', 'VAT 20%', 'Total', 'Needed by', 'Quote ref', 'Status', 'Contractor status', 'Progress %', 'Raised by', 'Authorised by', 'Authorised at', 'Reason', 'Retrospective', 'Invoices against it', 'Invoiced (net)', 'Left to invoice'], money: [8, 9, 10, 22, 23], total: true,
+        rows: po.map(p => { const I = invOf(p.id), done = sum(I.filter(v => v.status !== 'Rejected')); return [p.ref, p.created_at.slice(0, 10), this.conName(p.contractor_id), p.scope, task(p.task_id), p.heading, p.schedule ?? '', (p.lines ?? []).map(l => `${l.d} ${l.qty} x ${m2(+l.price)}`).join('; '), +p.amount, Math.round(+p.amount * 20) / 100, Math.round(+p.amount * 120) / 100, p.needed_by ?? '', p.quote_ref ?? '', p.status, p.cx_status ?? '', p.cx_pct ?? '', this.name(p.raised_by), p.decided_by ? this.name(p.decided_by) : '', (p.decided_at ?? '').slice(0, 16).replace('T', ' '), p.reason ?? '', p.retro ? 'Yes' : '', I.map(v => v.inv_no || v.supplier).join(', '), done, Math.max(0, +p.amount - done)]; }) },
+      { name: 'Arrears', title: `Arrears on ${fmtDate(today())}`, head: ['Flat', 'Account no.', 'Payment reference', 'Leaseholder', 'Phone', 'Email', 'Correspondence address', 'Unpaid since', 'Days overdue', 'Asked for Direct Debit', 'Balance'], money: [10], total: true,
+        rows: this.arrearsRows().map(r => [r.u.unit, r.u.unit_code ?? '', r.ref, r.u.leaseholder ?? '', r.u.details?.lh_phone ?? '', r.u.details?.lh_email ?? '', (r.u.details as any)?.lh_addr ?? '', r.due ?? 'Before the platform', r.due ? Math.max(0, r.days) : '', r.u.wants_dd ? 'Yes' : '', +r.u.balance]) },
+      { name: 'Flats', title: `Every flat, ${B.name}`, head: ['Flat', 'Account no.', 'Payment reference', 'Leaseholder', 'Phone', 'Email', 'Tenant', 'Tenant phone', 'Tenant email', 'Lease start', 'Lease term (years)', 'Ground rent', 'Direct Debit asked', 'Balance'], money: [11, 13], total: true,
+        rows: this.units().slice().sort((a, z) => a.unit.localeCompare(z.unit, undefined, { numeric: true })).map(u => [u.unit, u.unit_code ?? '', payRef(B, u), u.leaseholder ?? '', u.details?.lh_phone ?? '', u.details?.lh_email ?? '', u.tenant ?? '', u.details?.t_phone ?? '', u.details?.t_email ?? '', u.lease_start ?? '', u.lease_term ?? '', u.ground_rent ?? '', u.wants_dd ? u.wants_dd.slice(0, 10) : '', +u.balance]) },
+      { name: 'Direct Debit', title: 'Leaseholders asking for Direct Debit', head: ['Flat', 'Account no.', 'Leaseholder', 'Phone', 'Email', 'Asked on', 'Balance'], money: [6], rows: this.ddUnits().map(u => [u.unit, u.unit_code ?? '', u.leaseholder, u.details?.lh_phone ?? '', u.details?.lh_email ?? '', u.wants_dd!.slice(0, 10), +u.balance]) },
     ], { layout: ACC_LAYOUT, building: this.b().id, building_name: this.b().name, year_end: y, version: this.latest() });
   }
 }

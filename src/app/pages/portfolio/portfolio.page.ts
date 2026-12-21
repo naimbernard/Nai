@@ -1,9 +1,10 @@
 import { TopComponent } from '../../shared/top.component';
+import { isMine } from '../../shared/mine';
 import { Component, computed, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { IonButtons, IonContent, IonHeader, IonItem, IonLabel, IonList, IonMenuButton, IonNote, IonTitle, IonToolbar, IonRefresher, IonRefresherContent, IonButton, ModalController } from '@ionic/angular';
 import { DataApi } from '../../core/api';
-import { Building, ComplianceItem, Invoice, KeyDate, Profile, Task } from '../../core/models';
+import { Building, ComplianceItem, Invoice, isTop, KeyDate, Profile, Task } from '../../core/models';
 import { Session } from '../../core/session';
 import { fmtDate, money, now, today } from '../../shared/format';
 import { addDays } from '../../shared/dates';
@@ -22,7 +23,8 @@ const monthEnd = () => { const p = new Date(today().slice(0, 8) + '01T00:00:00Z'
 @Component({
   selector: 'app-portfolio',
   imports: [TopComponent, RouterLink, IonHeader, IonToolbar, IonTitle, IonButtons, IonMenuButton, IonContent, IonList, IonItem, IonLabel, IonNote, IonRefresher, IonRefresherContent, IonButton, TaskCardComponent, PeriodComponent],
-  styles: [`.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin: 14px 0; } .grid .card-pad { margin: 0; }
+  styles: [`.scope { display: inline-flex; gap: 4px; padding: 4px; border-radius: 10px; background: color-mix(in srgb, var(--line) 50%, transparent); margin: 0 0 12px; } .scope button { border: 0; background: transparent; color: inherit; padding: 8px 14px; border-radius: 8px; font: 600 13.5px var(--body); cursor: pointer; min-height: 38px; } .scope button.on { background: var(--surface, #fff); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+    .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin: 14px 0; } .grid .card-pad { margin: 0; }
     @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
     .row { display: flex; justify-content: space-between; align-items: center; gap: 10px; border-top: 1px solid var(--line); padding: 12px 0 12px 12px; border-left: 3px solid transparent; } .row.crit { border-left-color: var(--crit); }
     .rt { min-width: 0; } .tag { display: inline-block; font: 600 11px var(--body); padding: 2px 8px; border-radius: 999px; margin-right: 4px; }
@@ -34,6 +36,9 @@ const monthEnd = () => { const p = new Date(today().slice(0, 8) + '01T00:00:00Z'
   <ion-content class="ion-padding">
     <ion-refresher slot="fixed" (ionRefresh)="load().then(() => $any($event.target).complete())"><ion-refresher-content /></ion-refresher>
     <div class="page">
+      @if (session.staff() && mineN() && mineN() < allN()) {
+        <div class="scope" role="group" aria-label="Which buildings"><button [class.on]="scope() === 'mine'" (click)="setScope('mine')">My buildings ({{ mineN() }})</button><button [class.on]="scope() === 'all'" (click)="setScope('all')">All buildings ({{ allN() }})</button></div>
+      }
       <div class="tiles">
         <div class="tile"><span>Buildings</span><b>{{ buildings().length }}</b></div>
         <div class="tile"><span>Units</span><b>{{ units() }}</b></div>
@@ -84,6 +89,9 @@ export class PortfolioPage implements OnInit, OnDestroy {
   readonly session = inject(Session);
   readonly buildings = signal<Building[]>([]);
   readonly tasks = signal<Task[]>([]);
+  readonly mineN = signal(0); readonly allN = signal(0);
+  readonly scope = signal<'mine' | 'all'>((() => { try { return (localStorage.getItem('jfm_pf_scope') as any) || (isTop(this.session.me()) ? 'all' : 'mine'); } catch { return 'mine'; } })());
+  setScope(v: 'mine' | 'all') { this.scope.set(v); try { localStorage.setItem('jfm_pf_scope', v); } catch { /* fine */ } this.load(); }
   readonly people = signal<Profile[]>([]);
   readonly units = computed(() => this.buildings().reduce((s, b) => s + b.units_count, 0));
   readonly open = computed(() => this.tasks().filter(t => t.building_id && t.stage < 4));
@@ -123,7 +131,11 @@ export class PortfolioPage implements OnInit, OnDestroy {
   }
   ngOnDestroy() { this.off?.(); }
   async load() {
-    const [b, t, p] = await Promise.all([this.api.buildings(), this.api.tasks({}), this.api.people()]); this.buildings.set(b); this.tasks.set(t); this.people.set(p);
+    const [B, t, p, L] = await Promise.all([this.api.buildings(), this.api.tasks({}), this.api.people(), this.session.staff() ? this.api.staffLinks().catch(() => []) : Promise.resolve([])]);
+    /* V19.7: everyone working sees every building. Those who lead or are put on some start on their own, with All buildings one tap away. */
+    const M = B.filter(x => isMine(x, this.session.me(), L)); this.mineN.set(M.length); this.allN.set(B.length);
+    const b = this.scope() === 'mine' && M.length ? M : B, ids = new Set(b.map(x => x.id));
+    this.buildings.set(b); this.tasks.set(t.filter(x => !x.building_id || ids.has(x.building_id))); this.people.set(p);
     if (this.session.staff()) {
       const [k, c] = await Promise.all([Promise.all(b.map(x => this.api.list<KeyDate>('key_dates', x.id))), Promise.all(b.map(x => this.api.list<ComplianceItem>('compliance', x.id)))]);
       this.keys.set(k.flat()); this.comp.set(c.flat());

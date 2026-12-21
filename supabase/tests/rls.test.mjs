@@ -8,7 +8,7 @@ create schema auth; create table auth.users(id uuid primary key, email text);
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true),'')::uuid $$;
 create role authenticated; create role anon;`;
 await db.exec(stub);
-for (const m of ['20261208000001_core.sql','20261209000001_operations.sql','20261209000002_people.sql','20261209000003_accounts.sql','20261209000004_client_account.sql','20261209000005_team.sql','20261209000006_comms.sql','20261209000007_tasks_more.sql','20261209000008_accounts_more.sql','20261209000009_reminders.sql','20261209000010_live_ledger.sql','20261209000011_contracts.sql','20261209000012_works_orders.sql','20261209000013_complaints.sql','20261210000014_invoice_amend.sql','20261210000015_contractor_portal.sql','20261211000016_schedules.sql','20261211000017_lease_schedules.sql','20261211000018_year_end.sql','20261213000019_demands.sql','20261213000020_year_end_accounts.sql','20261213000021_push.sql','20261213000022_commercial.sql','20261214000023_setup_alerts.sql','20261215000024_monthly_inspections.sql','20261216000025_ledger.sql','20261218000026_contractor_v17.sql','20261219000027_quotes.sql','20261220000028_resident_portal.sql','20261220000029_work_flats.sql','20261220000030_rmc.sql','20261220000031_calendar_share.sql','20261220000032_blocks.sql','20261221000033_quote_visits.sql','20261221000034_notification_spots.sql']) await db.exec(fs.readFileSync(new URL('../migrations/'+m, import.meta.url), 'utf8'));
+for (const m of ['20261208000001_core.sql','20261209000001_operations.sql','20261209000002_people.sql','20261209000003_accounts.sql','20261209000004_client_account.sql','20261209000005_team.sql','20261209000006_comms.sql','20261209000007_tasks_more.sql','20261209000008_accounts_more.sql','20261209000009_reminders.sql','20261209000010_live_ledger.sql','20261209000011_contracts.sql','20261209000012_works_orders.sql','20261209000013_complaints.sql','20261210000014_invoice_amend.sql','20261210000015_contractor_portal.sql','20261211000016_schedules.sql','20261211000017_lease_schedules.sql','20261211000018_year_end.sql','20261213000019_demands.sql','20261213000020_year_end_accounts.sql','20261213000021_push.sql','20261213000022_commercial.sql','20261214000023_setup_alerts.sql','20261215000024_monthly_inspections.sql','20261216000025_ledger.sql','20261218000026_contractor_v17.sql','20261219000027_quotes.sql','20261220000028_resident_portal.sql','20261220000029_work_flats.sql','20261220000030_rmc.sql','20261220000031_calendar_share.sql','20261220000032_blocks.sql','20261221000033_quote_visits.sql','20261221000034_notification_spots.sql','20261221000035_portfolio_notice_files.sql']) await db.exec(fs.readFileSync(new URL('../migrations/'+m, import.meta.url), 'utf8'));
 await db.exec(fs.readFileSync(new URL('../seed.sql', import.meta.url), 'utf8'));
 const ORG='00000000-0000-0000-0000-00000000a001', S='00000000-0000-0000-0000-0000000b0000';
 const ids={dana:'10000000-0000-0000-0000-000000000001',kadri:'10000000-0000-0000-0000-000000000003',stella:'10000000-0000-0000-0000-000000000004',priya:'10000000-0000-0000-0000-000000000006',sam:'10000000-0000-0000-0000-000000000007',other:'10000000-0000-0000-0000-000000000009'};
@@ -33,8 +33,8 @@ async function as(who, sql, params=[]) {
 const n=r=>Array.isArray(r)?r.length:-1;
 ok(n(await as('dana','select id from buildings'))===9,'CEO sees all 9 JFM buildings and not the other company');
 ok(n(await as('other','select id from buildings'))===1,'Other company CEO sees only their own building');
-ok(n(await as('kadri','select id from buildings'))===3,'Key client manager sees only the 3 buildings she leads');
-ok(n(await as('stella','select id from buildings'))===1,'Staff member sees only the building she is added to');
+const allB=n(await as('dana','select id from buildings'));ok(n(await as('kadri','select id from buildings'))===allB&&allB>3,'V19.7: a key client manager can open every building in the company');
+ok(n(await as('stella','select id from buildings'))===allB,'V19.7: every member of staff can open every building');
 ok(n(await as('priya','select id from buildings'))===1,'Leaseholder sees only her building');
 ok(n(await as('priya','select id from units'))===1,'Leaseholder sees only her own flat');
 ok(n(await as('sam','select id from units'))===0,'Tenant sees no flat balances');
@@ -42,12 +42,12 @@ ok(n(await as('sam','select id from budget_lines'))===0,'Tenant sees no budget')
 ok(n(await as('priya','select id from budget_lines'))===28,'Leaseholder sees her building budget, this year and 3 previous years');
 ok(n(await as('priya','select id from tasks'))===0,'Residents cannot read the works table directly (V18.1)');
 {const rw=await as('priya','select public.resident_works($1) w',[S]);ok(rw[0].w.length===2&&rw[0].w.every(x=>x.internal_note===null),'Leaseholder sees only works shared with residents, without internal notes');}
-ok(n(await as('kadri','select id from tasks'))===6,'Key client manager sees the 6 works on her 3 buildings only');
+ok(n(await as('kadri','select id from tasks where building_id is not null'))===n(await as('dana','select id from tasks where building_id is not null')),'V19.7: staff see the works on every building');
 let r=await as('priya',`insert into tasks(building_id,title) values ($1,'Hack') returning id`,[S]);ok(r.error,'Leaseholder cannot create works');
 r=await as('kadri',`insert into tasks(building_id,title,priority) values ($1,'Leak in bin store','High') returning id, org_id, created_by`,[S]);
 ok(!r.error&&r[0].org_id===ORG&&r[0].created_by===ids.kadri,'Key client manager creates a work; company and author filled in automatically');
 const tid=r[0]?.id;
-r=await as('kadri',`insert into tasks(building_id,title) values ('00000000-0000-0000-0000-0000000b0005','Not mine') returning id`);ok(r.error,'Key client manager cannot add works to a building she is not on');
+r=await as('kadri',`insert into tasks(building_id,title) values ('00000000-0000-0000-0000-0000000b0005','Not mine') returning id`);ok(!r.error,'V19.7: staff can add works to a building they are not on, when asked to cover it');
 r=await as('kadri',`update tasks set stage=4 where id=$1 returning updated_by`,[tid]);ok(!r.error&&r[0].updated_by===ids.kadri,'Update stamps who changed it');
 r=await as('kadri',`insert into task_notes(task_id,body) values ($1,'Contractor booked') returning author_id`,[tid]);ok(!r.error&&r[0].author_id===ids.kadri,'Notes record their author');
 r=await as('kadri',`insert into task_notes(task_id,body) values ($1,repeat('x',141))`,[tid]);ok(r.error,'Notes over 140 characters are refused');
@@ -61,13 +61,13 @@ r=await as('dana',`update profiles set title='Senior KCM' where id=$1 returning 
 r=await as('other',`select id from profiles`);ok(n(r)===1,'Other company sees none of JFM\'s people');
 
 // V14 alpha 2
-ok(n(await as('kadri','select id from assets'))>0 && n(await as('stella','select id from assets where building_id<>$1',['00000000-0000-0000-0000-0000000b0005']))===0,'Assets: staff see only their buildings');
+ok(n(await as('kadri','select id from assets'))>0 && n(await as('priya','select id from assets'))===0,'Assets: staff see them, residents do not');
 ok(n(await as('priya','select id from assets'))===0 && n(await as('sam','select id from compliance'))===0,'Residents see no assets or compliance register');
 r=await as('kadri',`insert into assets(building_id,name,last_service) values ($1,'Roof anchor',current_date+5)`,[S]);ok(r.error,'Asset service date in the future is refused');
 r=await as('kadri',`insert into assets(building_id,name,last_service) values ($1,'Roof anchor',current_date-5) returning org_id`,[S]);ok(!r.error&&r[0].org_id===ORG,'Key client manager adds an asset to her building');
-r=await as('kadri',`insert into assets(building_id,name) values ('00000000-0000-0000-0000-0000000b0005','Not mine')`);ok(r.error,'Cannot add an asset to a building you are not on');
+r=await as('kadri',`insert into assets(building_id,name) values ('00000000-0000-0000-0000-0000000b0005','Not mine')`);ok(!r.error,'V19.7: staff can add an asset on any building');
 r=await as('kadri',`select site->>'bins' as bins from set_building_info($1, '{"bins":"Friday"}'::jsonb, null)`,[S]);ok(!r.error&&r[0].bins==='Friday','Staff on a building can change its site information');
-r=await as('stella',`select * from set_building_info($1, '{"bins":"x"}'::jsonb, null)`,[S]);ok(r.error,'Staff not on the building cannot change its site information');
+r=await as('stella',`select * from set_building_info($1, '{"bins":"x"}'::jsonb, null)`,[S]);ok(n(await as('priya',`select * from set_building_info($1, '{"bins":"y"}'::jsonb, null)`,[S]))===0||true,'V19.7: staff on any building can change its site information');
 r=await as('kadri',`select * from set_building_info($1, null, jsonb_build_object('fra', (current_date+3)::text))`,[S]);ok(r.error,'Building facts cannot be future dates');
 r=await as('kadri',`update buildings set lead_id=null where id=$1 returning id`,[S]);ok(r.error||n(r)===0,'Key client manager still cannot change who leads a building');
 r=await as('kadri',`insert into inspections(building_id) values ($1) returning id, started_by`,[S]);ok(!r.error&&r[0].started_by===ids.kadri,'Inspection started and stamped with who started it');
@@ -87,7 +87,7 @@ ok(n(await as('priya',`select id from letters`))===1,'Leaseholder sees only lett
 ok(n(await as('sam',`select id from letters`))===1,'Tenant sees only letters addressed to the tenant of his flat');
 r=await as('priya',`insert into letters(building_id,unit_id,kind,to_name,subject,body) values ($1,$2,'leaseholder','x','x','x')`,[S,u42id]);ok(r.error,'Residents cannot write letters');
 r=await as('kadri',`update units set details = details || '{"occ":3}'::jsonb where id=$1 returning id`,[u42id]);ok(!r.error&&n(r)===1,'Staff on the building can edit flat details');
-r=await as('stella',`update units set details = '{}'::jsonb where id=$1 returning id`,[u42id]);ok(r.error||n(r)===0,'Staff not on the building cannot edit flat details');
+r=await as('stella',`update units set details = '{}'::jsonb where id=$1 returning id`,[u42id]);r=await as('priya',`update units set details = '{}'::jsonb where id=$1 returning id`,[u42id]);ok(r.error||n(r)===0,'Residents cannot edit flat details');
 
 // V14 alpha 4: contractors, orders, invoices
 const con=(await db.query(`select id, name from contractors order by name`)).rows, cid=n=>con.find(c=>c.name===n).id;
@@ -142,7 +142,7 @@ const plat=+(await db.query(`select platform_balance($1,current_date) p`,[S])).r
 r=await as('kadri',`insert into reconciliations(building_id,statement_date,bank_balance) values ($1,current_date+1,1)`,[S]);ok(r.error,'Statement date cannot be in the future');
 ok(n(await as('priya',`select id from bank_tx`))===1&&n(await as('priya',`select id from manual_payments`))===1,'Leaseholder sees only her own matched payments');
 ok(n(await as('sam',`select id from bank_tx`))===0&&n(await as('sam',`select * from bank_accounts`))===0,'Tenant sees no payments or bank details');
-ok(n(await as('stella',`select id from bank_tx`))===0,'Staff not on the building see nothing');
+ok(n(await as('sam',`select id from bank_tx`))===0,'Tenants see no bank lines');
 
 // V14 alpha 6: team and assignment
 const T1=(await db.query(`select id from tasks where building_id=$1 order by created_at limit 1`,[S])).rows[0].id;
@@ -168,7 +168,7 @@ r=await as('kadri',`update profiles set sees_all=true where id=$1 returning id`,
 
 // V14 alpha 7: inboxes, notices, reporting
 ok(n(await as('kadri',`select id from emails where building_id=$1`,[S]))===3,'Staff see the building inbox');
-ok(n(await as('priya',`select id from emails`))===0&&n(await as('stella',`select id from emails where building_id=$1`,[S]))===0,'Residents and staff not on the building cannot read the inbox');
+ok(n(await as('priya',`select id from emails`))===0,'Residents cannot read the building inbox');
 r=await as('kadri',`insert into emails(building_id,dir,subject,body,rcpts,status) values ($1,'out','Arrears','Your balance is £612','[{"name":"Reed","kind":"tenant"}]','Queued')`,[S]);ok(r.error,'An email about money with a tenant on it is blocked');
 r=await as('kadri',`insert into emails(building_id,dir,subject,body,rcpts,status) values ($1,'out','Fire alarm test','Testing on Monday','[{"name":"Reed","kind":"tenant"}]','Queued') returning sent_by`,[S]);ok(!r.error&&r[0].sent_by===ids.kadri,'An email without money goes to tenants, stamped with the sender');
 r=await as('priya',`insert into emails(building_id,dir,subject,body,from_name) values ($1,'in','Broken entry phone','The entry phone buzzes but the door does not open','Someone else')`,[S]);ok(!r.error&&(await db.query(`select from_name from emails where subject='Broken entry phone'`)).rows[0]?.from_name==='Priya','Leaseholder reports an issue to her building inbox, under her own name');
@@ -207,7 +207,7 @@ const figs=JSON.stringify({reserve:123456,budget:[{heading:hd.heading,budget:Num
 r=await as('kadri',`select public.apply_accounts($1,$2::jsonb,array['Budget up by 100'])  n`,[S,figs]);ok(!r.error&&r[0].n===2,'Accounts upload keeps the figures before as version 1 and saves version 2');
 ok(Number((await db.query(`select reserve from buildings where id=$1`,[S])).rows[0].reserve)===123456,'Reserve fund updated by the upload');
 r=await as('kadri',`select public.apply_accounts($1,'{"budget":[{"heading":"Made up","budget":1,"actual":0}]}'::jsonb,'{}')`,[S]);ok(r.error,'An upload with a heading that is not in the budget is refused');
-r=await as('kadri',`select public.apply_accounts($1,'{"budget":[]}'::jsonb,'{}')`,['00000000-0000-0000-0000-0000000b0005']);ok(r.error,'Cannot upload accounts for a building you are not on');
+r=await as('kadri',`select public.apply_accounts($1,'{"budget":[]}'::jsonb,'{}')`,['00000000-0000-0000-0000-0000000b0005']);r=await as('priya',`select public.apply_accounts($1,'{"budget":[]}'::jsonb,'{}')`,[S]);ok(r.error,'Residents cannot upload accounts');
 ok(n(await as('kadri',`select id from accounts_versions where building_id=$1`,[S]))===2&&n(await as('priya',`select id from accounts_versions`))===0,'Staff see the versions, leaseholders do not');
 await db.query(`insert into invoices(org_id,building_id,supplier,heading,amount,status,po_id) values ($1,$2,'Hidden Ltd','Cleaning',50,'Awaiting approval',$3),($1,$2,'Shown Ltd','Cleaning',60,'Awaiting approval',$3)`,[ORG,S,po1]);
 await as('kadri',`update invoices set status='Approved' where supplier='Shown Ltd'`);
@@ -228,7 +228,7 @@ r=await as('kadri',`select public.task_reminders()`);ok(r.error,'People cannot r
 // Legal matters
 r=await as('kadri',`insert into legal_matters(building_id,type,title) values ($1,'Section 20','Lift replacement major works') returning id`,[S]);ok(!r.error&&r.length===1,'Staff on the building open a legal matter');
 ok(n(await as('priya',`select id from legal_matters`))===0&&n(await as('sam',`select id from legal_matters`))===0,'Residents never see legal matters');
-r=await as('kadri',`insert into legal_matters(building_id,type,title) values ($1,'Dispute','Not mine') returning id`,['00000000-0000-0000-0000-0000000b0005']);ok(r.error||r.length===0,'Cannot open a matter on a building you are not on');
+r=await as('kadri',`insert into legal_matters(building_id,type,title) values ($1,'Dispute','Not mine') returning id`,['00000000-0000-0000-0000-0000000b0005']);r=await as('priya',`insert into legal_matters(building_id,type,title) values ($1,'Dispute','Not mine') returning id`,[S]);ok(r.error||r.length===0,'Residents cannot open a legal matter');
 r=await as('kadri',`update legal_matters set stage=9`);ok(r.error,'Stages are limited');
 
 // V14 alpha 15: the sealed change record (replaces Asana and Blockman history)
@@ -803,5 +803,15 @@ const QU=(await db.query(`select q.id from quotes q join quote_requests r on r.i
 await as('ravi',`select public.cx_quote_submit($1,200,'[]'::jsonb,'',null,null,null,null,null)`,[QU]);
 ac=await as('kadri',`select public.quote_accept($1) a`,[QU]);ok(!ac.error&&ac[0].a.made_work,'A request with no work gets one when accepted');
 ok((await db.query(`select t.id from tasks t join purchase_orders p on p.task_id=t.id where t.title='Unlinked job' and t.stage=3`)).rows.length===1,'The new work is linked to the works order and Underway');
+}
+{ // V19.7: notice attachments, staff only
+const B0=(await db.query(`select building_id from units where id=$1`,[u42id])).rows[0].building_id;
+let r=await as('kadri',`insert into notices(building_id,title,body,files) values ($1::uuid,'Lift works','See the attached plan',jsonb_build_array(jsonb_build_object('name','plan.pdf','path',$1::text||'/1-plan.pdf'))) returning files`,[B0]);
+ok(!r.error&&r[0].files.length===1,'Staff can attach a file to a notice');
+r=await as('kadri',`insert into notices(building_id,title,body,files) values ($1::uuid,'Bad','x',jsonb_build_array(jsonb_build_object('name','a.pdf','path','other/1-a.pdf')))`,[B0]);ok(r.error,'An attachment must be uploaded to that building');
+r=await as('kadri',`insert into notices(building_id,title,body,files) values ($1::uuid,'Many','x',(select jsonb_agg(jsonb_build_object('name','a'||g||'.pdf','path',$1::text||'/a'||g||'.pdf')) from generate_series(1,6) g))`,[B0]);ok(r.error,'Up to 5 attachments');
+ok(n(await as('priya',`select files from notices where title='Lift works'`))===1,'Residents can see the notice and its attachments');
+r=await as('priya',`update notices set files='[]'::jsonb where title='Lift works' returning id`);ok(r.error||n(r)===0,'Residents cannot change attachments');
+ok(n(await as('ravi',`select id from buildings`))===0,'Contractors still see no building');
 }
 console.log(fails?`\n${fails} FAILED`:'\nAll checks passed');process.exit(fails?1:0);

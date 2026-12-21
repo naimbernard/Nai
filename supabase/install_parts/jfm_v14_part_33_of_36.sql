@@ -119,44 +119,44 @@ begin
   return jsonb_build_object('po', to_jsonb(p), 'request', r.id, 'task', tid, 'made_work', made);
 end $$;
 
--- ===== seed.sql =====
--- Demo data, the same fictional buildings and figures as V13. People are created by scripts/demo-users.mjs.
-insert into public.organisations (id, name) values ('00000000-0000-0000-0000-00000000a001', 'JFM Management') on conflict do nothing;
+-- ===== 20261221000035_portfolio_notice_files.sql =====
+/* V19.7: everyone working at the company can open every building, and notices can carry attachments.
 
-insert into public.clients (id, org_id, name, kind) values
- ('00000000-0000-0000-0000-0000000c0001','00000000-0000-0000-0000-00000000a001','Saffron Square RMC Ltd','Residents management company'),
- ('00000000-0000-0000-0000-0000000c0002','00000000-0000-0000-0000-00000000a001','Northfield Estates','Freeholder'),
- ('00000000-0000-0000-0000-0000000c0003','00000000-0000-0000-0000-00000000a001','Garrick Housing Association','Housing association')
-on conflict do nothing;
+   1. Whole portfolio for staff. Until now a key client manager or account manager saw only the buildings they lead or
+      are put on. Now every member of staff can open, and work on, every building in their company, in case they are
+      asked to cover it. Who leads a building, and who is told about it, are unchanged. Approving over the limit is
+      unchanged (CEO and senior managers). Residents still see only their own building; contractors see none.
+   2. Notice attachments. Staff can attach up to 5 files to a notice (a PDF, a photo, a letter). Residents who can see
+      the notice can open them. Leaseholders and tenants cannot attach anything to the notice board. */
 
-with names(i, name, client) as (values
- (0,'Saffron Square','00000000-0000-0000-0000-0000000c0001'),(1,'Spline Place','00000000-0000-0000-0000-0000000c0002'),
- (2,'Beta Road','00000000-0000-0000-0000-0000000c0002'),(3,'Blue Lion Place','00000000-0000-0000-0000-0000000c0002'),
- (4,'Horton Kirby','00000000-0000-0000-0000-0000000c0002'),(5,'Garrick Hendon','00000000-0000-0000-0000-0000000c0003'),
- (6,'Glen Eagle Heights','00000000-0000-0000-0000-0000000c0003'),(7,'Hamilton Court','00000000-0000-0000-0000-0000000c0003'),
- (8,'Park View Estate','00000000-0000-0000-0000-0000000c0003'))
-insert into public.buildings (id, org_id, client_id, name, units_count, reserve, inbox_email)
-select ('00000000-0000-0000-0000-0000000b000' || i)::uuid, '00000000-0000-0000-0000-00000000a001', client::uuid, name,
-       24 + ((i*13+3) % 5) * 8, (24 + ((i*13+3) % 5) * 8) * (900 + i*60),
-       lower(replace(name,' ','')) || '@jfm.example'
-from names on conflict do nothing;
+/* ---------- 1. Every building, for everyone working ---------- */
+create or replace function public.can_see_building(b uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from public.profiles p join public.buildings bl on bl.id = b and bl.org_id = p.org_id
+    where p.id = auth.uid() and (
+      p.role::text not in ('leaseholder', 'tenant', 'contractor')
+      or (p.role::text in ('leaseholder', 'tenant') and p.building_id = b)))
+$$;
 
--- flats
-with sur(k, s) as (select ordinality - 1, s from unnest(array['Hughes','Okafor','Lindqvist','Barros','Nowak','Adeyemi','Castell','Whitlock','Rahman','Fenwick','Marlow','Osei','Draper','Kovacs','Ibarra','Thorne','Mensah','Radley','Suzuki','Pell']) with ordinality s),
-     b as (select id, units_count, (right(id::text,1))::int as i from public.buildings where org_id = '00000000-0000-0000-0000-00000000a001')
-insert into public.units (org_id, building_id, unit, leaseholder, tenant, balance, lease_start, lease_term, ground_rent)
-select '00000000-0000-0000-0000-00000000a001', b.id, n::text,
-       (select s from sur where k = (n*7 + b.i*3) % 20),
-       case when (n + b.i) % 4 = 0 then (select s from sur where k = (n*3 + b.i + 5) % 20) end,
-       case when (n*5 + b.i) % 11 = 0 then 300 + ((n*97 + b.i*41) % 14) * 85 else 0 end,
-       make_date(1985 + ((n*7 + b.i) % 35), 1 + ((n + b.i) % 12), 1),
-       (array[99,125,999,99])[1 + ((n + b.i) % 4)],
-       (array[250,100,0,350])[1 + ((n + b.i) % 4)]
-from b, generate_series(1, b.units_count) n
-on conflict do nothing;
+/* ---------- 2. Notice attachments ---------- */
+alter table public.notices add column if not exists files jsonb not null default '[]'::jsonb;
 
-update public.units set leaseholder = 'Patel', tenant = null, balance = 612
- where building_id = '00000000-0000-0000-0000-0000000b0000' and unit = '42';
+-- [{name, path, size, type}]
+
+create or replace function public.notice_files_check() returns trigger language plpgsql as $$
+begin
+  if jsonb_typeof(new.files) <> 'array' then raise exception 'Attachments must be a list.'; end if;
+  if jsonb_array_length(new.files) > 5 then raise exception 'Up to 5 attachments on a notice.'; end if;
+  if jsonb_array_length(new.files) > 0 and not public.is_staff() then raise exception 'Only the building team can attach files to the notice board.'; end if;
+  if exists (select 1 from jsonb_array_elements(new.files) x where coalesce(x->>'path', '') not like new.building_id::text || '/%' or coalesce(x->>'name', '') = '') then
+    raise exception 'Attachments must be uploaded to this building.'; end if;
+  return new;
+end $$;
+
+drop trigger if exists notice_files_check on public.notices;
+
+create trigger notice_files_check before insert or update of files on public.notices for each row execute function public.notice_files_check();
 
 commit;
 select 'Part 33 of 36 done' as result;

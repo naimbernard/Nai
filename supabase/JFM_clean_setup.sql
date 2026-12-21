@@ -1,4 +1,4 @@
--- JFM V19.5 clean setup: clears any half finished V14 setup, then sets V14 up from the start.
+-- JFM V19.7 clean setup: clears any half finished V14 setup, then sets V14 up from the start.
 -- Paste all of this into Supabase: SQL Editor, New query, Run, then choose "Run without RLS" (every table gets RLS from the script itself).
 -- It only removes V14's own tables, functions and schedules. It does not touch V13's records table, V13's storage, or anyone's sign in.
 -- When it works, the last result shows: V17.1 setup done
@@ -4885,7 +4885,7 @@ end $$;
 
 
 -- ===== 20261221000033_quote_visits.sql =====
-/* V19.5: contractors can visit before quoting, and say how long the job takes.
+/* V19.4: contractors can visit before quoting, and say how long the job takes.
    On a quote request a contractor can either send a price (with when they can start and how long it takes), or say
    they need to see it first and propose a date and time to visit. JFM is told and can confirm the visit (which can
    go on the building calendar). Once they have been, they send the price as usual. */
@@ -4957,7 +4957,7 @@ grant execute on function public.cx_quote_submit(uuid, numeric, jsonb, text, dat
 
 
 -- ===== 20261221000034_notification_spots.sql =====
-/* V19.5: accepting a quote moves its work on (or creates the work), and
+/* V19.7: accepting a quote moves its work on (or creates the work), and
    tapping a notification takes you to the exact item and highlights it.
    Notifications about a quote request (Q1001) or a resident report (BR1001) now link to the right tab with the item's
    id (?tab=quotes&spot=... or ?tab=reports&spot=...). Done in one place, as the notification is saved, and applied to
@@ -5018,7 +5018,7 @@ begin
   if x.valid_until is not null and x.valid_until < current_date then raise exception 'This quote expired on %. Ask the contractor to send it again.', to_char(x.valid_until, 'FMDD FMMonth YYYY'); end if;
   select name into cn from public.contractors where id = x.contractor_id;
   select name into bn from public.buildings where id = r.building_id;
-  /* V19.5: every accepted quote has a work. Use the one the request was for, or create one. */
+  /* V19.7: every accepted quote has a work. Use the one the request was for, or create one. */
   tid := r.task_id;
   if tid is null or not exists (select 1 from public.tasks where id = tid) then
     insert into public.tasks (org_id, building_id, title, category, priority, due, visibility, owner_id, internal_note)
@@ -5045,6 +5045,54 @@ begin
   insert into public.activity (org_id, building_id, table_name, row_id, action, actor_id, before, after)
   values (r.org_id, r.building_id, 'quote_requests', r.id, 'update', auth.uid(), null, jsonb_build_object('summary', format('Accepted %s''s quote for %s (%s), %s + VAT: works order %s %s', cn, r.title, r.ref, to_char(x.amount, 'FM£999,999,990.00'), p.ref, lower(p.status))));
   return jsonb_build_object('po', to_jsonb(p), 'request', r.id, 'task', tid, 'made_work', made);
+end $$;
+
+
+-- ===== 20261221000035_portfolio_notice_files.sql =====
+/* V19.7: everyone working at the company can open every building, and notices can carry attachments.
+
+   1. Whole portfolio for staff. Until now a key client manager or account manager saw only the buildings they lead or
+      are put on. Now every member of staff can open, and work on, every building in their company, in case they are
+      asked to cover it. Who leads a building, and who is told about it, are unchanged. Approving over the limit is
+      unchanged (CEO and senior managers). Residents still see only their own building; contractors see none.
+   2. Notice attachments. Staff can attach up to 5 files to a notice (a PDF, a photo, a letter). Residents who can see
+      the notice can open them. Leaseholders and tenants cannot attach anything to the notice board. */
+
+/* ---------- 1. Every building, for everyone working ---------- */
+create or replace function public.can_see_building(b uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from public.profiles p join public.buildings bl on bl.id = b and bl.org_id = p.org_id
+    where p.id = auth.uid() and (
+      p.role::text not in ('leaseholder', 'tenant', 'contractor')
+      or (p.role::text in ('leaseholder', 'tenant') and p.building_id = b)))
+$$;
+
+/* ---------- 2. Notice attachments ---------- */
+alter table public.notices add column if not exists files jsonb not null default '[]'::jsonb;   -- [{name, path, size, type}]
+
+create or replace function public.notice_files_check() returns trigger language plpgsql as $$
+begin
+  if jsonb_typeof(new.files) <> 'array' then raise exception 'Attachments must be a list.'; end if;
+  if jsonb_array_length(new.files) > 5 then raise exception 'Up to 5 attachments on a notice.'; end if;
+  if jsonb_array_length(new.files) > 0 and not public.is_staff() then raise exception 'Only the building team can attach files to the notice board.'; end if;
+  if exists (select 1 from jsonb_array_elements(new.files) x where coalesce(x->>'path', '') not like new.building_id::text || '/%' or coalesce(x->>'name', '') = '') then
+    raise exception 'Attachments must be uploaded to this building.'; end if;
+  return new;
+end $$;
+drop trigger if exists notice_files_check on public.notices;
+create trigger notice_files_check before insert or update of files on public.notices for each row execute function public.notice_files_check();
+
+do $$ begin
+  if exists (select 1 from pg_namespace where nspname = 'storage') then
+    insert into storage.buckets (id, name, public) values ('v19-notice-files', 'v19-notice-files', false) on conflict (id) do nothing;
+    execute $p$drop policy if exists nf_up on storage.objects$p$;
+    execute $p$create policy nf_up on storage.objects for insert to authenticated with check (bucket_id = 'v19-notice-files' and public.is_staff() and public.can_edit_building(((storage.foldername(name))[1])::uuid))$p$;
+    execute $p$drop policy if exists nf_read on storage.objects$p$;
+    execute $p$create policy nf_read on storage.objects for select to authenticated using (bucket_id = 'v19-notice-files' and (
+      (public.is_staff() and public.can_see_building(((storage.foldername(name))[1])::uuid))
+      or exists (select 1 from public.notices n where n.files @> jsonb_build_array(jsonb_build_object('path', name)))))$p$;
+  end if;
 end $$;
 
 
@@ -5382,4 +5430,4 @@ begin
 end $$;
 
 commit;
-select 'V19.5 setup done' as result;
+select 'V19.7 setup done' as result;

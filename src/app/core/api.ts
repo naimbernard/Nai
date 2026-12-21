@@ -58,6 +58,9 @@ export abstract class DataApi {
   abstract report(buildingId: string, subject: string, body: string): Promise<void>;
   abstract noticeReads(buildingId: string): Promise<NoticeRead[]>;
   abstract readNotice(noticeId: string): Promise<void>;
+  /** V19.7: staff upload a file for a notice on a building; anyone who can see the notice can open it. */
+  abstract noticeUpload(buildingId: string, file: File): Promise<import('./models').NoticeFile>;
+  abstract noticeFile(path: string): Promise<string | null>;
   /** A resident raises a complaint for their own building. */
   abstract raiseComplaint(c: Pick<Complaint, 'category' | 'subject' | 'details'>): Promise<Complaint>;
   abstract saveClient(c: Partial<Client>): Promise<Client>;

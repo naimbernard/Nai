@@ -1,4 +1,4 @@
-# JFM Platform (V19.5, Ionic, Angular and Supabase)
+# JFM Platform (V19.7, Ionic, Angular and Supabase)
 
 The scalable rebuild of the JFM Property Platform. Standard for every project: **Ionic, Angular, Supabase, TypeScript**.
 
@@ -216,6 +216,14 @@ Before any real resident data: change the demo passwords, and tighten V13's open
 9. Every smaller V13 detail (alphas 9 to 13) ✓
 10. Replace Asana and Blockman: live confirmation and the sealed record (alpha 15) ✓
 11. Switch off V13
+
+## Added in V19.7
+
+* Migration 0035 `portfolio_notice_files`: `can_see_building` lets every staff member (not residents or contractors) see every building in their organisation; `notices.files` (up to 5, paths under `<building id>/`, staff only, trigger `notice_files_check`) and the `v19-notice-files` store. `src/app/shared/mine.ts` (`isMine`) splits My buildings and All buildings in the shell, Portfolio (`scope`) and Notice boards. Accounts tiles open panels (`panel`, `arrearsRows` from `api.demands`); `excel()` adds the Building, Budget detail, Flats sheets and full columns. `api.noticeUpload`, `api.noticeFile`.
+
+## Added in V19.6
+
+* Contractor account redesign in `src/app/pages/contractors/portal.page.ts` (same API calls). New `src/app/shared/when-picker.component.ts` (`app-when`, two way `value` as 'YYYY-MM-DDTHH:mm' local) and `src/app/shared/ico.component.ts` (`app-ico`). No database change.
 
 ## Added in V19.5
 

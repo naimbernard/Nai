@@ -1,6 +1,6 @@
 # JFM Property Platform: version history
 
-**Current version: V19.5** (21 Dec 2026, not yet live). V19.4 is live at nai-jet.vercel.app (pushed 21 Dec 2026, 01:08, with V19.3). V13.13 is the last V13 version: it stays available at nai-jet.vercel.app/v13/.
+**Current version: V19.7** (21 Dec 2026, not yet live). V19.5 is live at nai-jet.vercel.app (pushed 21 Dec 2026, 01:29). V13.13 is the last V13 version: it stays available at nai-jet.vercel.app/v13/.
 
 ## How versions are numbered
 
@@ -624,6 +624,50 @@ From Kadri's MyBlockman screenshot (unit P11CEF/023).
 * Unit codes in the MyBlockman style (P11CEF/023) work as they are.
 * 222 automatic database checks pass.
 
+### V19.7: the whole portfolio for everyone working, clickable Accounts tiles, notice attachments, fuller downloads (21 Dec 2026)
+
+**Every building for everyone working**
+* Every member of staff can now open, and work on, every building in the company, in case they are asked to cover it. Until now a key client manager or account manager saw only the buildings they lead or are put on.
+* Side menu: **My buildings** (the ones you lead or are put on) first, then **All buildings** with the count, folded away for people who have their own and open for everyone else, with Find a building once there are more than 8.
+* Portfolio: **My buildings | All buildings** switch at the top (remembered). The CEO and senior managers start on All.
+* Notice boards page: your buildings first, with Show all buildings.
+* Unchanged: who leads a building, who is told about it, and who approves over £5,000. Residents still see only their own building; contractors none.
+
+**Accounts tiles open their detail**
+* Every tile on a building's Accounts tab can be tapped:
+  * **Arrears**: every flat that owes, with its account number (unit code), payment reference (with Copy), leaseholder, phone and email, unpaid since (the due date of the oldest unpaid demand) and days overdue, the amount, Open account (the flat's full account and statement), and Arrears, Excel.
+  * **Spent to date**: every approved and paid invoice this year. **Committed on orders**: every open works order (tap to see it in Purchase orders). **Annual budget**: by heading with what is left and % used. **Reserve fund**: this year's contributions. **Asked for Direct Debit**: who asked, with Open account.
+
+**Notice attachments**
+* Staff can attach up to 5 files (PDF, photo, Word or Excel, 10 MB each) to a notice, on the building's notice board and on the Notice boards page (each building gets its own copy). Residents who can see the notice open the files from it. Leaseholders and tenants cannot attach anything to the notice board; the database refuses it.
+
+**Everything issued to a flat in its Documents**
+* People, a flat, Documents now lists everything issued to that flat, newest first: service charge demands, ground rent notices, balancing charges and credits, rent demands (each with its reference, amount, due date, emailed and any cancellation), arrears and other letters (marked Arrears or Letter), and the building documents the leaseholder and tenant can see. Each demand and letter has its PDF.
+* A Statement of account, today, PDF or Excel, sits at the top. Filter by All, Demands, Letters or Building documents.
+
+**PEEP required**
+* "Needs help to leave in a fire" is now **PEEP required** (Personal Emergency Evacuation Plan), and "What help is needed" is **PEEP details**, on the flat's details, the People tab, the fire list PDF, the People Excel (sheet now called PEEP list) and the change history.
+
+**Downloads with every detail (Accounts first)**
+* Download accounts, Excel now also has: a Building sheet (address, year, lead, bank, sort code and account number, who downloaded it and when), Budget detail (schedule, code, group, reserve, committed on open orders, left after orders, % used, per flat), Invoices with invoice number, fund, works order and job, portal and file, who entered, approved and when, reason, paid on and the amendment trail, Purchase orders with work, schedule, items, VAT and total, quote ref, contractor progress, who authorised and when, invoices against it and what is left to invoice, Arrears with account numbers, references, contacts, address and days overdue, every Flat, and Direct Debit with contacts. The Budget sheet is unchanged so the workbook can still be uploaded back.
+
+**Behind it**
+* Migration 0035 `portfolio_notice_files`. All automatic database checks pass (tests updated for the new rule). `JFM_V19.7_update.sql` holds everything since V19.4 (V19.5 and V19.7; V19.6 had no database change), and is safe to run twice on V19.4 or V19.5. Browser tested.
+
+### V19.6: the contractor account, clearer (21 Dec 2026)
+
+Same steps and rules as before, laid out so a contractor can see what to do at a glance.
+
+* **Choosing a visit time:** the small browser calendar is replaced by a row of days to tap (Today, Tomorrow, then the next two weeks, with Another date) and a grid of times from 07:00 to 18:00 (with Other time). Past times today are crossed out. A line underneath says the choice in words, for example "Tuesday 22 December at 10:00". Used for booking a job visit and for proposing a visit before quoting.
+* **Home:** a greeting with what is waiting ("1 new job to accept, 1 quote to price"), and four tiles with icons and a line under each: New jobs, Quotes to price, Next visit, Waiting for payment. Tapping a tile opens the first item.
+* **Tabs** with icons and counts (red when something needs doing).
+* **Jobs:** each card shows its status first, the job in bold, then the building, needed by date (red when close) and visit. Opened, it shows a numbered progress line (New to Paid), then a **Next step** box that says what to do, for example "Book the visit". The four actions are large buttons: Book visit, Update progress, Add photos, Job done.
+* **Update progress:** tap On site, In progress or Waiting for parts, and set how much is done with a slider or 25%, 50%, 75%, 90%.
+* **Photos:** tap what they show (Before, After, Certificate, Other), then one large Take a photo or choose files button.
+* **Quotes:** three clear choices: Send my price, Visit first, or Cannot quote. The price is one large £ box (or broken into items with a running total), then can start from, how long it takes and valid until. Files show their name once attached.
+* **Invoices** as a list that fits a phone. Documents in Your company: tap the type, then add files.
+* No database change. Browser tested on computer and phone: booking a visit, posting progress, proposing a visit and sending a quote.
+
 ### V19.5: tap a notification to go to it, and accepting a quote updates the work (21 Dec 2026)
 
 * Tapping a notification in the bell now opens the exact item and outlines it for a few seconds: a quote opens the building's Quotes tab on that request, a resident report (BR) opens Reports on that report. Old notifications are fixed too.
@@ -632,6 +676,7 @@ From Kadri's MyBlockman screenshot (unit P11CEF/023).
 * After accepting, JFM asks **What next?**: **Open in Accounts** goes to the Accounts tab, opens the budget heading the order is on (where it now counts as committed spend) and outlines the works order; **Open the work** opens the work.
 * The Accept check now says what happens to the work. The work's detail lists its works orders (contractor, amount, which quote, status and visit date).
 * Migration 0034 `notification_spots`. All automatic database checks pass. `JFM_V19.5_update.sql` is safe to run twice. Browser tested.
+* Pushed live 21 Dec 2026, 01:29 (Nai commit 8b90f03, Vercel success). The live database needs JFM_V19.5_update.sql.
 
 ### V19.4: visit before quoting, and how long the job takes (21 Dec 2026)
 
@@ -934,7 +979,7 @@ Kadri confirmed the year end varies by building, set by the terms of the lease.
 
 ## Where we are (16 Dec 2026)
 
-* V19.4 is live at nai-jet.vercel.app (pushed 21 Dec 2026), with its own live database. It is the task manager (instead of Asana) and the finance system (instead of Blockman), with every change confirmed live and sealed with its exact time.
+* V19.5 is live at nai-jet.vercel.app (pushed 21 Dec 2026), with its own live database. It is the task manager (instead of Asana) and the finance system (instead of Blockman), with every change confirmed live and sealed with its exact time.
 * V13.13 is at nai-jet.vercel.app/v13/.
 * Asana and Blockman: replaced in the platform (V15 added issuing demands and year end accounts; V16 the double entry ledger with separate funds and ground rent). Cortile: replaced, including alerts when the app is closed (V15). Re-Leased: replaced for flats and commercial leases (V15). Still to do: the Xero sync, real JFM data and the pilot.
 * All people, buildings and figures are still fictional demo data. Change the demo passwords before any real data.

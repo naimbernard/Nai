@@ -250,7 +250,7 @@ export class DemoApi extends DataApi {
   private seesBuilding(b: Building) {
     const p = this.me; if (!p) return false;
     if (!isStaff(p)) return p.building_id === b.id;
-    return isTop(p) || b.lead_id === p.id || this.s.staff.some(x => x.building_id === b.id && x.profile_id === p.id);
+    return true;   // V19.7: everyone working can open every building
   }
   private canSeeTask(t: Task) {
     const p = this.me; if (!p) return false;
@@ -431,6 +431,12 @@ export class DemoApi extends DataApi {
     this.s.emails.unshift(r); this.log('emails', r as any, 'insert', null, r, building_id); this.save('emails');
   }
   async noticeReads(b: string) { const ids = new Set(this.s.notices.filter(n => n.building_id === b).map(n => n.id)); return isStaff(this.me) ? this.clone(this.s.notice_reads.filter(r => ids.has(r.notice_id))) : this.clone(this.s.notice_reads.filter(r => r.profile_id === this.me?.id && ids.has(r.notice_id))); }
+  async noticeUpload(b: string, f: File) {
+    if (f.size > 2e6) throw new Error(`${f.name} is over 2 MB, the most the demo keeps on this device.`);
+    const data = await new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result as string); r.onerror = () => no(new Error('The file could not be read.')); r.readAsDataURL(f); });
+    return { name: f.name, path: `${b}/${Date.now()}-${f.name}`, size: f.size, type: f.type, data };
+  }
+  async noticeFile(path: string) { for (const n of this.s.notices ?? []) for (const f of (n as any).files ?? []) if (f.path === path) return f.data ?? null; return null; }
   async readNotice(notice_id: string) { if (!this.s.notice_reads.some(r => r.notice_id === notice_id && r.profile_id === this.me!.id)) { this.s.notice_reads.push({ notice_id, profile_id: this.me!.id, read_at: new Date().toISOString() }); this.save('notice_reads'); } }
   async clients() { return isStaff(this.me) ? this.clone(this.s.clients) : []; }
   async saveClient(c: Partial<Client>) {

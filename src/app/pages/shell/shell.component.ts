@@ -1,3 +1,4 @@
+import { isMine } from '../../shared/mine';
 import { Component, computed, effect, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { SwUpdate } from '@angular/service-worker';
 import { live, LiveComponent } from '../../shared/live';
@@ -6,7 +7,7 @@ import { RouterLink, RouterLinkActive } from '@angular/router';
 import { IonContent, IonMenu, IonMenuToggle, IonRouterOutlet, IonSplitPane } from '@ionic/angular';
 import { BellComponent } from '../../shared/bell.component';
 import { DataApi } from '../../core/api';
-import { Building, ComplianceItem, Email, Invoice, isStaff, isTop, KeyDate, Profile, ROLE_NAME , PurchaseOrder, Contract, Complaint } from '../../core/models';
+import { StaffLink, Building, ComplianceItem, Email, Invoice, isStaff, isTop, KeyDate, Profile, ROLE_NAME , PurchaseOrder, Contract, Complaint } from '../../core/models';
 import { VERSION } from '../../version';
 import { Ui } from '../../shared/ui';
 import { Session } from '../../core/session';
@@ -39,12 +40,20 @@ import { addDays } from '../../shared/dates';
                 <a routerLink="/integrations" routerLinkActive="on">Integrations</a>
               }
             </ion-menu-toggle>
-            <p class="navhead">{{ session.staff() ? 'BUILDINGS' : 'YOUR BUILDING' }}</p>
-            <ion-menu-toggle [autoHide]="false">
-              @for (b of buildings(); track b.id) {
-                <a class="bld" [routerLink]="['/buildings', b.id]" routerLinkActive="on">{{ b.name }} @if (count().b[b.id]) { <span class="badge">{{ count().b[b.id] }}</span> }</a>
+            @if (!session.staff()) {
+              <p class="navhead">YOUR BUILDING</p>
+              <ion-menu-toggle [autoHide]="false">@for (b of buildings(); track b.id) { <a class="bld" [routerLink]="['/buildings', b.id]" routerLinkActive="on">{{ b.name }} @if (count().b[b.id]) { <span class="badge">{{ count().b[b.id] }}</span> }</a> }</ion-menu-toggle>
+            } @else {
+              @if (mineB().length) {
+                <p class="navhead">MY BUILDINGS</p>
+                <ion-menu-toggle [autoHide]="false">@for (b of mineB(); track b.id) { <a class="bld" [routerLink]="['/buildings', b.id]" routerLinkActive="on">{{ b.name }} @if (count().b[b.id]) { <span class="badge">{{ count().b[b.id] }}</span> }</a> }</ion-menu-toggle>
               }
-            </ion-menu-toggle>
+              <button class="navhead allb" (click)="toggleAll()" [attr.aria-expanded]="allOpen()">{{ mineB().length ? 'ALL BUILDINGS' : 'BUILDINGS' }} ({{ buildings().length }}) <span>{{ allOpen() ? '▾' : '▸' }}</span></button>
+              @if (allOpen()) {
+                @if (buildings().length > 8) { <input class="bfind" type="search" placeholder="Find a building" [value]="bq()" (input)="bq.set($any($event.target).value)" aria-label="Find a building" /> }
+                <ion-menu-toggle [autoHide]="false">@for (b of allB(); track b.id) { <a class="bld" [routerLink]="['/buildings', b.id]" routerLinkActive="on">{{ b.name }} @if (count().b[b.id]) { <span class="badge">{{ count().b[b.id] }}</span> }</a> } @empty { <p class="nob">No building matches.</p> }</ion-menu-toggle>
+              }
+            }
             <p class="ver">Version {{ version.replace('V', '') }}</p>
           </nav>
           <div class="foot">
@@ -91,6 +100,9 @@ import { addDays } from '../../shared/dates';
     nav a:hover, .settingsbtn:hover { background: var(--side-on); }
     nav a.on, .settingsbtn.on { background: var(--side-on); color: #fff; font-weight: 600; box-shadow: inset 3px 0 0 var(--brand); }
     .navhead { font-size: 11px; letter-spacing: .08em; opacity: .65; margin: 16px 0 4px 12px; }
+    .allb { display: flex; justify-content: space-between; align-items: center; width: calc(100% - 12px); background: transparent; border: 0; color: var(--side-ink); font-family: var(--body); text-align: left; padding: 8px 8px 8px 0; cursor: pointer; border-radius: 6px; } .allb:hover { opacity: 1; }
+    .bfind { margin: 2px 4px 6px; padding: 8px 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.06); color: #fff; font: 13px var(--body); }
+    .nob { font-size: 12.5px; opacity: .6; margin: 4px 12px; }
     .badge { background: #c9414f; color: #fff; border-radius: 10px; font-size: 11px; font-weight: 700; padding: 1px 7px; } .badge.warn { background: #e2a23b; color: #2c2100; }
     .ver { font-size: 11px; opacity: .55; margin: 18px 0 0 12px; }
     .foot { border-top: 1px solid rgba(255,255,255,.1); padding-top: 12px; margin-top: 12px; }
@@ -104,6 +116,14 @@ export class ShellComponent implements OnInit, OnDestroy {
   readonly api = inject(DataApi);
   readonly session = inject(Session);
   readonly buildings = signal<Building[]>([]);
+  /** V19.7: everyone working sees every building. Their own come first; the rest are under All buildings. */
+  readonly links = signal<StaffLink[]>([]);
+  readonly mineB = computed(() => this.buildings().filter(b => isMine(b, this.session.me(), this.links())));
+  readonly bq = signal('');
+  private allPref = signal<boolean | null>((() => { try { const v = localStorage.getItem('jfm_all_b'); return v == null ? null : v === '1'; } catch { return null; } })());
+  readonly allOpen = computed(() => this.allPref() ?? !this.mineB().length);
+  readonly allB = computed(() => { const q = this.bq().trim().toLowerCase(), M = new Set(this.mineB().map(b => b.id)); return this.buildings().filter(b => !M.has(b.id) && (!q || b.name.toLowerCase().includes(q))); });
+  toggleAll() { this.allPref.set(!this.allOpen()); try { localStorage.setItem('jfm_all_b', this.allOpen() ? '1' : '0'); } catch { /* fine */ } }
   readonly top = computed(() => isTop(this.session.me()) && this.session.me()?.role !== 'kcm' && this.session.me()?.role !== 'staff');
   readonly renewing = signal(0);
   private ui = inject(Ui);
@@ -183,6 +203,7 @@ export class ShellComponent implements OnInit, OnDestroy {
   }
   private async load() {
     this.buildings.set(await this.api.buildings()); this.recount();
+    if (this.session.staff()) this.links.set(await this.api.staffLinks().catch(() => []));
     if (this.top()) { const soon = addDays(today(), 60); this.renewing.set((await this.api.clients().catch(() => [])).filter(c => c.renewal && c.renewal <= soon).length); }
   }
 }

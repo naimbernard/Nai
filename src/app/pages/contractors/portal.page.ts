@@ -1,11 +1,13 @@
 import { Component, computed, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { IonButton, IonContent, IonInput, IonSegment, IonSegmentButton, IonSelect, IonSelectOption, IonTextarea } from '@ionic/angular';
+import { IonButton, IonContent, IonInput, IonTextarea } from '@ionic/angular';
 import { DataApi } from '../../core/api';
 import { Session } from '../../core/session';
 import { enableAlerts, subscribeClosedAlerts } from '../../shared/native';
 import { Ui } from '../../shared/ui';
 import { worksOrderPdf } from '../../shared/works-order-pdf';
+import { WhenPicker } from '../../shared/when-picker.component';
+import { Ico } from '../../shared/ico.component';
 
 const gbp = (n: number) => new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' }).format(+n || 0);
 const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -23,196 +25,210 @@ type Tab = 'jobs' | 'quotes' | 'done' | 'invoices' | 'messages' | 'company';
  * messages, and the company's own insurance, certificates, documents and workers. Every step is checked before it is sent. */
 @Component({
   selector: 'app-cx-portal',
-  imports: [FormsModule, IonContent, IonButton, IonInput, IonSelect, IonSelectOption, IonTextarea, IonSegment, IonSegmentButton],
+  imports: [FormsModule, IonContent, IonButton, IonInput, IonTextarea, WhenPicker, Ico],
   template: `
   <ion-content>
     <header class="head">
-      <div class="brand">JFM <span>Contractor</span><small>{{ d()?.c?.name }} · {{ d()?.me?.full_name }}</small></div>
+      <div class="brand"><div>JFM <span>Contractor</span></div><small>{{ d()?.c?.name }} · {{ d()?.me?.full_name }}</small></div>
       <div class="hr">
-        <button class="bell" (click)="bell.set(!bell())" [attr.aria-label]="unread().length + ' new notifications'"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>@if (unread().length) { <b>{{ unread().length }}</b> }</button>
+        <button class="bell" (click)="bell.set(!bell())" [class.on]="bell()" [attr.aria-label]="unread().length + ' new notifications'"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>@if (unread().length) { <b>{{ unread().length }}</b> }</button>
         <ion-button size="small" fill="outline" color="light" (click)="session.signOut()">Sign out</ion-button>
       </div>
     </header>
     <main class="wrap">
       @if (bell()) {
         <section class="card notes">
-          <div class="row"><h2>Notifications</h2>@if (unread().length) { <ion-button size="small" fill="clear" (click)="seen()">Mark all as read</ion-button> }</div>
+          <div class="row"><h2>Notifications</h2><div class="actions" style="margin:0">@if (unread().length) { <ion-button size="small" fill="clear" (click)="seen()">Mark all as read</ion-button> }<button class="xbtn" (click)="bell.set(false)" aria-label="Close notifications"><app-ico name="x" /></button></div></div>
           @for (n of d()?.notes ?? []; track n.id) { <p [class.new]="!n.read_at" [class.urgent]="n.urgent">{{ n.body }}<span class="muted"> · {{ ft(n.created_at) }}</span></p> } @empty { <p class="muted">Nothing yet.</p> }
         </section>
       }
-      @if (d() && !d()!.alerts) {
-        <section class="card tip">
-          <div><b>Get new jobs on your phone</b><p class="small">Alerts for new works orders, messages and payments, even when this page is closed. {{ alertMsg() }}</p></div>
-          <ion-button size="small" (click)="alertsOn()">Turn on alerts</ion-button>
-        </section>
-      }
       @if (d(); as D) {
+        <div class="hello"><h1>{{ greet() }}, {{ first() }}</h1><p class="muted">{{ summary() }}</p></div>
+        @if (!D.alerts) {
+          <section class="card tip">
+            <div><b>Get new jobs on your phone</b><p class="small">Alerts for new works orders, messages and payments, even when this page is closed. {{ alertMsg() }}</p></div>
+            <ion-button size="small" (click)="alertsOn()">Turn on alerts</ion-button>
+          </section>
+        }
         <div class="tiles">
-          <button class="tile" (click)="tab.set('jobs')"><span>New jobs</span><b [class.hot]="newJobs().length">{{ newJobs().length }}</b></button>
-          <button class="tile" (click)="tab.set('jobs')"><span>Open jobs</span><b>{{ open().length }}</b></button>
-          <button class="tile" (click)="tab.set('jobs')"><span>Next visit</span><b class="sm">{{ nextVisit() ? ft(nextVisit()!) : 'None booked' }}</b></button>
-          <button class="tile" (click)="tab.set('invoices')"><span>Waiting for payment</span><b>{{ gbp(owed()) }}</b></button>
+          <button class="tile" [class.hot]="newJobs().length" (click)="go('jobs')"><i><app-ico name="new" /></i><span>New jobs</span><b>{{ newJobs().length }}</b><em>{{ newJobs().length ? 'Accept or decline' : 'Nothing waiting' }}</em></button>
+          <button class="tile" [class.hot]="toPrice().length" (click)="go('quotes')"><i><app-ico name="quote" /></i><span>Quotes to price</span><b>{{ toPrice().length }}</b><em>{{ toPrice().length ? 'Next due ' + fd(toPrice()[0].due_by) : 'Nothing to price' }}</em></button>
+          <button class="tile" (click)="go('jobs')"><i><app-ico name="cal" /></i><span>Next visit</span><b class="sm">{{ nextVisit() ? ft(nextVisit()!) : 'None booked' }}</b><em>{{ open().length }} open job{{ open().length === 1 ? '' : 's' }}</em></button>
+          <button class="tile" (click)="go('invoices')"><i><app-ico name="pound" /></i><span>Waiting for payment</span><b>{{ gbp(owed()) }}</b><em>+ VAT</em></button>
         </div>
-        @if (toPrice().length && tab() !== 'quotes') { <button class="card tip qtip" (click)="tab.set('quotes')"><b>{{ toPrice().length }} quote request{{ toPrice().length === 1 ? '' : 's' }} to price</b><span class="small">The next is due {{ fd(toPrice()[0].due_by) }}. Open</span></button> }
-        <ion-segment [value]="tab()" (ionChange)="tab.set($any($event.detail.value))" scrollable>
-          <ion-segment-button value="jobs">Jobs ({{ open().length }})</ion-segment-button>
-          <ion-segment-button value="quotes">Quotes{{ toPrice().length ? ' (' + toPrice().length + ')' : '' }}</ion-segment-button>
-          <ion-segment-button value="done">Finished ({{ done().length }})</ion-segment-button>
-          <ion-segment-button value="invoices">Invoices</ion-segment-button>
-          <ion-segment-button value="messages">Messages</ion-segment-button>
-          <ion-segment-button value="company">Your company</ion-segment-button>
-        </ion-segment>
+        <nav class="tabs" role="tablist">
+          @for (t of tabs(); track t.v) { <button role="tab" [class.on]="tab() === t.v" [attr.aria-selected]="tab() === t.v" (click)="tab.set(t.v)"><app-ico [name]="t.i" [size]="16" />{{ t.t }}@if (t.n) { <b [class.hot]="t.hot">{{ t.n }}</b> }</button> }
+        </nav>
 
         @switch (tab()) {
           @case ('jobs') { @for (p of open(); track p.id) { <div class="card job" [class.on]="sel() === p.id" [class.fresh]="p.cx_status === 'New'">
-              <button class="jhead" (click)="pick(p.id)">
-                <div><b>Works order {{ p.ref }}</b> <span [class]="'pill ' + tone(p)">{{ label(p) }}</span>
+              <button class="jhead" (click)="pick(p.id)" [attr.aria-expanded]="sel() === p.id">
+                <div class="jmain">
+                  <div class="jtop"><span [class]="'pill ' + tone(p)">{{ label(p) }}</span><span class="ref">Works order {{ p.ref }}</span></div>
                   <div class="scope">{{ p.scope }}</div>
-                  <div class="small muted">{{ p.b_name }}{{ p.needed_by ? ' · needed by ' + fd(p.needed_by) : '' }}{{ p.cx_visit ? ' · visit ' + ft(p.cx_visit) : '' }}</div></div>
-                <div class="amt"><b>{{ gbp(p.amount) }}</b><span class="small muted">+ VAT</span></div>
+                  <div class="meta"><span><app-ico name="pin" [size]="14" />{{ p.b_name }}</span>@if (p.needed_by) { <span [class.late]="(daysTo(p.needed_by) ?? 9) < 3"><app-ico name="clock" [size]="14" />Needed by {{ fd(p.needed_by) }}</span> }@if (p.cx_visit) { <span><app-ico name="cal" [size]="14" />Visit {{ ft(p.cx_visit) }}</span> }</div>
+                </div>
+                <div class="amt"><b>{{ gbp(p.amount) }}</b><span class="small muted">+ VAT</span><span class="chev" aria-hidden="true">{{ sel() === p.id ? '▴' : '▾' }}</span></div>
               </button>
-              @if (sel() === p.id) { 
-                <div class="steps">@for (s of STEPS; track s; let i = $index) { <span [class.done]="i < stepOf(p)" [class.now]="i === stepOf(p)">{{ s }}</span> }</div>
+              @if (sel() === p.id) {
+                <ol class="stepper">@for (s of STEPS; track s; let i = $index) { <li [class.done]="i < stepOf(p)" [class.now]="i === stepOf(p)"><i>@if (i < stepOf(p)) { <app-ico name="check" [size]="12" /> } @else { {{ i + 1 }} }</i><span>{{ s }}</span></li> }</ol>
                 @if (p.cx_status === 'Declined') { <p class="note">You declined this job: {{ p.cx_declined }}. JFM will send it to someone else.</p> }
-                <div class="grid2">
-                  <div>
-                    <h3>Where</h3>
-                    <p>{{ p.b_name }}<br>{{ p.b_addr }}@if (p.b_addr) { <br><a [href]="maps(p)" target="_blank" rel="noopener">Open in Maps</a> }</p>
-                    @if (p.b_site; as S) {
-                      @if (S.access) { <p><b>Access:</b> {{ S.access }}</p> }
-                      @if (S.parking) { <p><b>Parking:</b> {{ S.parking }}</p> }
-                      @if (S.contacts) { <p><b>On site:</b> {{ S.contacts }}</p> }
-                      @if (S.notes) { <p><b>Notes:</b> {{ S.notes }}</p> }
+
+                @if (p.cx_status !== 'Declined') {
+                  <section class="next">
+                    <div class="nhead"><span class="ntag">Next step</span><b>{{ nextText(p) }}</b></div>
+                    @if (p.cx_status === 'New') {
+                      <p class="small">Accept the job to see it through, or decline it with a reason so JFM can send it to someone else.</p>
+                      <div class="actions"><ion-button (click)="accept(p)" [disabled]="busy()">Accept job</ion-button><ion-button fill="outline" color="danger" (click)="decline(p)" [disabled]="busy()">Decline</ion-button></div>
+                    } @else if (p.cx_status === 'Completed') {
+                      <p class="small">Signed off by {{ p.cx_signoff?.name }} on {{ ft(p.cx_signoff?.at) }}. Send your invoice to close the order.</p>
+                      <div class="form">
+                        <ion-input fill="outline" label="Invoice number" labelPlacement="stacked" [(ngModel)]="inv.no" placeholder="e.g. NL-4471" />
+                        <ion-input fill="outline" type="date" label="Invoice date" labelPlacement="stacked" [(ngModel)]="inv.date" [max]="today" />
+                        <ion-input fill="outline" type="number" label="Amount before VAT (£)" labelPlacement="stacked" [(ngModel)]="inv.amount" min="0" step="0.01" />
+                      </div>
+                      <label class="upload" [class.has]="inv.file"><app-ico [name]="inv.file ? 'check' : 'up'" /><span>{{ inv.file ? inv.file.name : 'Attach the invoice (PDF or photo)' }}</span><input type="file" accept="application/pdf,.pdf,image/*" (change)="inv.file = $any($event.target).files?.[0] ?? null"></label>
+                      @if (+inv.amount > net(p) * 1.1) { <p class="warn small">That is {{ pctOver(p) }}% more than the order. JFM will be told; add a note explaining why.</p> }
+                      <ion-textarea fill="outline" label="Note for JFM (optional)" labelPlacement="stacked" [(ngModel)]="inv.note" [autoGrow]="true" maxlength="200" />
+                      <div class="actions"><ion-button (click)="invoice(p)" [disabled]="busy()">Send invoice and close order</ion-button></div>
+                    } @else {
+                      <div class="acts">
+                        @for (a of acts(p); track a.v) { <button [class.on]="mode() === a.v" (click)="mode.set(a.v)" [attr.aria-pressed]="mode() === a.v"><app-ico [name]="a.i" [size]="20" /><b>{{ a.t }}</b><small>{{ a.h }}</small></button> }
+                      </div>
+                      @switch (mode()) {
+                        @case ('visit') {
+                          <app-when label="Day of the visit" [(value)]="visit.at" />
+                          <ion-input fill="outline" label="Who is coming, anything JFM should know (optional)" labelPlacement="stacked" [(ngModel)]="visit.note" maxlength="300" placeholder="e.g. Two engineers, van needs parking" />
+                          <div class="actions"><ion-button (click)="book(p)" [disabled]="busy() || !visit.at">{{ p.cx_visit ? 'Change the visit' : 'Book visit' }}</ion-button>@if (['Accepted', 'Scheduled'].includes(p.cx_status)) { <ion-button fill="clear" color="danger" (click)="decline(p)" [disabled]="busy()">Decline the job</ion-button> }</div>
+                        }
+                        @case ('progress') {
+                          <div class="lbl">Where the job is</div>
+                          <div class="seg">@for (s of PROG; track s) { <button [class.on]="prog.st === s" (click)="prog.st = s">{{ s }}</button> }</div>
+                          <div class="lbl">How much is done: <b>{{ +prog.pct || 0 }}%</b></div>
+                          <div class="pct"><input type="range" min="0" max="99" step="1" [(ngModel)]="prog.pct" aria-label="Percent done" />@for (n of [25, 50, 75, 90]; track n) { <button [class.on]="+prog.pct === n" (click)="prog.pct = n">{{ n }}%</button> }</div>
+                          <ion-textarea fill="outline" label="What happened" labelPlacement="stacked" [(ngModel)]="prog.note" [autoGrow]="true" maxlength="500" placeholder="e.g. Parts ordered, back on Thursday" />
+                          <div class="actions"><ion-button (click)="progress(p)" [disabled]="busy()">Post update</ion-button></div>
+                        }
+                        @case ('photos') {
+                          <div class="lbl">What the photos show</div>
+                          <div class="seg">@for (k of KINDS; track k.v) { <button [class.on]="photoKind === k.v" (click)="photoKind = k.v">{{ k.t }}</button> }</div>
+                          <label class="upload big" [class.busy]="busy()"><app-ico name="camera" [size]="22" /><span>{{ busy() ? 'Uploading…' : 'Take a photo or choose files' }}</span><input type="file" multiple accept="image/*,application/pdf" capture="environment" (change)="addFiles(p, $event)" [disabled]="busy()"></label>
+                          <p class="small muted">Up to 15 MB each. They are added straight away and JFM can see them.</p>
+                        }
+                        @case ('done') {
+                          <p class="small" [class.warn]="!afterCount(p)">@if (afterCount(p)) { <app-ico name="check" [size]="14" /> {{ afterCount(p) }} photo{{ afterCount(p) === 1 ? '' : 's' }} of the finished work. } @else { You need at least one photo of the finished work first (Add photos, then After). }</p>
+                          <div class="form"><ion-input fill="outline" label="Signed off on site by" labelPlacement="stacked" [(ngModel)]="sign.name" placeholder="e.g. Maria, concierge" maxlength="80" />
+                            <ion-input fill="outline" label="Note (optional)" labelPlacement="stacked" [(ngModel)]="sign.note" maxlength="300" /></div>
+                          <div class="actions"><ion-button (click)="finish(p)" [disabled]="busy()">Mark the job done</ion-button></div>
+                        }
+                      }
                     }
-                    @if (p.issued_by; as I) { <p class="small"><b>JFM contact:</b> {{ I.name }}@if (I.phone) { · <a [href]="'tel:' + I.phone">{{ I.phone }}</a> }@if (I.email) { · {{ I.email }} }</p> }
+                  </section>
+                }
+
+                <div class="grid2">
+                  <div class="box">
+                    <h3><app-ico name="pin" [size]="16" /> Where</h3>
+                    <p><b>{{ p.b_name }}</b><br>{{ p.b_addr }}</p>
+                    @if (p.b_addr) { <a class="lbtn" [href]="maps(p)" target="_blank" rel="noopener"><app-ico name="pin" [size]="14" /> Open in Maps</a> }
+                    @if (p.b_site; as S) {
+                      <dl>
+                        @if (S.access) { <dt>Access</dt><dd>{{ S.access }}</dd> }
+                        @if (S.parking) { <dt>Parking</dt><dd>{{ S.parking }}</dd> }
+                        @if (S.contacts) { <dt>On site</dt><dd>{{ S.contacts }}</dd> }
+                        @if (S.notes) { <dt>Notes</dt><dd>{{ S.notes }}</dd> }
+                      </dl>
+                    }
+                    @if (p.issued_by; as I) { <p class="small contact"><b>JFM contact:</b> {{ I.name }}@if (I.phone) { · <a [href]="'tel:' + I.phone">{{ I.phone }}</a> }@if (I.email) { · {{ I.email }} }</p> }
                   </div>
-                  <div>
-                    <h3>The order</h3>
+                  <div class="box">
+                    <h3><app-ico name="quote" [size]="16" /> The order</h3>
                     <table><tbody>@for (l of lines(p); track $index) { <tr><td>{{ l.d }}</td><td class="n">{{ l.qty }} × {{ gbp(l.price) }}</td></tr> }</tbody>
                       <tfoot><tr><td>Total before VAT</td><td class="n">{{ gbp(net(p)) }}</td></tr></tfoot></table>
                     @if (p.quote_ref) { <p class="small muted">Your quote: {{ p.quote_ref }}</p> }
                     @if (p.terms) { <p class="small muted">Terms: {{ p.terms }}</p> }
-                    <ion-button size="small" fill="outline" (click)="pdf(p)">Download works order, PDF</ion-button>
+                    <button class="lbtn" (click)="pdf(p)"><app-ico name="down" [size]="14" /> Download works order, PDF</button>
                   </div>
                 </div>
-
-                @if (p.cx_status !== 'Declined') {
-                  <h3>Next step</h3>
-                  @if (p.cx_status === 'New') {
-                    <p class="small">Accept the job to see it through, or decline it with a reason so JFM can send it to someone else.</p>
-                    <div class="actions"><ion-button (click)="accept(p)" [disabled]="busy()">Accept job</ion-button><ion-button fill="outline" color="danger" (click)="decline(p)" [disabled]="busy()">Decline</ion-button></div>
-                  } @else if (p.cx_status === 'Completed') {
-                    <p class="small">Signed off by {{ p.cx_signoff?.name }} on {{ ft(p.cx_signoff?.at) }}. Send your invoice to close the order.</p>
-                    <div class="form">
-                      <ion-input fill="outline" label="Invoice number" labelPlacement="stacked" [(ngModel)]="inv.no" placeholder="e.g. NL-4471" />
-                      <ion-input fill="outline" type="date" label="Invoice date" labelPlacement="stacked" [(ngModel)]="inv.date" [max]="today" />
-                      <ion-input fill="outline" type="number" label="Amount before VAT (£)" labelPlacement="stacked" [(ngModel)]="inv.amount" min="0" step="0.01" />
-                      <label class="file">Invoice PDF<input type="file" accept="application/pdf,.pdf,image/*" (change)="inv.file = $any($event.target).files?.[0] ?? null"></label>
-                    </div>
-                    @if (+inv.amount > net(p) * 1.1) { <p class="warn small">That is {{ pctOver(p) }}% more than the order. JFM will be told; add a note explaining why.</p> }
-                    <ion-textarea fill="outline" label="Note for JFM (optional)" labelPlacement="stacked" [(ngModel)]="inv.note" [autoGrow]="true" maxlength="200" />
-                    <div class="actions"><ion-button (click)="invoice(p)" [disabled]="busy()">Send invoice and close order</ion-button></div>
-                  } @else {
-                    <div class="chips">
-                      <button [class.on]="mode() === 'visit'" (click)="mode.set('visit')">{{ p.cx_visit ? 'Change visit' : 'Book visit' }}</button>
-                      <button [class.on]="mode() === 'progress'" (click)="mode.set('progress')">Update progress</button>
-                      <button [class.on]="mode() === 'photos'" (click)="mode.set('photos')">Add photos</button>
-                      <button [class.on]="mode() === 'done'" (click)="mode.set('done')">Job done</button>
-                      @if (['Accepted', 'Scheduled'].includes(p.cx_status)) { <button (click)="decline(p)">Decline</button> }
-                    </div>
-                    @switch (mode()) {
-                      @case ('visit') {
-                        <div class="form"><ion-input fill="outline" type="datetime-local" label="Date and time" labelPlacement="stacked" [(ngModel)]="visit.at" [min]="nowLocal()" />
-                          <ion-input fill="outline" label="Who is coming, anything JFM should know" labelPlacement="stacked" [(ngModel)]="visit.note" maxlength="300" /></div>
-                        <div class="actions"><ion-button (click)="book(p)" [disabled]="busy()">Book visit</ion-button></div>
-                      }
-                      @case ('progress') {
-                        <div class="form">
-                          <ion-select fill="outline" label="Status" labelPlacement="stacked" interface="popover" [(ngModel)]="prog.st">@for (s of ['On site', 'In progress', 'Waiting for parts']; track s) { <ion-select-option [value]="s">{{ s }}</ion-select-option> }</ion-select>
-                          <ion-input fill="outline" type="number" min="0" max="99" label="Percent done" labelPlacement="stacked" [(ngModel)]="prog.pct" />
-                        </div>
-                        <ion-textarea fill="outline" label="What happened" labelPlacement="stacked" [(ngModel)]="prog.note" [autoGrow]="true" maxlength="500" placeholder="e.g. Parts ordered, back on Thursday" />
-                        <div class="actions"><ion-button (click)="progress(p)" [disabled]="busy()">Post update</ion-button></div>
-                      }
-                      @case ('photos') {
-                        <div class="form">
-                          <ion-select fill="outline" label="What the photos show" labelPlacement="stacked" interface="popover" [(ngModel)]="photoKind">@for (k of KINDS; track k.v) { <ion-select-option [value]="k.v">{{ k.t }}</ion-select-option> }</ion-select>
-                          <label class="file">Photos or files<input type="file" multiple accept="image/*,application/pdf" capture="environment" (change)="addFiles(p, $event)"></label>
-                        </div>
-                      }
-                      @case ('done') {
-                        <p class="small">You need at least one photo of the finished work ({{ afterCount(p) }} so far). Say who signed it off on site, for example the concierge.</p>
-                        <div class="form"><ion-input fill="outline" label="Signed off by" labelPlacement="stacked" [(ngModel)]="sign.name" placeholder="e.g. Maria, concierge" maxlength="80" />
-                          <ion-input fill="outline" label="Note (optional)" labelPlacement="stacked" [(ngModel)]="sign.note" maxlength="300" /></div>
-                        <div class="actions"><ion-button (click)="finish(p)" [disabled]="busy()">Job done</ion-button></div>
-                      }
-                    }
-                  }
-                }
                 @if (p.cx_photos?.length) {
                   <h3>Photos and files ({{ p.cx_photos.length }})</h3>
                   <div class="files">@for (f of p.cx_photos; track f.path) { <button (click)="openFile(f)"><span class="pill">{{ kindName(f.kind) }}</span> {{ f.name }}</button> }</div>
                 }
                 <h3>History</h3>
-                <div class="time">@for (u of (p.cx_updates ?? []).slice().reverse(); track $index) { <div><span class="pill">{{ u.status }}</span> <span class="small muted">{{ ft(u.at) }} · {{ u.by }}</span>@if (u.note) { <div>{{ u.note }}</div> }</div> }</div>
+                <div class="time">@for (u of (p.cx_updates ?? []).slice().reverse(); track $index) { <div><span class="pill">{{ u.status }}</span> <span class="small muted">{{ ft(u.at) }} · {{ u.by }}</span>@if (u.note) { <div>{{ u.note }}</div> }</div> } @empty { <p class="small muted">Nothing yet.</p> }</div>
               }
-            </div> } @empty { <section class="card muted">No open jobs. New works orders show here as soon as JFM issues them{{ d()!.alerts ? ', and you get an alert' : '' }}.</section> } }
+            </div> } @empty { <section class="card empty"><app-ico name="jobs" [size]="28" /><p>No open jobs. New works orders show here as soon as JFM issues them{{ d()!.alerts ? ', and you get an alert' : '' }}.</p></section> } }
           @case ('done') {
             @for (p of done(); track p.id) {
-              <div class="card"><div class="row"><div><b>Works order {{ p.ref }}</b> <span class="pill ok">{{ p.status === 'Issued' ? p.cx_status : 'Closed' }}</span><div class="small">{{ p.scope }} · {{ p.b_name }}</div>
-                @if (invFor(p); as v) { <div class="small muted">Invoice {{ v.inv_no }}: {{ invState(v) }}</div> }</div><b>{{ gbp(p.amount) }}</b></div></div>
-            } @empty { <section class="card muted">Nothing finished yet.</section> }
+              <div class="card lrow"><div><div class="jtop"><span class="pill ok">{{ p.status === 'Issued' ? p.cx_status : 'Closed' }}</span><span class="ref">Works order {{ p.ref }}</span></div><div class="scope">{{ p.scope }}</div><div class="meta"><span><app-ico name="pin" [size]="14" />{{ p.b_name }}</span></div>
+                @if (invFor(p); as v) { <div class="small muted">Invoice {{ v.inv_no }}: {{ invState(v) }}</div> }</div><div class="amt"><b>{{ gbp(p.amount) }}</b><span class="small muted">+ VAT</span></div></div>
+            } @empty { <section class="card empty"><app-ico name="check" [size]="28" /><p>Nothing finished yet.</p></section> }
           }
           @case ('quotes') {
             @for (q of quotes(); track q.id) {
               <div class="card job" [class.on]="qSel() === q.id" [class.fresh]="q.status === 'Invited' && q.req_status === 'Open'">
-                <button class="jhead" (click)="qPick(q)">
-                  <div><b>{{ q.title }}</b> <span class="muted small">{{ q.ref }}</span> <span [class]="'pill ' + qTone(q)">{{ qLabel(q) }}</span>
-                    <div class="small muted">{{ q.b_name }} · quotes due {{ fd(q.due_by) }}{{ q.needed_by ? ' · job needed by ' + fd(q.needed_by) : '' }}</div></div>
-                  @if (q.amount != null && q.status !== 'Declined') { <div class="amt"><b>{{ gbp(q.amount) }}</b><span class="small muted">+ VAT</span></div> }
+                <button class="jhead" (click)="qPick(q)" [attr.aria-expanded]="qSel() === q.id">
+                  <div class="jmain">
+                    <div class="jtop"><span [class]="'pill ' + qTone(q)">{{ qLabel(q) }}</span><span class="ref">Quote request {{ q.ref }}</span></div>
+                    <div class="scope">{{ q.title }}</div>
+                    <div class="meta"><span><app-ico name="pin" [size]="14" />{{ q.b_name }}</span><span [class.late]="q.status === 'Invited' && (daysTo(q.due_by) ?? 9) < 2"><app-ico name="clock" [size]="14" />Quotes due {{ fd(q.due_by) }}</span>@if (q.needed_by) { <span><app-ico name="cal" [size]="14" />Job needed by {{ fd(q.needed_by) }}</span> }@if (q.visit_at) { <span><app-ico name="eye" [size]="14" />Visit {{ fdt(q.visit_at) }}{{ q.visit_ok ? ', confirmed' : ', waiting' }}</span> }</div>
+                  </div>
+                  <div class="amt">@if (q.amount != null && q.status !== 'Declined') { <b>{{ gbp(q.amount) }}</b><span class="small muted">+ VAT</span> }<span class="chev" aria-hidden="true">{{ qSel() === q.id ? '▴' : '▾' }}</span></div>
                 </button>
                 @if (qSel() === q.id) {
                   <div class="jbody">
-                    <p class="scope">{{ q.scope }}</p>
-                    <p class="small muted">{{ q.b_addr }}{{ q.by ? ' · asked by ' + q.by : '' }}</p>
-                    @if (q.reason) { <p class="small muted">{{ q.reason }}</p> }
-                    @if (q.req_status === 'Open' && ['Invited', 'Submitted'].includes(q.status)) {
-                      <div class="visit">
-                        <h4>Need to see it first?</h4>
-                        @if (q.visit_at) { <p class="small"><b>{{ q.visit_ok ? 'Visit confirmed' : 'Visit proposed, waiting for JFM' }}:</b> {{ fdt(q.visit_at) }}{{ q.visit_note ? ' · ' + q.visit_note : '' }}</p> }
-                        <p class="small muted">Propose a date and time to visit. JFM confirms it, then you send your price after the visit.</p>
-                        <div class="grid2"><ion-input fill="outline" label="Visit date and time" labelPlacement="stacked" type="datetime-local" [(ngModel)]="qv.at" /><ion-input fill="outline" label="Note (optional)" labelPlacement="stacked" [(ngModel)]="qv.note" maxlength="500" placeholder="e.g. Need access to the plant room" /></div>
-                        <ion-button size="small" fill="outline" (click)="qVisit(q)" [disabled]="busy() || !qv.at">{{ q.visit_at ? 'Propose a new time' : 'Propose a visit' }}</ion-button>
-                      </div>
-                    }
+                    <div class="box"><h3>What to price</h3><p class="scope">{{ q.scope }}</p>
+                      <p class="small muted">{{ q.b_addr }}{{ q.by ? ' · asked by ' + q.by : '' }}</p>
+                      @if (q.reason) { <p class="small muted">{{ q.reason }}</p> }</div>
                     @if (q.req_status === 'Open' && ['Invited', 'Submitted', 'Declined'].includes(q.status)) {
-                      <h4>{{ q.status === 'Submitted' ? 'Change your quote' : 'Your quote' }}</h4>
-                      @if (qf.itemise) {
-                        @for (l of qf.lines; track $index; let i = $index) {
-                          <div class="qline"><ion-input label="Item" labelPlacement="stacked" [(ngModel)]="l.d" /><ion-input label="Qty" labelPlacement="stacked" type="number" min="1" [(ngModel)]="l.qty" /><ion-input label="Price each £" labelPlacement="stacked" type="number" min="0" [(ngModel)]="l.price" /><ion-button fill="clear" size="small" (click)="qf.lines.splice(i, 1)">Remove</ion-button></div>
-                        }
-                        <div class="actions"><ion-button size="small" fill="outline" (click)="qf.lines.push({ d: '', qty: 1, price: 0 })">Add item</ion-button><span class="small">Total {{ gbp(qTotal()) }} + VAT</span></div>
+                      @if (q.visit_at) { <p class="vstate" [class.ok]="q.visit_ok"><app-ico [name]="q.visit_ok ? 'check' : 'clock'" [size]="16" /><span><b>{{ q.visit_ok ? 'Visit confirmed' : 'Visit proposed, waiting for JFM' }}:</b> {{ fdt(q.visit_at) }}{{ q.visit_note ? ' · ' + q.visit_note : '' }}</span></p> }
+                      <div class="lbl">How do you want to answer?</div>
+                      <div class="route">
+                        <button [class.on]="qMode() === 'price'" (click)="qMode.set('price')"><app-ico name="pound" [size]="20" /><b>{{ q.status === 'Submitted' ? 'Change my price' : 'Send my price' }}</b><small>I can price it now</small></button>
+                        @if (q.status !== 'Declined') { <button [class.on]="qMode() === 'visit'" (click)="qMode.set('visit')"><app-ico name="eye" [size]="20" /><b>{{ q.visit_at ? 'Change the visit' : 'Visit first' }}</b><small>I need to see it before I price</small></button> }
+                        @if (q.status !== 'Declined') { <button class="no" (click)="qDecline(q)" [disabled]="busy()"><app-ico name="x" [size]="20" /><b>Cannot quote</b><small>Tell JFM so they ask someone else</small></button> }
+                      </div>
+                      @if (qMode() === 'visit') {
+                        <section class="next">
+                          <p class="small muted">Choose when you would like to visit. JFM confirms it or asks for another time. After the visit, come back here and send your price.</p>
+                          <app-when label="Day of the visit" [(value)]="qv.at" />
+                          <ion-input fill="outline" label="Note for JFM (optional)" labelPlacement="stacked" [(ngModel)]="qv.note" maxlength="500" placeholder="e.g. Need access to the plant room" />
+                          <div class="actions"><ion-button (click)="qVisit(q)" [disabled]="busy() || !qv.at">{{ q.visit_at ? 'Propose this new time' : 'Propose this visit' }}</ion-button></div>
+                        </section>
                       } @else {
-                        <ion-input label="Your price, excluding VAT (£)" labelPlacement="stacked" type="number" min="1" [(ngModel)]="qf.amount" />
+                        <section class="next">
+                          @if (qf.itemise) {
+                            @for (l of qf.lines; track $index; let i = $index) {
+                              <div class="qline"><ion-input fill="outline" label="Item" labelPlacement="stacked" [(ngModel)]="l.d" placeholder="e.g. Labour, 1 day" /><ion-input fill="outline" label="Qty" labelPlacement="stacked" type="number" min="1" [(ngModel)]="l.qty" /><ion-input fill="outline" label="Price each £" labelPlacement="stacked" type="number" min="0" [(ngModel)]="l.price" /><button class="xbtn" (click)="qf.lines.splice(i, 1)" aria-label="Remove item"><app-ico name="x" /></button></div>
+                            }
+                            <div class="actions"><ion-button size="small" fill="outline" (click)="qf.lines.push({ d: '', qty: 1, price: 0 })">+ Add item</ion-button></div>
+                            <div class="total"><span>Total</span><b>{{ gbp(qTotal()) }}</b><span class="muted">+ VAT</span></div>
+                          } @else {
+                            <div class="price"><span>£</span><input type="number" min="1" step="0.01" inputmode="decimal" [(ngModel)]="qf.amount" placeholder="0.00" aria-label="Your price, excluding VAT (£)" /><em>+ VAT</em></div>
+                          }
+                          <button class="link" (click)="qItemise()">{{ qf.itemise ? 'Give one price instead' : 'Break the price into items' }}</button>
+                          <div class="form">
+                            <ion-input fill="outline" label="Can start from" labelPlacement="stacked" type="date" [min]="today" [(ngModel)]="qf.start_by" />
+                            <ion-input fill="outline" label="How long the job takes" labelPlacement="stacked" [(ngModel)]="qf.takes" maxlength="60" placeholder="e.g. 2 days" />
+                            <ion-input fill="outline" label="Quote valid until" labelPlacement="stacked" type="date" [min]="today" [(ngModel)]="qf.valid_until" />
+                          </div>
+                          <ion-textarea fill="outline" label="Notes for JFM" labelPlacement="stacked" placeholder="What is included, exclusions, access needed" [(ngModel)]="qf.note" [autoGrow]="true" maxlength="1000" />
+                          <label class="upload" [class.has]="qf.file"><app-ico [name]="qf.file ? 'check' : 'up'" /><span>{{ qf.file ? qf.file.name : 'Attach your quote PDF (optional)' }}</span><input type="file" accept="application/pdf,.pdf,image/*" (change)="qf.file = $any($event.target).files?.[0] ?? null"></label>
+                          <div class="actions"><ion-button (click)="qSend(q)" [disabled]="busy()">{{ q.status === 'Submitted' ? 'Send new quote' : 'Send quote' }}</ion-button></div>
+                        </section>
                       }
-                      <ion-button size="small" fill="clear" (click)="qItemise()">{{ qf.itemise ? 'Give one price instead' : 'Break the price into items' }}</ion-button>
-                      <div class="grid2"><ion-input label="Quote valid until" labelPlacement="stacked" type="date" [min]="today" [(ngModel)]="qf.valid_until" /><ion-input label="Can start from" labelPlacement="stacked" type="date" [min]="today" [(ngModel)]="qf.start_by" /><ion-input label="How long the job takes" labelPlacement="stacked" [(ngModel)]="qf.takes" maxlength="60" placeholder="e.g. 2 days" /></div>
-                      <ion-textarea label="Notes for JFM" labelPlacement="stacked" placeholder="What is included, exclusions, access needed" [(ngModel)]="qf.note" [autoGrow]="true" maxlength="1000" />
-                      <label class="file">Quote PDF (optional)<input type="file" accept="application/pdf,.pdf,image/*" (change)="qf.file = $any($event.target).files?.[0] ?? null"></label>
-                      <div class="actions"><ion-button (click)="qSend(q)" [disabled]="busy()">{{ q.status === 'Submitted' ? 'Send new quote' : 'Send quote' }}</ion-button>
-                        @if (q.status !== 'Declined') { <ion-button fill="outline" color="medium" (click)="qDecline(q)" [disabled]="busy()">Cannot quote</ion-button> }</div>
-                    } @else if (q.status === 'Accepted') { <p>JFM accepted this quote. The works order is in your jobs.</p> }
+                    } @else if (q.status === 'Accepted') { <p class="vstate ok"><app-ico name="check" [size]="16" /><span>JFM accepted this quote. The works order is in your jobs.</span></p> }
                   </div>
                 }
               </div>
-            } @empty { <p class="muted card">No quote requests yet. When JFM asks you to price a job it appears here, with an alert.</p> }
+            } @empty { <section class="card empty"><app-ico name="quote" [size]="28" /><p>No quote requests yet. When JFM asks you to price a job it appears here, with an alert.</p></section> }
           }
           @case ('invoices') {
             <section class="card">
               <h2>Your invoices</h2>
-              <div class="scroll"><table class="tb"><thead><tr><th>Invoice</th><th>Job</th><th class="n">Amount</th><th>Sent</th><th>Status</th></tr></thead>
-                <tbody>@for (v of D.invoices; track v.id) { <tr><td>{{ v.inv_no }}</td><td>{{ jobRef(v.po_id) }}</td><td class="n">{{ gbp(v.amount) }} + VAT</td><td>{{ fd(v.created_at) }}</td><td><span [class]="'pill ' + invTone(v)">{{ invState(v) }}</span></td></tr> }
-                @empty { <tr><td colspan="5" class="muted">No invoices yet.</td></tr> }</tbody></table></div>
+              @for (v of D.invoices; track v.id) {
+                <div class="irow"><div><b>{{ v.inv_no }}</b><div class="small muted">{{ jobRef(v.po_id) }} · sent {{ fd(v.created_at) }}</div></div><div class="amt"><b>{{ gbp(v.amount) }}</b><span class="small muted">+ VAT</span></div><span [class]="'pill ' + invTone(v)">{{ invState(v) }}</span></div>
+              } @empty { <p class="muted">No invoices yet.</p> }
               <p class="small muted">You are told when JFM approves an invoice and when it is paid.</p>
             </section>
           }
@@ -232,19 +248,20 @@ type Tab = 'jobs' | 'quotes' | 'done' | 'invoices' | 'messages' | 'company';
             </section>
             <section class="card">
               <h2>Insurance</h2>
+              <p class="small"><span [class]="'pill ' + exp(ins.pl_expiry)[1]">Public liability: {{ exp(ins.pl_expiry)[0] }}</span> <span [class]="'pill ' + exp(ins.el_expiry)[1]">Employers liability: {{ exp(ins.el_expiry)[0] }}</span></p>
               <p class="small muted">JFM cannot send you work if your public liability insurance has expired. You and JFM are warned 30 days before.</p>
               <div class="form">
                 <ion-input fill="outline" label="Insurer" labelPlacement="stacked" [(ngModel)]="ins.insurer" /><ion-input fill="outline" label="Policy number" labelPlacement="stacked" [(ngModel)]="ins.policy" />
                 <ion-input fill="outline" type="number" label="Public liability cover (£)" labelPlacement="stacked" [(ngModel)]="ins.pl_cover" /><ion-input fill="outline" type="date" label="Public liability expiry" labelPlacement="stacked" [(ngModel)]="ins.pl_expiry" />
                 <ion-input fill="outline" type="number" label="Employers liability cover (£)" labelPlacement="stacked" [(ngModel)]="ins.el_cover" /><ion-input fill="outline" type="date" label="Employers liability expiry" labelPlacement="stacked" [(ngModel)]="ins.el_expiry" />
               </div>
-              <p class="small"><span [class]="'pill ' + exp(ins.pl_expiry)[1]">Public liability: {{ exp(ins.pl_expiry)[0] }}</span> <span [class]="'pill ' + exp(ins.el_expiry)[1]">Employers liability: {{ exp(ins.el_expiry)[0] }}</span></p>
               <h3>Certificates and accreditations</h3>
               @for (c of certs; track $index) { <div class="form cert"><ion-input fill="outline" label="Name" labelPlacement="stacked" [(ngModel)]="c.name" /><ion-input fill="outline" label="Number" labelPlacement="stacked" [(ngModel)]="c.number" /><ion-input fill="outline" type="date" label="Expiry" labelPlacement="stacked" [(ngModel)]="c.expiry" /><div class="cx"><span [class]="'pill ' + exp(c.expiry)[1]">{{ exp(c.expiry)[0] }}</span><ion-button size="small" fill="clear" color="danger" (click)="certs.splice($index, 1)">Remove</ion-button></div></div> }
               <ion-button size="small" fill="clear" (click)="certs.push({ name: '', number: '', expiry: '' })">+ Add a certificate</ion-button>
               <h3>Documents</h3>
-              <div class="form"><ion-select fill="outline" label="Document" labelPlacement="stacked" interface="popover" [(ngModel)]="docKind">@for (k of ['Insurance certificate', 'Accreditation', 'RAMS', 'Health and safety policy', 'Other']; track k) { <ion-select-option [value]="k">{{ k }}</ion-select-option> }</ion-select>
-                <label class="file">Add files<input type="file" multiple accept="application/pdf,image/*" (change)="pickDocs($event)"></label></div>
+              <div class="lbl">Type of document</div>
+              <div class="seg">@for (k of DOCS; track k) { <button [class.on]="docKind === k" (click)="docKind = k">{{ k }}</button> }</div>
+              <label class="upload"><app-ico name="up" /><span>Add {{ docKind.toLowerCase() }} files</span><input type="file" multiple accept="application/pdf,image/*" (change)="pickDocs($event)"></label>
               @if (newDocs.length) { <p class="small">To upload: @for (f of newDocs; track $index) { <span class="pill">{{ f.kind }}: {{ f.file.name }}</span> }</p> }
               <div class="files">@for (f of D.c.details?.docs ?? []; track f.path) { <button (click)="openFile(f)"><span class="pill">{{ f.kind }}</span> {{ f.name }} <span class="muted">{{ fd(f.at) }}</span></button> }</div>
               <div class="actions"><ion-button (click)="saveCompliance()" [disabled]="busy()">Save insurance, certificates and documents</ion-button></div>
@@ -259,53 +276,97 @@ type Tab = 'jobs' | 'quotes' | 'done' | 'invoices' | 'messages' | 'company';
         }
       } @else { <section class="card muted">{{ err() || 'Loading your account…' }}</section> }
     </main>
-  </ion-content>`,
+  </ion-content>
+`,
   styles: [`
-    .qtip { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; text-align: left; border: 0; cursor: pointer; }
-    .visit { border: 1px dashed var(--line, #ccc); border-radius: 10px; padding: 8px 12px; margin: 10px 0; } .visit h4 { margin-top: 4px; }
-    .jbody { padding: 0 14px 14px; } .jbody h4 { margin: 14px 0 4px; }
-    .qline { display: grid; grid-template-columns: 2fr 70px 1fr auto; gap: 8px; align-items: end; }
-    :host { --lime: #9DC33C; --char: #3A3E42; }
+    :host { --lime: #9DC33C; --char: #3A3E42; --soft: color-mix(in srgb, var(--lime) 14%, transparent); }
     .head { position: sticky; top: 0; z-index: 5; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 18px; background: var(--char); color: #fff; border-bottom: 4px solid var(--lime); }
     .brand { font: 700 18px var(--head, Montserrat, sans-serif); } .brand span { color: var(--lime); } .brand small { display: block; font: 400 12.5px var(--body, inherit); opacity: .8; margin-top: 2px; }
     .hr { display: flex; align-items: center; gap: 8px; }
-    .bell { position: relative; background: transparent; border: 0; color: #fff; display: grid; place-items: center; cursor: pointer; min-width: 44px; min-height: 44px; }
+    .bell { position: relative; background: transparent; border: 0; color: #fff; display: grid; place-items: center; cursor: pointer; min-width: 44px; min-height: 44px; border-radius: 10px; } .bell.on { background: rgba(255,255,255,.12); }
     .bell b { position: absolute; top: 2px; right: 0; background: #d33; color: #fff; font: 700 11px sans-serif; border-radius: 99px; padding: 1px 6px; }
-    .wrap { max-width: 1000px; margin: 0 auto; padding: 16px 14px 60px; }
-    .card { background: var(--surface, #fff); border: 1px solid var(--line, #e3e5e8); border-radius: 14px; padding: 16px; margin: 0 0 14px; }
-    h2 { font-size: 17px; margin: 0 0 10px; } h3 { font-size: 14.5px; margin: 18px 0 8px; }
+    .wrap { max-width: 1000px; margin: 0 auto; padding: 18px 14px 80px; }
+    .hello h1 { font: 700 22px var(--head, Montserrat, sans-serif); margin: 2px 0 2px; color: var(--ion-text-color, #1f2326); } .hello p { margin: 0 0 14px; font-size: 14px; }
+    .card { background: var(--surface, #fff); border: 1px solid var(--line, #e3e5e8); border-radius: 14px; padding: 16px; margin: 0 0 12px; }
+    h2 { font-size: 17px; margin: 0 0 10px; } h3 { display: flex; align-items: center; gap: 6px; font-size: 14.5px; margin: 18px 0 8px; }
     .row { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
-    .muted { color: var(--ion-color-medium, #6b7075); } .small { font-size: 13px; } .warn { color: #a15c00; } .note { background: #fdf0d9; border-radius: 10px; padding: 10px 12px; }
-    .notes p { margin: 6px 0; padding: 8px 10px; border-radius: 8px; font-size: 13.5px; } .notes p.new { background: color-mix(in srgb, var(--lime) 16%, transparent); } .notes p.urgent { border-left: 4px solid #d33; }
-    .tip { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; border-color: var(--lime); } .tip p { margin: 4px 0 0; }
-    .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 0 0 12px; }
-    .tile { text-align: left; background: var(--surface, #fff); border: 1px solid var(--line, #e3e5e8); border-radius: 12px; padding: 12px; cursor: pointer; font: inherit; color: inherit; }
-    .tile span { display: block; font-size: 12.5px; color: var(--ion-color-medium, #6b7075); } .tile b { font-size: 22px; } .tile b.sm { font-size: 15px; } .tile b.hot { color: #c0392b; }
-    ion-segment { margin: 4px 0 14px; }
-    .job { padding: 0; overflow: hidden; } .job.fresh { border-left: 5px solid var(--lime); } .job.on { box-shadow: 0 0 0 2px var(--lime) inset; } .job > :not(.jhead) { margin-left: 16px; margin-right: 16px; } .job > :last-child { margin-bottom: 16px; }
+    .muted { color: var(--ion-color-medium, #6b7075); } .small { font-size: 13px; } .warn { color: #a15c00; } .note { background: #fdf0d9; color: #6b4300; border-radius: 10px; padding: 10px 12px; }
+    .xbtn { border: 0; background: transparent; color: inherit; min-width: 40px; min-height: 40px; border-radius: 8px; cursor: pointer; display: grid; place-items: center; } .xbtn:hover { background: var(--soft); }
+    .notes p { margin: 6px 0; padding: 8px 10px; border-radius: 8px; font-size: 13.5px; } .notes p.new { background: var(--soft); } .notes p.urgent { border-left: 4px solid #d33; }
+    .tip { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; border-color: var(--lime); background: var(--soft); } .tip p { margin: 4px 0 0; }
+    .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin: 0 0 16px; }
+    .tile { position: relative; text-align: left; background: var(--surface, #fff); border: 1px solid var(--line, #e3e5e8); border-radius: 14px; padding: 14px 14px 12px; cursor: pointer; font: inherit; color: inherit; display: flex; flex-direction: column; gap: 2px; transition: border-color .15s, transform .15s; }
+    .tile:hover { border-color: var(--lime); transform: translateY(-1px); }
+    .tile i { position: absolute; top: 12px; right: 12px; width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; background: var(--soft); color: #4f6b12; font-style: normal; }
+    .tile span { font-size: 12.5px; color: var(--ion-color-medium, #6b7075); } .tile b { font: 700 24px var(--head, Montserrat, sans-serif); } .tile b.sm { font-size: 15px; padding: 5px 0 4px; } .tile em { font-style: normal; font-size: 12px; color: var(--ion-color-medium, #6b7075); }
+    .tile.hot { border-color: var(--lime); box-shadow: 0 0 0 1px var(--lime) inset; } .tile.hot b { color: #b5321f; } .tile.hot i { background: var(--lime); color: #fff; }
+    .tabs { display: flex; gap: 4px; overflow-x: auto; margin: 0 0 14px; padding: 4px; background: color-mix(in srgb, var(--line, #e3e5e8) 45%, transparent); border-radius: 12px; }
+    .tabs button { flex: 1 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 0; background: transparent; color: var(--ion-color-medium, #5d6268); font: 600 13.5px inherit; padding: 10px 12px; border-radius: 9px; cursor: pointer; white-space: nowrap; min-height: 42px; }
+    .tabs button.on { background: var(--surface, #fff); color: inherit; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+    .tabs button b { background: var(--line, #d7dadd); color: inherit; border-radius: 99px; padding: 1px 7px; font-size: 11.5px; } .tabs button b.hot { background: #d33; color: #fff; }
+    .job { padding: 0; overflow: hidden; transition: box-shadow .15s; } .job.fresh { border-left: 5px solid var(--lime); } .job.on { box-shadow: 0 0 0 2px var(--lime) inset, 0 6px 18px rgba(0,0,0,.06); }
+    .job > :not(.jhead) { margin-left: 16px; margin-right: 16px; } .job > :last-child { margin-bottom: 16px; }
     .jhead { display: flex; justify-content: space-between; gap: 12px; width: 100%; text-align: left; background: transparent; border: 0; padding: 14px 16px; cursor: pointer; font: inherit; color: inherit; }
-    .scope { margin: 4px 0 2px; } .amt { text-align: right; white-space: nowrap; } .amt span { display: block; }
-    .pill { display: inline-block; border-radius: 99px; padding: 2px 9px; font-size: 12px; font-weight: 600; background: #eceef0; color: #444; white-space: nowrap; }
-    .pill.ok { background: #e4f2d0; color: #2f5a0a; } .pill.warn { background: #fdf0d9; color: #8a5600; } .pill.bad { background: #fbe1e1; color: #a11c1c; } .pill.info { background: #e6eef7; color: #24507a; }
-    .steps { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 10px; } .steps span { font-size: 12px; padding: 4px 8px; border-radius: 6px; background: #f1f2f4; color: #888; }
-    .steps span.done { background: #e4f2d0; color: #2f5a0a; } .steps span.now { background: var(--char); color: #fff; }
-    .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 6px 24px; } .grid2 p { margin: 4px 0 8px; }
+    .jhead:hover { background: color-mix(in srgb, var(--lime) 6%, transparent); }
+    .jtop { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } .ref { font-size: 12.5px; color: var(--ion-color-medium, #6b7075); font-weight: 600; }
+    .scope { margin: 6px 0 4px; font-size: 15.5px; font-weight: 600; line-height: 1.3; }
+    .meta { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--ion-color-medium, #6b7075); } .meta span { display: inline-flex; align-items: center; gap: 4px; } .meta .late { color: #b5321f; font-weight: 600; }
+    .amt { text-align: right; white-space: nowrap; display: flex; flex-direction: column; align-items: flex-end; } .amt b { font-size: 16px; } .chev { margin-top: 6px; font-size: 13px; color: var(--ion-color-medium, #6b7075); }
+    .pill { display: inline-block; border-radius: 99px; padding: 3px 10px; font-size: 12px; font-weight: 600; background: #eceef0; color: #444; white-space: nowrap; }
+    .pill.ok, .pill.success { background: #e4f2d0; color: #2f5a0a; } .pill.warn, .pill.warning { background: #fdf0d9; color: #8a5600; } .pill.bad { background: #fbe1e1; color: #a11c1c; } .pill.info { background: #e6eef7; color: #24507a; }
+    .stepper { list-style: none; display: flex; padding: 2px 0 6px; margin: 2px 0 12px; overflow-x: auto; counter-reset: s; }
+    .stepper li { flex: 1 0 74px; display: flex; flex-direction: column; align-items: center; gap: 5px; position: relative; font-size: 11.5px; color: var(--ion-color-medium, #8a8f94); text-align: center; }
+    .stepper li::before { content: ''; position: absolute; top: 12px; left: -50%; width: 100%; height: 2px; background: var(--line, #e3e5e8); z-index: 0; } .stepper li:first-child::before { display: none; }
+    .stepper li.done::before, .stepper li.now::before { background: var(--lime); }
+    .stepper i { position: relative; z-index: 1; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font: 700 11.5px sans-serif; background: var(--surface, #fff); border: 2px solid var(--line, #d7dadd); }
+    .stepper li.done i { background: var(--lime); border-color: var(--lime); color: #fff; } .stepper li.now i { background: var(--char); border-color: var(--char); color: #fff; box-shadow: 0 0 0 4px var(--soft); } .stepper li.now { color: inherit; font-weight: 700; }
+    .next { border: 1.5px solid var(--lime); background: color-mix(in srgb, var(--lime) 6%, var(--surface, #fff)); border-radius: 14px; padding: 14px; margin: 4px 0 12px; }
+    .nhead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 4px; } .nhead b { font-size: 15px; }
+    .ntag { background: var(--char); color: #fff; font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; padding: 3px 8px; border-radius: 6px; }
+    .acts, .route { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 10px 0 12px; }
+    .acts button, .route button { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left; padding: 12px; border-radius: 12px; border: 1.5px solid var(--line, #d7dadd); background: var(--surface, #fff); color: inherit; font: inherit; cursor: pointer; min-height: 84px; }
+    .acts button b, .route button b { font-size: 14px; } .acts button small, .route button small { font-size: 12px; color: var(--ion-color-medium, #6b7075); line-height: 1.3; }
+    .acts button.on, .route button.on { border-color: var(--char); background: var(--char); color: #fff; } .acts button.on small, .route button.on small { color: #dfe8cc; }
+    .route button.no { border-style: dashed; } .route button.no:hover { border-color: #c0392b; color: #a11c1c; }
+    .lbl { font-size: 12.5px; font-weight: 600; color: var(--ion-color-medium, #6b7075); text-transform: uppercase; letter-spacing: .04em; margin: 10px 0 6px; } .lbl b { color: var(--ion-text-color, #222); font-size: 14px; text-transform: none; }
+    .seg { display: flex; flex-wrap: wrap; gap: 6px; } .seg button, .pct button { border: 1.5px solid var(--line, #d7dadd); background: var(--surface, #fff); color: inherit; border-radius: 99px; padding: 8px 14px; min-height: 40px; font: 600 13px inherit; cursor: pointer; }
+    .seg button.on, .pct button.on { background: var(--char); border-color: var(--char); color: #fff; }
+    .pct { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; } .pct input[type=range] { flex: 1 1 200px; accent-color: var(--lime); height: 28px; }
+    .upload { position: relative; display: flex; align-items: center; gap: 10px; padding: 12px 14px; margin: 8px 0; border: 1.5px dashed var(--line, #c9cdd1); border-radius: 12px; cursor: pointer; font-size: 14px; font-weight: 600; }
+    .upload:hover { border-color: var(--lime); background: var(--soft); } .upload.has { border-style: solid; border-color: var(--lime); background: var(--soft); } .upload.big { padding: 22px 16px; justify-content: center; font-size: 15px; }
+    .upload input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; } .upload.busy { opacity: .6; }
+    .price { display: flex; align-items: center; gap: 8px; border: 1.5px solid var(--line, #c9cdd1); border-radius: 12px; padding: 6px 14px; background: var(--surface, #fff); max-width: 340px; }
+    .price:focus-within { border-color: var(--lime); box-shadow: 0 0 0 3px var(--soft); } .price span { font: 700 22px var(--head, Montserrat, sans-serif); color: var(--ion-color-medium, #6b7075); }
+    .price input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: inherit; font: 700 26px var(--head, Montserrat, sans-serif); padding: 6px 0; } .price em { font-style: normal; color: var(--ion-color-medium, #6b7075); font-size: 13px; }
+    .total { display: flex; align-items: baseline; gap: 8px; margin: 6px 0; } .total b { font: 700 22px var(--head, Montserrat, sans-serif); }
+    .link { border: 0; background: transparent; color: #4f6b12; font: 600 13.5px inherit; padding: 8px 0; cursor: pointer; text-decoration: underline; }
+    .vstate { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border-radius: 10px; background: #fdf0d9; color: #6b4300; font-size: 13.5px; margin: 10px 0; } .vstate.ok { background: #e4f2d0; color: #2f5a0a; }
+    .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 12px; } .grid2 p { margin: 4px 0 8px; }
+    .box { border: 1px solid var(--line, #e3e5e8); border-radius: 12px; padding: 4px 14px 12px; } .box h3 { margin-top: 10px; }
+    dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; margin: 10px 0; font-size: 13.5px; } dt { font-weight: 700; } dd { margin: 0; }
+    .contact { border-top: 1px solid var(--line, #e3e5e8); padding-top: 8px; }
+    .lbtn { display: inline-flex; align-items: center; gap: 6px; border: 1.5px solid var(--line, #d7dadd); border-radius: 99px; padding: 7px 12px; font: 600 13px inherit; color: inherit; background: transparent; text-decoration: none; cursor: pointer; margin: 4px 0; } .lbtn:hover { border-color: var(--lime); background: var(--soft); }
     table { width: 100%; border-collapse: collapse; font-size: 13.5px; } td, th { padding: 6px 4px; border-bottom: 1px solid var(--line, #e3e5e8); text-align: left; vertical-align: top; } tfoot td { font-weight: 700; } .n { text-align: right !important; white-space: nowrap; }
     .form { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 16px 12px; padding-top: 10px; margin-bottom: 10px; align-items: end; }
     .form.cert { border-bottom: 1px solid var(--line, #e3e5e8); padding-bottom: 12px; } .cx { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-    .file { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; color: var(--ion-color-medium, #6b7075); } .file input { font: inherit; font-size: 13px; }
-    .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-    .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; } .chips button { border: 1px solid var(--line, #d7dadd); background: transparent; color: inherit; border-radius: 99px; padding: 8px 14px; min-height: 40px; font: inherit; font-size: 13px; cursor: pointer; } .chips button.on { background: var(--char); color: #fff; border-color: transparent; }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; align-items: center; }
     .files { display: flex; flex-wrap: wrap; gap: 6px; } .files button { border: 1px solid var(--line, #e3e5e8); background: transparent; border-radius: 8px; padding: 6px 10px; font: inherit; font-size: 13px; cursor: pointer; color: inherit; }
-    .time > div { border-left: 2px solid var(--lime); padding: 2px 0 8px 10px; }
-    .msgs { display: flex; flex-direction: column; gap: 8px; max-height: 420px; overflow: auto; margin-bottom: 10px; } .msgs > div { max-width: 80%; background: #eef1f3; border-radius: 12px; padding: 8px 12px; } .msgs > div.me { align-self: flex-end; background: #e4f2d0; } .msgs p { margin: 2px 0 0; }
-    .scroll { overflow-x: auto; }
-    @media (max-width: 600px) { .head { padding: 10px 12px; } .wrap { padding: 12px 10px 60px; } }
+    .time > div { border-left: 2px solid var(--lime); padding: 2px 0 10px 12px; }
+    .msgs { display: flex; flex-direction: column; gap: 8px; max-height: 420px; overflow: auto; margin-bottom: 10px; } .msgs > div { max-width: 80%; background: #eef1f3; color: #222; border-radius: 12px; padding: 8px 12px; } .msgs > div.me { align-self: flex-end; background: #e4f2d0; } .msgs p { margin: 2px 0 0; }
+    .jbody { padding: 0 0 4px; } .jbody .box { margin-bottom: 6px; }
+    .qline { display: grid; grid-template-columns: 2fr 80px 1fr 40px; gap: 8px; align-items: end; margin-bottom: 8px; }
+    .lrow { display: flex; justify-content: space-between; gap: 12px; }
+    .irow { display: grid; grid-template-columns: 1fr auto auto; gap: 6px 14px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line, #e3e5e8); }
+    .empty { display: flex; align-items: center; gap: 14px; color: var(--ion-color-medium, #6b7075); } .empty p { margin: 0; }
+    @media (max-width: 600px) { .head { padding: 10px 12px; } .wrap { padding: 12px 10px 80px; } .hello h1 { font-size: 19px; } .tiles { grid-template-columns: 1fr 1fr; } .tile b { font-size: 20px; }
+      .irow { grid-template-columns: 1fr auto; } .irow .pill { grid-column: 1 / -1; justify-self: start; } .qline { grid-template-columns: 1fr 70px; } .qline > :first-child { grid-column: 1 / -1; } .tabs button { flex: 0 0 auto; } }
   `],
 })
 export class CxPortalPage implements OnInit, OnDestroy {
   private api = inject(DataApi); private ui = inject(Ui); readonly session = inject(Session);
-  readonly gbp = gbp; readonly fd = fd; readonly ft = ft; readonly exp = exp; readonly STEPS = STEPS; readonly KINDS = KINDS; readonly today = todayIso();
+  readonly gbp = gbp; readonly fd = fd; readonly ft = ft; readonly exp = exp; readonly STEPS = STEPS; readonly KINDS = KINDS; readonly today = todayIso(); readonly daysTo = daysTo;
+  readonly PROG = ['On site', 'In progress', 'Waiting for parts']; readonly DOCS = ['Insurance certificate', 'Accreditation', 'RAMS', 'Health and safety policy', 'Other'];
+  readonly qMode = signal<'price' | 'visit'>('price');
   readonly d = signal<any | null>(null); readonly err = signal(''); readonly busy = signal(false);
   readonly tab = signal<Tab>('jobs'); readonly sel = signal<string | null>(null); readonly mode = signal<'visit' | 'progress' | 'photos' | 'done'>('visit');
   readonly bell = signal(false); readonly alertMsg = signal('');
@@ -313,6 +374,30 @@ export class CxPortalPage implements OnInit, OnDestroy {
   readonly toPrice = computed(() => this.quotes().filter(q => q.req_status === 'Open' && q.status === 'Invited').sort((a, z) => String(a.due_by).localeCompare(String(z.due_by))));
   qf: { amount: number | string; itemise: boolean; lines: { d: string; qty: number; price: number }[]; note: string; valid_until: string; start_by: string; takes: string; file: File | null } = { amount: '', itemise: false, lines: [], note: '', valid_until: '', start_by: '', takes: '', file: null };
   qv = { at: '', note: '' };
+  readonly tabs = computed(() => [
+    { v: 'jobs' as Tab, t: 'Jobs', i: 'jobs', n: this.open().length, hot: this.newJobs().length > 0 },
+    { v: 'quotes' as Tab, t: 'Quotes', i: 'quote', n: this.toPrice().length, hot: this.toPrice().length > 0 },
+    { v: 'done' as Tab, t: 'Finished', i: 'check', n: this.done().length, hot: false },
+    { v: 'invoices' as Tab, t: 'Invoices', i: 'pound', n: 0, hot: false },
+    { v: 'messages' as Tab, t: 'Messages', i: 'msg', n: 0, hot: false },
+    { v: 'company' as Tab, t: 'Your company', i: 'co', n: 0, hot: false }]);
+  greet() { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; }
+  first() { return String(this.d()?.me?.full_name ?? '').split(' ')[0] || 'there'; }
+  summary() {
+    const a: string[] = [], n = this.newJobs().length, q = this.toPrice().length, done = this.open().filter(p => p.cx_status === 'Completed').length;
+    if (n) a.push(`${n} new job${n === 1 ? '' : 's'} to accept`); if (q) a.push(`${q} quote${q === 1 ? '' : 's'} to price`); if (done) a.push(`${done} invoice${done === 1 ? '' : 's'} to send`);
+    return a.length ? 'Waiting for you: ' + a.join(', ') + '.' : 'Nothing waiting for you right now.';
+  }
+  go(t: Tab) { this.tab.set(t); if (t === 'jobs' && this.newJobs()[0] && !this.sel()) this.pick(this.newJobs()[0].id); if (t === 'quotes' && this.toPrice()[0] && !this.qSel()) this.qPick(this.toPrice()[0]); }
+  nextText(p: any) {
+    return p.cx_status === 'New' ? 'Accept or decline this job' : p.cx_status === 'Completed' ? 'Send your invoice' : p.cx_status === 'Accepted' ? 'Book the visit' : p.cx_status === 'Scheduled' ? `Visit booked for ${ft(p.cx_visit)}. Update JFM when you are on site` : 'Keep JFM updated, then mark the job done';
+  }
+  acts(p: any) {
+    return [{ v: 'visit' as const, i: 'cal', t: p.cx_visit ? 'Change visit' : 'Book visit', h: p.cx_visit ? ft(p.cx_visit) : 'Choose a day and time' },
+      { v: 'progress' as const, i: 'progress', t: 'Update progress', h: p.cx_pct ? `${p.cx_pct}% done so far` : 'On site, in progress, parts' },
+      { v: 'photos' as const, i: 'camera', t: 'Add photos', h: `${(p.cx_photos ?? []).length} added` },
+      { v: 'done' as const, i: 'flag', t: 'Job done', h: 'Sign off with a photo' }];
+  }
   fdt(d: string) { return new Date(d).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); }
   readonly orders = computed<any[]>(() => this.d()?.orders ?? []);
   readonly open = computed(() => this.orders().filter(p => p.status === 'Issued').sort((a, z) => (a.cx_status === 'New' ? 0 : 1) - (z.cx_status === 'New' ? 0 : 1) || String(a.needed_by ?? '9').localeCompare(String(z.needed_by ?? '9'))));
@@ -374,6 +459,7 @@ export class CxPortalPage implements OnInit, OnDestroy {
     this.qSel.set(this.qSel() === q.id ? null : q.id);
     const lines = (q.lines ?? []).map((l: any) => ({ ...l }));
     this.qf = { amount: q.amount ?? '', itemise: lines.length > 0, lines, note: q.note ?? '', valid_until: q.valid_until ?? '', start_by: q.start_by ?? '', takes: q.duration ?? '', file: null }; this.qv = { at: '', note: '' };
+    this.qMode.set('price');
   }
   qItemise() { this.qf.itemise = !this.qf.itemise; if (this.qf.itemise && !this.qf.lines.length) this.qf.lines = [{ d: '', qty: 1, price: +this.qf.amount || 0 }]; }
   qTotal() { return Math.round(this.qf.lines.reduce((n, l) => n + (+l.qty || 0) * (+l.price || 0), 0) * 100) / 100; }
@@ -387,7 +473,7 @@ export class CxPortalPage implements OnInit, OnDestroy {
   async qVisit(q: any) {
     const t = new Date(this.qv.at); if (!this.qv.at || isNaN(+t)) return;
     if (!await this.ui.sure('Propose this visit?', [['Job', `${q.title} (${q.ref})`], ['Where', q.b_name], ['When', this.fdt(t.toISOString())], ['Then', 'JFM confirms it or suggests another time. After the visit, send your price here.']], 'Yes, propose')) return;
-    if (await this.act('Visit proposed. JFM has been told.', () => this.api.cxQuoteVisit(q.id, this.qv.at, this.qv.note))) this.qv = { at: '', note: '' };
+    if (await this.act('Visit proposed. JFM has been told.', () => this.api.cxQuoteVisit(q.id, this.qv.at, this.qv.note))) { this.qv = { at: '', note: '' }; this.qMode.set('price'); }
   }
   async qDecline(q: any) {
     const why = await this.ui.ask('Cannot quote?', 'JFM is told, so they can ask someone else. Say why in a few words.', { placeholder: 'e.g. Fully booked until March' }, 'Tell JFM');
@@ -410,7 +496,7 @@ export class CxPortalPage implements OnInit, OnDestroy {
   async book(p: any) {
     if (!this.visit.at) { this.ui.say('Choose the date and time of the visit.', true); return; }
     if (!await this.ui.sure('Book this visit?', [['Job', `${p.ref}, ${p.b_name}`], ['When', ft(this.visit.at)], ['Note', this.visit.note || 'None'], ['Then', 'JFM is told and it goes on the building calendar.']], 'Yes, book it')) return;
-    await this.act('Visit booked. JFM has been told.', () => this.api.cxBook(p.id, this.visit.at, this.visit.note));
+    if (await this.act('Visit booked. JFM has been told.', () => this.api.cxBook(p.id, this.visit.at, this.visit.note))) { this.visit = { at: '', note: '' }; this.mode.set('progress'); }
   }
   async progress(p: any) {
     if (!await this.ui.sure('Post this update?', [['Job', p.ref], ['Status', this.prog.st], ['Done', `${+this.prog.pct || 0}%`], ['Note', this.prog.note || 'None']], 'Yes, post it')) return;

@@ -321,6 +321,14 @@ export class SupabaseApi extends DataApi {
     return this.must<ResidentReport>(this.sb.from('resident_reports').insert({ ...f, photos: up, building_id: this.me?.building_id }).select().single());
   }
   reportMove(id: string, patch: any) { return this.must<ResidentReport>(this.sb.from('resident_reports').update(patch).eq('id', id).select().single()); }
+  async noticeUpload(b: string, f: File) {
+    if (f.size > 10e6) throw new Error(`${f.name} is over 10 MB.`);
+    const path = `${b}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${f.name.replace(/[^\w.]+/g, '_').slice(-60)}`;
+    const { error } = await this.sb.storage.from('v19-notice-files').upload(path, f, { contentType: f.type || 'application/octet-stream' });
+    if (error) throw new Error(`${f.name} could not be uploaded. Try again.`);
+    return { name: f.name, path, size: f.size, type: f.type };
+  }
+  async noticeFile(path: string) { const { data } = await this.sb.storage.from('v19-notice-files').createSignedUrl(path, 600); return data?.signedUrl ?? null; }
   async reportPhoto(path: string) { const { data } = await this.sb.storage.from('v18-resident-reports').createSignedUrl(path, 600); return data?.signedUrl ?? null; }
   polls(b: string) { return this.must<Poll[]>(this.sb.rpc('poll_list', { b })).then(r => r ?? []); }
   async pollCreate(b: string, f: any) { await this.must(this.sb.rpc('poll_create', { b, q: f.question, more: f.details || null, opts: f.options, aud: f.audience, closes: f.closes_on })); }

@@ -32,7 +32,7 @@ interface Target { u: Unit; kind: 'leaseholder' | 'tenant'; name: string; addres
   <div class="card-pad">
     <div class="row-head"><h2>Units and people</h2>
       <div class="actions" style="margin:0">
-        <span class="pill">{{ b().units_count }} units</span><span class="pill">{{ living() }} people living here</span>@if (help().length) { <span class="pill danger">{{ help().length }} need help in a fire</span> }
+        <span class="pill">{{ b().units_count }} units</span><span class="pill">{{ living() }} people living here</span>@if (help().length) { <span class="pill danger">{{ help().length }} PEEP required</span> }
         @if (short().length) { <span class="pill warning">{{ short().length }} leases under 80 years</span> }
         <ion-button size="small" (click)="fireList()">Fire list, PDF</ion-button><ion-button size="small" fill="outline" (click)="peoplePdf()">People, PDF</ion-button>@if (staff()) { <ion-button size="small" fill="outline" (click)="peopleExcel()">People, Excel</ion-button> }
         @if (staff()) { <ion-button size="small" fill="outline" (click)="statements()">Statements of account, PDF</ion-button> }
@@ -45,7 +45,7 @@ interface Target { u: Unit; kind: 'leaseholder' | 'tenant'; name: string; addres
       <tbody>
         @for (u of shown(); track u.id) {
           <tr (click)="open(u)" tabindex="0" (keydown.enter)="open(u)">
-            <td><b class="lnk">{{ flatName(u.unit) }}</b>@if (u.details?.help === 'yes') { <span class="pill danger">Fire help</span> }</td><td class="small">{{ u.unit_code }}</td><td>{{ u.leaseholder }}</td><td>{{ u.tenant || '' }}</td><td class="n">{{ u.details?.occ ?? '' }}</td>
+            <td><b class="lnk">{{ flatName(u.unit) }}</b>@if (u.details?.help === 'yes') { <span class="pill danger">PEEP</span> }</td><td class="small">{{ u.unit_code }}</td><td>{{ u.leaseholder }}</td><td>{{ u.tenant || '' }}</td><td class="n">{{ u.details?.occ ?? '' }}</td>
             <td><span [class]="'pill ' + tone(u)">{{ left(u) }}</span></td><td class="n" [class.bad]="u.balance > 0">{{ u.balance < 0 ? money(-u.balance) + ' credit' : money(u.balance) }}</td>
           </tr>
         }
@@ -169,17 +169,17 @@ export class PeopleComponent {
   fireList() {
     const by = (a: Unit, z: Unit) => (+a.unit - +z.unit) || a.unit.localeCompare(z.unit);
     const row = (u: Unit) => [`Flat ${u.unit}`, String(u.details?.occ ?? ''), u.details?.help === 'yes' ? 'Yes: ' + (u.details.help_note ?? '') : 'No', [u.leaseholder, u.tenant].filter(Boolean).join(' / '), `${u.details?.ec_name ?? ''} ${u.details?.ec_phone ?? ''}`.trim()];
-    tablePdf('Fire_list_' + fileSafe(this.b().name) + '_' + today(), 'Fire list, ' + this.b().name, `${this.living()} people living here · ${this.help().length} flats need help to leave`, this.session.label(), [
-      { title: 'Needs help to leave in a fire', head: ['Flat', 'People', 'Help needed', 'Names', 'Emergency contact'], body: this.help().slice().sort(by).map(row) },
+    tablePdf('Fire_list_' + fileSafe(this.b().name) + '_' + today(), 'Fire list, ' + this.b().name, `${this.living()} people living here · ${this.help().length} flats with a PEEP required (Personal Emergency Evacuation Plan)`, this.session.label(), [
+      { title: 'PEEP required (Personal Emergency Evacuation Plan)', head: ['Flat', 'People', 'PEEP details', 'Names', 'Emergency contact'], body: this.help().slice().sort(by).map(row) },
       { title: 'Every flat', head: ['Flat', 'People', 'Help needed', 'Names', 'Emergency contact'], body: this.units().slice().sort(by).map(row) }]);
   }
   /** Every detail of every flat, for staff. */
   peopleExcel() {
     const by = (a: Unit, z: Unit) => (+a.unit - +z.unit) || a.unit.localeCompare(z.unit);
     styledExcel('People_' + fileSafe(this.b().name) + '_' + today(), this.session.label(), [
-      { name: 'People', title: 'Units and people, ' + this.b().name, head: ['Flat', 'Unit code', 'Leaseholder', 'Leaseholder phone', 'Leaseholder email', 'Correspondence address', 'Tenant', 'Tenant phone', 'Tenant email', 'People living there', 'Needs help in a fire', 'Help needed', 'Emergency contact', 'Relationship', 'Emergency phone', 'Lease start', 'Term (years)', 'Lease end', 'Lease left', 'Ground rent', 'Balance', 'Payment reference', 'Asked for Direct Debit', 'Details last checked'], money: [19, 20],
+      { name: 'People', title: 'Units and people, ' + this.b().name, head: ['Flat', 'Unit code', 'Leaseholder', 'Leaseholder phone', 'Leaseholder email', 'Correspondence address', 'Tenant', 'Tenant phone', 'Tenant email', 'People living there', 'PEEP required', 'PEEP details', 'Emergency contact', 'Relationship', 'Emergency phone', 'Lease start', 'Term (years)', 'Lease end', 'Lease left', 'Ground rent', 'Balance', 'Payment reference', 'Asked for Direct Debit', 'Details last checked'], money: [19, 20],
         rows: this.units().slice().sort(by).map(u => { const d = u.details ?? {}, l = leaseOf(u); return [u.unit, u.unit_code ?? '', u.leaseholder ?? '', d.lh_phone ?? '', d.lh_email ?? '', d.lh_addr ?? '', u.tenant ?? '', d.t_phone ?? '', d.t_email ?? '', d.occ ?? '', d.help === 'yes' ? 'Yes' : 'No', d.help_note ?? '', d.ec_name ?? '', d.ec_rel ?? '', d.ec_phone ?? '', l.start ?? '', l.term ?? '', l.end ?? '', l.left == null ? 'Not recorded' : l.left, l.groundRent, +u.balance, payRef(this.b(), u), u.wants_dd ? 'Yes' : '', d.checked ?? '']; }) },
-      { name: 'Fire list', title: 'Needs help to leave in a fire', head: ['Flat', 'People', 'Help needed', 'Names', 'Emergency contact', 'Emergency phone'], rows: this.help().slice().sort(by).map(u => [u.unit, u.details?.occ ?? '', u.details?.help_note ?? '', [u.leaseholder, u.tenant].filter(Boolean).join(' / '), u.details?.ec_name ?? '', u.details?.ec_phone ?? '']) },
+      { name: 'PEEP list', title: 'PEEP required (Personal Emergency Evacuation Plan)', head: ['Flat', 'People', 'PEEP details', 'Names', 'Emergency contact', 'Emergency phone'], rows: this.help().slice().sort(by).map(u => [u.unit, u.details?.occ ?? '', u.details?.help_note ?? '', [u.leaseholder, u.tenant].filter(Boolean).join(' / '), u.details?.ec_name ?? '', u.details?.ec_phone ?? '']) },
       { name: 'Short leases', title: 'Leases under 80 years', head: ['Flat', 'Leaseholder', 'Lease end', 'Years left'], rows: this.units().filter(u => (leaseOf(u).left ?? 999) < 80).sort(by).map(u => [u.unit, u.leaseholder ?? '', leaseOf(u).end ?? '', leaseOf(u).left ?? '']) },
     ]);
   }

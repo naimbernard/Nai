@@ -231,7 +231,9 @@ export interface Email {
   id: string; org_id?: string; building_id: string | null; owner_id: string | null; dir: 'in' | 'out'; from_name: string | null; from_email: string | null; to_text: string | null; rcpts: Rcpt[];
   subject: string; body: string; status: 'Received' | 'Draft' | 'Queued' | 'Sent' | 'Failed'; sent_by: string | null; read_at: string | null; task_ids: string[]; reply_to: string | null; created_at: string;
 }
-export interface BoardNotice { id: string; org_id?: string; building_id: string; title: string; body: string; audience: 'All residents' | 'Leaseholders'; blocks?: string[] | null; pinned: boolean; ends: string | null; emailed: boolean; created_by: string | null; created_at: string; }
+export interface BoardNotice { id: string; org_id?: string; building_id: string; title: string; body: string; audience: 'All residents' | 'Leaseholders'; blocks?: string[] | null; pinned: boolean; ends: string | null; emailed: boolean; created_by: string | null; created_at: string; files?: NoticeFile[]; }
+/** V19.7: a file attached to a notice by staff. */
+export interface NoticeFile { name: string; path: string; size?: number; type?: string; data?: string; }
 export interface NoticeRead { notice_id: string; profile_id: string; read_at: string; }
 export interface Prefs { theme?: 'light' | 'dark' | 'system'; reduceMotion?: boolean; phoneAlerts?: boolean; confirm?: boolean; pushToken?: string; sound?: boolean; haptics?: 'on' | 'off'; hapAsked?: boolean; fx?: boolean; }
 
