@@ -1,4 +1,4 @@
-# JFM Platform (V20.1, Ionic, Angular and Supabase)
+# JFM Platform (V20.2, Ionic, Angular and Supabase)
 
 The scalable rebuild of the JFM Property Platform. Standard for every project: **Ionic, Angular, Supabase, TypeScript**.
 
@@ -217,11 +217,16 @@ Before any real resident data: change the demo passwords, and tighten V13's open
 10. Replace Asana and Blockman: live confirmation and the sealed record (alpha 15) ✓
 11. Switch off V13
 
+## Added in V20.2: budget alerts on approval
+
+* Migration 0040 `budget_alerts`: `add_invoice_to_budget` (called once by `invoice_rules` on approval) now tells the team through `building_team_tell`: one line per approval with each heading's amount, used of budget and %, flagged when it first passes 80%; an urgent "Over budget" alert when a heading first goes over 100% (reaches CEO and senior managers). Link `/buildings/<id>?tab=accounts`. Demo: the same in `DemoApi` invoice approval.
+* SQL: `supabase/JFM_V20.2_update.sql` covers 0036 to 0040.
+
 ## Added in V20.1: contractors say when an invoice is paid
 
 * Migration 0039 `cx_paid`: `invoices.cx_received_on`, `cx_received_at`; `cx_paid(inv, d)` (contractor only; Approved becomes Paid on that date, Awaiting approval is noted and JFM is told urgently to approve); `cx_invoice_news` no longer tells a contractor about a payment they reported; `cx_portal` returns `cx_received_on`.
 * App: contractor portal "Been paid?" banner, payment cards with the green button and paid on date, Invoices tab count; insurance cover shown as money. Demo: `core/demo-cx201.ts`.
-* SQL: `supabase/JFM_V20.1_update.sql` covers 0036 to 0039, for a database on V19.7 or later.
+* SQL: `supabase/JFM_V20.2_update.sql` covers 0036 to 0039 (replaced by the V20.2 file), for a database on V19.7 or later.
 
 ## Added in V20: residents' portal and data protection
 

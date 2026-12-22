@@ -627,7 +627,25 @@ export class DemoApi extends DataApi {
         if (old.amount > LIMIT && !top) throw new Error('Only the CEO or a senior manager can decide invoices over £5,000.');
         if (r.status === 'Rejected' && !String(r.reason ?? '').trim()) throw new Error('Give a reason for rejecting.');
         r.decided_by = me.id; r.decided_at = now;
-        if (r.status === 'Approved') for (const p of invParts(r)) { const h = lineFor(this.s, r.building_id, yearEndOf(r.date, yeMonth(this.s.buildings.find(x => x.id === r.building_id))), p.heading, p.schedule); if (h) h.actual = Math.round((h.actual + p.amount) * 100) / 100; }
+        if (r.status === 'Approved') {
+          const parts: string[] = [], overs: string[] = [], m = (n: number) => new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' }).format(n);
+          for (const p of invParts(r)) {
+            const h = lineFor(this.s, r.building_id, yearEndOf(r.date, yeMonth(this.s.buildings.find(x => x.id === r.building_id))), p.heading, p.schedule);
+            if (!h) { parts.push(`${m(p.amount)} on ${p.heading} (no budget line for it this year)`); continue; }
+            const before = h.actual; h.actual = Math.round((h.actual + p.amount) * 100) / 100;
+            if (h.budget > 0) {
+              const pct = Math.round(h.actual / h.budget * 100);
+              parts.push(`${m(p.amount)} added to ${p.heading}: ${m(h.actual)} of ${m(h.budget)} used (${pct}%)${before < h.budget * 0.8 && h.actual >= h.budget * 0.8 && h.actual <= h.budget ? '. Now over 80% of its budget' : ''}`);
+              if (before <= h.budget && h.actual > h.budget) overs.push(`${p.heading} is ${m(h.actual - h.budget)} over budget (${pct}% of ${m(h.budget)})`);
+            } else parts.push(`${m(p.amount)} added to ${p.heading}: ${m(h.actual)} spent, no budget set for this heading`);
+          }
+          const b = this.s.buildings.find(x => x.id === r.building_id), link = `/buildings/${r.building_id}?tab=accounts`;
+          const tell = (body: string, urgent: boolean) => { const to = new Set<string>([...(b?.lead_id ? [b.lead_id] : []), ...this.s.staff.filter(x => x.building_id === r.building_id).map(x => x.profile_id), ...(urgent ? this.s.people.filter(p => p.role === 'ceo' || p.role === 'senior').map(p => p.id) : [])]); to.delete(me.id);
+            for (const id of to) this.s.notifications.push({ id: this.id('n'), org_id: ORG, to_id: id, body, urgent, task_id: null, read_at: null, link, created_at: now } as any); };
+          if (parts.length) tell(`Invoice ${r.inv_no ?? 'without a number'} (${r.supplier ?? 'supplier'}) approved at ${b?.name}. ${parts.join('; ')}.`, false);
+          if (overs.length) tell(`Over budget at ${b?.name}: ${overs.join('; ')}, after invoice ${r.inv_no ?? 'without a number'}.`, true);
+          this.save('notifications');
+        }
       }
       if (r.status === 'Paid' && old.status !== 'Paid') {
         if (old.status !== 'Approved') throw new Error('Only approved invoices can be paid.');
