@@ -76,6 +76,18 @@ export abstract class DataApi {
   abstract update<T>(table: Table, id: string, patch: Partial<T>): Promise<T>;
   abstract remove(table: Table, id: string): Promise<void>;
   /** Staff on a building can change its site information and facts, nothing else. */
+  /* V20: data protection */
+  abstract privacyGet(): Promise<any>;
+  abstract privacyAccept(version: number): Promise<void>;
+  abstract privacySet(body: string, askAgain: boolean, final: boolean): Promise<void>;
+  abstract privacyPublic(): Promise<string | null>;
+  /* V20: residents' portal */
+  abstract setResidentInfo(buildingId: string, info: Record<string, string>): Promise<void>;
+  abstract myDetails(): Promise<any>;
+  abstract detailRequest(changes: Record<string, any>, note: string): Promise<void>;
+  abstract detailDecide(id: string, ok: boolean, why: string): Promise<void>;
+  abstract detailConfirm(): Promise<void>;
+  abstract detailRequests(buildingId: string): Promise<import('./models').DetailRequest[]>;
   abstract setBuildingInfo(buildingId: string, site?: Record<string, string> | null, facts?: BuildingFacts | null): Promise<Building>;
   /** Accounts uploads: every version kept, staff only. */
   abstract accountsVersions(buildingId: string): Promise<AccountsVersion[]>;

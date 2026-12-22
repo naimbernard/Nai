@@ -2,7 +2,7 @@ import { Component, computed, effect, inject, input, OnDestroy, signal } from '@
 import { FormsModule } from '@angular/forms';
 import { IonButton, IonInput, IonItem, IonLabel, IonList, IonNote, IonSelect, IonSelectOption, IonTextarea } from '@ionic/angular';
 import { DataApi } from '../../core/api';
-import { Asset, ASSET_CATS, Building, CONDITIONS, NewTask, SITE_FIELDS } from '../../core/models';
+import { Asset, ASSET_CATS, Building, CONDITIONS, NewTask, RES_INFO, SITE_FIELDS } from '../../core/models';
 import { Session } from '../../core/session';
 import { addDays, addMonths } from '../../shared/dates';
 import { fmtDate, today } from '../../shared/format';
@@ -33,6 +33,25 @@ export function assetStatus(a: Asset): [string, '' | 'danger' | 'warning' | 'suc
       </ion-list>
     }
   </div>
+
+  @if (staff()) {
+  <div class="card-pad">
+    <div class="row-head"><h2>Information for residents</h2><ion-button fill="outline" size="small" (click)="editInfo()">{{ infoEdit() ? 'Cancel' : 'Edit' }}</ion-button></div>
+    <p class="muted small">What leaseholders and tenants see on their Building information tab. Door codes, the key safe and alarm codes never go here; they stay staff only on Site information above.</p>
+    @if (infoEdit()) {
+      <div class="actions" style="margin:0 0 8px"><ion-button size="small" fill="clear" (click)="copyFromSite()">Fill from site information</ion-button></div>
+      @for (f of resFields; track f[0]) {
+        <ion-textarea [label]="f[1]" labelPlacement="stacked" [placeholder]="f[2]" [autoGrow]="true" rows="1" [(ngModel)]="infoDraft[f[0]]" [name]="'ri_' + f[0]" maxlength="2000" />
+      }
+      <div class="actions"><ion-button (click)="saveInfo()">Save information for residents</ion-button></div>
+    } @else {
+      <ion-list lines="full">
+        @for (f of resFields; track f[0]) { @if (b().resident_info?.[f[0]]) { <ion-item><ion-label class="ion-text-wrap"><p>{{ f[1] }}</p><h3 class="wrap">{{ b().resident_info![f[0]] }}</h3></ion-label></ion-item> } }
+        @if (!infoCount()) { <ion-item><ion-label class="muted">Nothing written yet. Residents see "Your building team is adding this information".</ion-label></ion-item> }
+      </ion-list>
+    }
+  </div>
+  }
 
   <div class="card-pad">
     <div class="row-head"><h2>Asset register</h2>
@@ -104,6 +123,18 @@ export class SiteComponent implements OnDestroy {
   async load() { this.assets.set(await this.api.list<Asset>('assets', this.b().id)); }
   condTone(a: Asset) { return a.condition === 'Poor' || a.condition === 'Out of use' ? 'danger' : a.condition === 'Fair' ? 'warning' : ''; }
 
+  /* V20: information for residents */
+  readonly resFields = RES_INFO;
+  readonly infoEdit = signal(false);
+  infoDraft: Record<string, string> = {};
+  infoCount() { return Object.values(this.b().resident_info ?? {}).filter(v => String(v ?? '').trim()).length; }
+  editInfo() { if (this.infoEdit()) return this.infoEdit.set(false); this.infoDraft = { ...(this.b().resident_info ?? {}) }; this.infoEdit.set(true); }
+  copyFromSite() { const s = this.b().site ?? {}; for (const [k, src] of [['bins', 'bins'], ['parking', 'parking'], ['assembly', 'assembly'], ['out_of_hours', 'contacts']]) if (!this.infoDraft[k] && s[src]) this.infoDraft[k] = s[src]; this.ui.say('Filled from site information. Check it before saving.'); }
+  async saveInfo() {
+    const nv: Record<string, string> = {}; for (const [k] of RES_INFO) { const v = (this.infoDraft[k] ?? '').trim(); if (v) nv[k] = v; }
+    if (!await this.ui.sure('Show this to residents?', [['Building', this.b().name], ['Sections', Object.keys(nv).length ? RES_INFO.filter(f => nv[f[0]]).map(f => f[1]).join(', ') : 'None'], ['Who sees it', 'Every leaseholder and tenant in the building']], 'Yes, save')) return;
+    if (await this.ui.run(() => this.api.setResidentInfo(this.b().id, nv).then(() => true), 'Saved. Residents can see it now.')) { (this.b() as any).resident_info = nv; this.infoEdit.set(false); }
+  }
   editSite() { if (this.siteEdit()) return this.siteEdit.set(false); this.siteDraft = { ...this.b().site }; this.siteEdit.set(true); }
   async saveSite() {
     const before = this.b().site, nv: Record<string, string> = {};
@@ -135,6 +166,6 @@ export class SiteComponent implements OnDestroy {
   }
   pdf() {
     tablePdf('Asset_register_' + fileSafe(this.b().name) + '_' + today(), 'Asset register, ' + this.b().name, `${this.assets().length} assets`, this.session.label(), [
-      { head: ['Asset', 'Type', 'Location', 'Last service', 'Every', 'Next service', 'Status', 'Condition', 'Contractor'], body: this.sorted().map(a => [a.name, a.category, a.location ?? '', a.last_service ? fmtDate(a.last_service) : '', a.interval_months + ' months', nextService(a) ? fmtDate(nextService(a)) : '', assetStatus(a)[0], a.condition, a.contractor ?? '']) }]);
+      { head: ['Asset', 'Type', 'Location', 'Make and model', 'Installed', 'Last service', 'Every', 'Next service', 'Status', 'Condition', 'Contractor', 'Warranty ends', 'Notes'], body: this.sorted().map(a => [a.name, a.category, a.location ?? '', a.make ?? '', a.installed ? fmtDate(a.installed) : '', a.last_service ? fmtDate(a.last_service) : '', a.interval_months + ' months', nextService(a) ? fmtDate(nextService(a)) : '', assetStatus(a)[0], a.condition, a.contractor ?? '', a.warranty_end ? fmtDate(a.warranty_end) : '', a.notes ?? '']) }]);
   }
 }

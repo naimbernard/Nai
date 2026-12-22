@@ -1,6 +1,6 @@
 # JFM Property Platform: version history
 
-**Current version: V19.8** (21 Dec 2026, not yet live). V19.7 is live at nai-jet.vercel.app (pushed 21 Dec 2026, 02:12, with V19.6). V13.13 is the last V13 version: it stays available at nai-jet.vercel.app/v13/.
+**Current version: V20** (22 Dec 2026, not yet live). V19.8 is live at nai-jet.vercel.app (pushed 21 Dec 2026, 16:48). V13.13 is the last V13 version: it stays available at nai-jet.vercel.app/v13/.
 
 ## How versions are numbered
 
@@ -624,11 +624,47 @@ From Kadri's MyBlockman screenshot (unit P11CEF/023).
 * Unit codes in the MyBlockman style (P11CEF/023) work as they are.
 * 222 automatic database checks pass.
 
+### V20: the residents' portal, data protection, and fuller downloads (22 Dec 2026, major)
+
+**Residents' portal**
+* **Home** is now the first tab for leaseholders and tenants: a greeting with their flat and building team, then **Needs your attention** (notices to read, polls to vote in, money to pay with how to pay, consultations running now, updates on their repair reports, and a yearly prompt to check their details), then big buttons for everything: Report a repair, Notice board, My account (leaseholders), Calendar, Building information, My details, Documents and Works. Built for phones first.
+* **Building information**: the building team writes what residents should know on the Site tab (Information for residents): in an emergency, out of hours, concierge, fire assembly point, bins and recycling, parking, moving in or out, useful numbers. Fill from site information copies bins, parking, the assembly point and the out of hours contacts across. Door codes, key safe and alarm codes are refused.
+* **My details**: residents see the details JFM holds for them (phone, email, address, who lives there, PEEP and an emergency contact) and ask for changes, or confirm they are right. Leaseholders and tenants each see and change only their own.
+* The building team gets **Detail changes from residents** at the top of the People tab, with each change shown before and after. Approve updates the flat; Reject needs a reason. The resident is told either way, and a PEEP change reaches the team as urgent.
+
+**Privacy fix: staff only site details**
+* A building's door codes and key safe (Access and entry), alarm panel, meter and stopcock locations and staff notes are now kept where only staff can read them. Until now a resident could read them through the database, even though the app never showed them. Staff still see everything on the Site tab, and contractors still get the access details for a job they are doing.
+
+**Data protection**
+* Everyone (residents, contractors, RMC directors and staff) reads and accepts the **privacy notice** on first sign in, and again whenever the CEO makes a real change to it. Staff also accept short **rules for staff**, now that everyone working can open every building.
+* The CEO or a master admin edits the notice in Settings, Privacy notice, sees how many people have accepted it, and marks it checked when JFM's data protection lead has approved it. Until then it shows as a draft.
+* The notice is also open to anyone from the sign in page.
+* The text put in is a draft for JFM to check; see the Data protection pack in the project for the retention schedule and the rest.
+
+**Contractors: clearer next step**
+* On a job being worked on, the Next step box now lists what is still needed to finish, ticked off as it is done: Book the visit, Progress posted, a photo of the finished work, Job done. Each has a link straight to it. Job done turns green when it is ready.
+
+**Downloads with every detail**
+* Works Excel: days until due, who can see it, the description residents see, the internal note, where it came from, every works order with contractor, status and visit, who created and last updated it, and when it was completed.
+* People Excel: details last checked, whether the leaseholder and tenant confirmed them, any change waiting, and the block.
+* Compliance: a new Excel with interval, days until due, the contract and its status, the contractor's contact details and insurance, and value a year; the PDF adds interval, contract and contractor phone.
+* Asset register PDF: make and model, installed, warranty and notes. Documents list: who added each document and when, and whether a file is attached.
+* All buildings accounts: invoice numbers, descriptions, fund and days waiting, every invoice, open orders, and arrears with account numbers, references and contacts. Client account audit pack: account numbers, contacts and Direct Debit.
+
+**Live set up (new)**
+* GitHub Actions, **Deploy the Supabase functions**: deploys invite-employee, view-as, send-email, draft-tasks and send-push, and sets the email settings, with one secret, SUPABASE_ACCESS_TOKEN (plus RESEND_API_KEY and MAIL_FROM_DOMAIN for emails).
+* GitHub Actions, **Update the database**: runs an update file (for example JFM_V20_update.sql) on the live database instead of pasting it.
+* Backups: from Supabase, never as GitHub files, because the Nai repository is public.
+
+**Behind it**
+* Migrations 0037 `resident_portal_v20` and 0038 `privacy`. All automatic database checks pass, including new checks that residents cannot read codes, change others' details, approve their own changes or change the notice. `JFM_V20_update.sql` moves a V19.8 database to V20 and is safe to run twice. The clean setup file has its clearing step back (it had been dropped since V19.5). Browser tested as staff, a leaseholder, a tenant, a contractor and the CEO, on computer and phone.
+
 ### V19.8: maintenance issues, not complaints (21 Dec 2026)
 
 * Residents no longer see the word complaint. On their notice board it is now **Raise a maintenance issue**, **Your maintenance issues**, and the alerts read "Your maintenance issue ... is now in progress". The building team sees **Maintenance issues from residents**, and alerts read "New maintenance issue at Beta Road".
 * Earlier issues keep the words they were sent with. Nothing else changes.
 * Migration 0036 `maintenance_wording`. All automatic database checks pass. `JFM_V19.8_update.sql` is safe to run twice.
+* Pushed live 21 Dec 2026, 16:48 (Nai commit 6d2384e, Vercel success). The live database needs JFM_V19.8_update.sql.
 
 ### V19.7: the whole portfolio for everyone working, clickable Accounts tiles, notice attachments, fuller downloads (21 Dec 2026)
 
@@ -986,7 +1022,7 @@ Kadri confirmed the year end varies by building, set by the terms of the lease.
 
 ## Where we are (16 Dec 2026)
 
-* V19.7 is live at nai-jet.vercel.app (pushed 21 Dec 2026), with its own live database. It is the task manager (instead of Asana) and the finance system (instead of Blockman), with every change confirmed live and sealed with its exact time.
+* V19.8 is live at nai-jet.vercel.app (pushed 21 Dec 2026), with its own live database. It is the task manager (instead of Asana) and the finance system (instead of Blockman), with every change confirmed live and sealed with its exact time.
 * V13.13 is at nai-jet.vercel.app/v13/.
 * Asana and Blockman: replaced in the platform (V15 added issuing demands and year end accounts; V16 the double entry ledger with separate funds and ground rent). Cortile: replaced, including alerts when the app is closed (V15). Re-Leased: replaced for flats and commercial leases (V15). Still to do: the Xero sync, real JFM data and the pilot.
 * All people, buildings and figures are still fictional demo data. Change the demo passwords before any real data.

@@ -1,8 +1,8 @@
-import { Component, computed, inject, input, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, OnDestroy, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { IonButton, IonCheckbox, IonInput, IonSearchbar, IonSelect, IonSelectOption, IonTextarea, ModalController } from '@ionic/angular';
 import { DataApi } from '../../core/api';
-import { Building, BudgetLine, Letter, MONEY, Profile, Unit } from '../../core/models';
+import { Building, BudgetLine, DETAIL_LABEL, DetailRequest, Letter, MONEY, Profile, Unit } from '../../core/models';
 import { Session } from '../../core/session';
 import { fmtDate, money, today } from '../../shared/format';
 import { leaseOf, leaseTone } from '../../shared/lease';
@@ -29,6 +29,20 @@ interface Target { u: Unit; kind: 'leaseholder' | 'tenant'; name: string; addres
   selector: 'app-people',
   imports: [FormsModule, IonButton, IonSearchbar, IonSelect, IonSelectOption, IonInput, IonTextarea, IonCheckbox],
   template: `
+  @if (reqs().length) {
+    <div class="card-pad dreq">
+      <div class="row-head"><h2>Detail changes from residents ({{ reqs().length }} to check)</h2></div>
+      <p class="muted small">Residents asked to update the details we hold. Approve to update the flat, or reject with a reason; they are told either way.</p>
+      @for (r of reqs(); track r.id) {
+        <div class="dr">
+          <div class="drh"><b>Flat {{ flatOf(r.unit_id) }}</b> · {{ r.kind === 'leaseholder' ? 'Leaseholder' : 'Tenant' }} · sent {{ fdt(r.created_at.slice(0, 10)) }}@if (r.changes['help'] === 'yes') { <span class="pill danger">PEEP</span> }</div>
+          <table><tbody>@for (c of entries(r.changes); track c[0]) { <tr><td>{{ lab(c[0]) }}</td><td class="muted">{{ dval(c[0], r.before?.[c[0]]) || 'Not given' }}</td><td>→ <b>{{ dval(c[0], c[1]) || 'Removed' }}</b></td></tr> }</tbody></table>
+          @if (r.note) { <p class="small">“{{ r.note }}”</p> }
+          <div class="actions"><ion-button size="small" (click)="decide(r, true)">Approve</ion-button><ion-button size="small" fill="outline" color="danger" (click)="decide(r, false)">Reject</ion-button></div>
+        </div>
+      }
+    </div>
+  }
   <div class="card-pad">
     <div class="row-head"><h2>Units and people</h2>
       <div class="actions" style="margin:0">
@@ -82,17 +96,38 @@ interface Target { u: Unit; kind: 'leaseholder' | 'tenant'; name: string; addres
       }
     </div>
   }`,
-  styles: [`.tablewrap { overflow-x: auto; } table { width: 100%; border-collapse: collapse; font-size: 14px; } th { text-align: left; color: var(--ion-color-medium); font-weight: 600; font-size: 12px; padding: 6px 8px; border-bottom: 1px solid var(--ion-color-light-shade); }
+  styles: [`.dreq { border: 1.5px solid var(--brand); } .dr { border-top: 1px solid var(--line); padding: 10px 0; } .dr table { font-size: 13.5px; margin: 6px 0; } .dr td { padding: 4px 8px 4px 0; border: 0; }
+    .tablewrap { overflow-x: auto; } table { width: 100%; border-collapse: collapse; font-size: 14px; } th { text-align: left; color: var(--ion-color-medium); font-weight: 600; font-size: 12px; padding: 6px 8px; border-bottom: 1px solid var(--ion-color-light-shade); }
     td { padding: 8px; border-bottom: 1px solid var(--ion-color-light); } tbody tr { cursor: pointer; } tbody tr:hover { background: var(--ion-color-light); } .n { text-align: right; } .bad { color: var(--crit); font-weight: 600; } .lnk { color: var(--accent); }
     .flats { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 8px 0; } .fld { border: 1px solid var(--ion-color-light-shade); background: none; border-radius: 999px; padding: 2px 8px; margin: 2px; font-family: ui-monospace, monospace; font-size: 12px; cursor: pointer; }
     .warn { background: var(--crit-bg); color: var(--crit); border-radius: 10px; padding: 8px 12px; margin: 8px 0; } .preview { background: var(--ion-color-light); border-radius: 10px; padding: 10px 12px; margin-top: 10px; }`],
 })
 export class PeopleComponent {
   private api = inject(DataApi);
+  /* V20: residents' requests to change their details */
+  readonly reqs = signal<DetailRequest[]>([]); readonly fdt = fmtDate;
+  private reqsFor = '';
+  entries(o: Record<string, any>) { return Object.entries(o ?? {}); }
+  lab(f: string) { return DETAIL_LABEL[f] ?? f; }
+  dval(f: string, v: any) { return v == null || v === '' ? '' : f === 'help' ? (v === 'yes' ? 'Yes' : 'No') : String(v); }
+  flatOf(id: string) { return this.units().find(u => u.id === id)?.unit ?? ''; }
+  readonly blocksL = signal<any[]>([]);
+  blockName(id: string | null) { return this.blocksL().find(b => b.id === id)?.name ?? ''; }
+  async loadReqs() { this.api.list<any>('blocks', this.b().id).then(x => this.blocksL.set(x)).catch(() => undefined); this.reqs.set((await this.api.detailRequests(this.b().id).catch(() => [])).filter(r => r.status === 'Pending')); }
+  async decide(r: DetailRequest, ok: boolean) {
+    let why = '';
+    if (ok) { if (!await this.ui.sure('Update the flat with these details?', this.entries(r.changes).map(([k, v]) => [this.lab(k), `${this.dval(k, r.before?.[k]) || 'Not given'} → ${this.dval(k, v) || 'Removed'}`]), 'Yes, approve')) return; }
+    else { const w = await this.ui.ask('Reject this change', 'Say why, so the resident knows.', { placeholder: 'e.g. Please send the new address in writing' }, 'Reject'); if (w == null) return; why = w; }
+    if (await this.ui.run(() => this.api.detailDecide(r.id, ok, why).then(() => true), ok ? 'Approved. The flat is updated and the resident told.' : 'Rejected. The resident has been told.')) { await this.loadReqs(); this.changed.emit(); }
+  }
   private ui = inject(Ui);
   private modal = inject(ModalController);
   private session = inject(Session);
   readonly b = input.required<Building>();
+  readonly changed = output<void>();
+  private offReq = this.api.onChange(t => { if (t === 'detail_requests' || t === 'all') this.loadReqs(); });
+  private reqEff = effect(() => { if (this.b().id !== this.reqsFor) { this.reqsFor = this.b().id; this.loadReqs(); } });
+  ngOnDestroy() { this.offReq(); }
   readonly units = input<Unit[]>([]);
   readonly budget = input<BudgetLine[]>([]);
   readonly people = input<Profile[]>([]);
@@ -177,8 +212,8 @@ export class PeopleComponent {
   peopleExcel() {
     const by = (a: Unit, z: Unit) => (+a.unit - +z.unit) || a.unit.localeCompare(z.unit);
     styledExcel('People_' + fileSafe(this.b().name) + '_' + today(), this.session.label(), [
-      { name: 'People', title: 'Units and people, ' + this.b().name, head: ['Flat', 'Unit code', 'Leaseholder', 'Leaseholder phone', 'Leaseholder email', 'Correspondence address', 'Tenant', 'Tenant phone', 'Tenant email', 'People living there', 'PEEP required', 'PEEP details', 'Emergency contact', 'Relationship', 'Emergency phone', 'Lease start', 'Term (years)', 'Lease end', 'Lease left', 'Ground rent', 'Balance', 'Payment reference', 'Asked for Direct Debit', 'Details last checked'], money: [19, 20],
-        rows: this.units().slice().sort(by).map(u => { const d = u.details ?? {}, l = leaseOf(u); return [u.unit, u.unit_code ?? '', u.leaseholder ?? '', d.lh_phone ?? '', d.lh_email ?? '', d.lh_addr ?? '', u.tenant ?? '', d.t_phone ?? '', d.t_email ?? '', d.occ ?? '', d.help === 'yes' ? 'Yes' : 'No', d.help_note ?? '', d.ec_name ?? '', d.ec_rel ?? '', d.ec_phone ?? '', l.start ?? '', l.term ?? '', l.end ?? '', l.left == null ? 'Not recorded' : l.left, l.groundRent, +u.balance, payRef(this.b(), u), u.wants_dd ? 'Yes' : '', d.checked ?? '']; }) },
+      { name: 'People', title: 'Units and people, ' + this.b().name, head: ['Flat', 'Unit code', 'Leaseholder', 'Leaseholder phone', 'Leaseholder email', 'Correspondence address', 'Tenant', 'Tenant phone', 'Tenant email', 'People living there', 'PEEP required', 'PEEP details', 'Emergency contact', 'Relationship', 'Emergency phone', 'Lease start', 'Term (years)', 'Lease end', 'Lease left', 'Ground rent', 'Balance', 'Payment reference', 'Asked for Direct Debit', 'Details last checked', 'Leaseholder confirmed details', 'Tenant confirmed details', 'Details change waiting', 'Block'], money: [19, 20],
+        rows: this.units().slice().sort(by).map(u => { const d = u.details ?? {}, l = leaseOf(u); return [u.unit, u.unit_code ?? '', u.leaseholder ?? '', d.lh_phone ?? '', d.lh_email ?? '', d.lh_addr ?? '', u.tenant ?? '', d.t_phone ?? '', d.t_email ?? '', d.occ ?? '', d.help === 'yes' ? 'Yes' : 'No', d.help_note ?? '', d.ec_name ?? '', d.ec_rel ?? '', d.ec_phone ?? '', l.start ?? '', l.term ?? '', l.end ?? '', l.left == null ? 'Not recorded' : l.left, l.groundRent, +u.balance, payRef(this.b(), u), u.wants_dd ? 'Yes' : '', d.checked ?? '', (d as any).leaseholder_confirmed ?? '', (d as any).tenant_confirmed ?? '', this.reqs().some(r => r.unit_id === u.id) ? 'Yes' : '', this.blockName((u as any).block_id)]; }) },
       { name: 'PEEP list', title: 'PEEP required (Personal Emergency Evacuation Plan)', head: ['Flat', 'People', 'PEEP details', 'Names', 'Emergency contact', 'Emergency phone'], rows: this.help().slice().sort(by).map(u => [u.unit, u.details?.occ ?? '', u.details?.help_note ?? '', [u.leaseholder, u.tenant].filter(Boolean).join(' / '), u.details?.ec_name ?? '', u.details?.ec_phone ?? '']) },
       { name: 'Short leases', title: 'Leases under 80 years', head: ['Flat', 'Leaseholder', 'Lease end', 'Years left'], rows: this.units().filter(u => (leaseOf(u).left ?? 999) < 80).sort(by).map(u => [u.unit, u.leaseholder ?? '', leaseOf(u).end ?? '', leaseOf(u).left ?? '']) },
     ]);

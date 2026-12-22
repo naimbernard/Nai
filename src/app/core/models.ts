@@ -16,7 +16,7 @@ export interface Profile {
 export interface Building {
   id: string; org_id: string; client_id: string | null; name: string; address: string | null;
   units_count: number; lead_id: string | null; year_end: string; reserve: number; inbox_email: string | null;
-  site: Record<string, string>; facts: BuildingFacts;
+  site: Record<string, string>; facts: BuildingFacts; resident_info?: Record<string, string>;
   /** V14.4: short code used in every unit code (SAF, SPL…). */
   code?: string | null;
   /** V14.6: the month the service charge year ends, from the lease (12 for 31 December). */
@@ -141,8 +141,13 @@ export interface Inspection {
 }
 export const DOC_CATS = ['Leases', 'Insurance', 'Certificates', 'Surveys and reports', 'Budgets', 'Minutes', 'Legal', 'Letters', 'General'] as const;
 export interface Doc { id: string; org_id?: string; building_id: string; name: string; category: string; visibility: 'Staff' | 'Leaseholders' | 'All residents'; date: string; storage_path: string | null; created_by: string | null; created_at?: string; }
-export const SITE_FIELDS: [string, string, string?][] = [['address', 'Address'], ['access', 'Access and entry', 'Staff only. Door codes, key safe, where keys are kept'], ['bins', 'Bin collection days'], ['meters', 'Meter locations'], ['stopcock', 'Water stopcock'], ['alarm', 'Fire alarm panel'], ['assembly', 'Fire assembly point'], ['parking', 'Parking'], ['contacts', 'Out of hours and emergency contacts'], ['notes', 'Other notes']];
+export const SITE_FIELDS: [string, string, string?][] = [['address', 'Address'], ['access', 'Access and entry', 'Staff only. Door codes, key safe, where keys are kept'], ['bins', 'Bin collection days'], ['meters', 'Meter locations', 'Staff only'], ['stopcock', 'Water stopcock', 'Staff only'], ['alarm', 'Fire alarm panel', 'Staff only'], ['assembly', 'Fire assembly point'], ['parking', 'Parking'], ['contacts', 'Out of hours and emergency contacts'], ['notes', 'Other notes', 'Staff only']];
 
+/** V20: building information for residents, written by staff. */
+export const RES_INFO: [string, string, string][] = [['emergency', 'In an emergency', 'e.g. Call 999 first. For fire, leave by the nearest stairs and go to the assembly point.'], ['out_of_hours', 'Out of hours', 'e.g. Out of hours line 0800 000 000 for leaks, lifts and loss of power'], ['concierge', 'Concierge and on site team', 'e.g. Concierge desk, ground floor, 7am to 11pm'], ['assembly', 'Fire assembly point', ''], ['bins', 'Bins and recycling', ''], ['parking', 'Parking', ''], ['moving', 'Moving in or out', 'e.g. Book the lift with the concierge 48 hours ahead'], ['useful', 'Useful numbers', 'e.g. Council, police non emergency 101'], ['other', 'Anything else', '']];
+/** V20: a resident's request to change their details, checked by the building team. */
+export interface DetailRequest { id: string; building_id: string; unit_id: string; profile_id: string; kind: 'leaseholder' | 'tenant'; changes: Record<string, any>; before: Record<string, any>; note: string | null; status: 'Pending' | 'Approved' | 'Rejected' | 'Withdrawn'; reason: string | null; decided_by: string | null; decided_at: string | null; created_at: string; }
+export const DETAIL_LABEL: Record<string, string> = { lh_phone: 'Phone', lh_email: 'Email', lh_addr: 'Correspondence address', t_phone: 'Phone', t_email: 'Email', occ: 'People living in the flat', help: 'PEEP required', help_note: 'PEEP details', ec_name: 'Emergency contact', ec_rel: 'Relationship', ec_phone: 'Emergency contact phone' };
 export const isStaff = (p: Profile | null) => !!p && p.role !== 'leaseholder' && p.role !== 'tenant' && p.role !== 'contractor';
 export const isTop = (p: Profile | null) => !!p && (['admin', 'ceo', 'senior'].includes(p.role) || p.sees_all);
 export const ROLE_NAME: Record<Role, string> = { admin: 'Master Admin', ceo: 'CEO', senior: 'Senior Manager', kcm: 'Key Client Manager', staff: 'Staff', leaseholder: 'Leaseholder', tenant: 'Tenant' , contractor: 'Contractor' };

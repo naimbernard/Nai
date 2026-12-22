@@ -92,8 +92,11 @@ type Tab = 'jobs' | 'quotes' | 'done' | 'invoices' | 'messages' | 'company';
                       <ion-textarea fill="outline" label="Note for JFM (optional)" labelPlacement="stacked" [(ngModel)]="inv.note" [autoGrow]="true" maxlength="200" />
                       <div class="actions"><ion-button (click)="invoice(p)" [disabled]="busy()">Send invoice and close order</ion-button></div>
                     } @else {
+                        <ol class="fin" aria-label="To finish this job">
+                          @for (c of toFinish(p); track c.t) { <li [class.ok]="c.ok"><i>@if (c.ok) { <app-ico name="check" [size]="12" /> } @else { {{ $index + 1 }} }</i><span>{{ c.t }}</span>@if (!c.ok && c.go) { <button class="link" (click)="goStep(c.go)">{{ c.b }}</button> }</li> }
+                        </ol>
                       <div class="acts">
-                        @for (a of acts(p); track a.v) { <button [class.on]="mode() === a.v" (click)="mode.set(a.v)" [attr.aria-pressed]="mode() === a.v"><app-ico [name]="a.i" [size]="20" /><b>{{ a.t }}</b><small>{{ a.h }}</small></button> }
+                        @for (a of acts(p); track a.v) { <button [class.on]="mode() === a.v" [class.ready]="a.v === 'done' && afterCount(p) > 0 && mode() !== 'done'" (click)="mode.set(a.v)" [attr.aria-pressed]="mode() === a.v"><app-ico [name]="a.i" [size]="20" /><b>{{ a.t }}</b><small>{{ a.h }}</small></button> }
                       </div>
                       @switch (mode()) {
                         @case ('visit') {
@@ -327,6 +330,10 @@ type Tab = 'jobs' | 'quotes' | 'done' | 'invoices' | 'messages' | 'company';
     .acts button, .route button { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left; padding: 12px; border-radius: 12px; border: 1.5px solid var(--line, #d7dadd); background: var(--surface, #fff); color: inherit; font: inherit; cursor: pointer; min-height: 84px; }
     .acts button b, .route button b { font-size: 14px; } .acts button small, .route button small { font-size: 12px; color: var(--ion-color-medium, #6b7075); line-height: 1.3; }
     .acts button.on, .route button.on { border-color: var(--char); background: var(--char); color: #fff; } .acts button.on small, .route button.on small { color: #dfe8cc; }
+    .acts button.ready { border-color: var(--lime); background: color-mix(in srgb, var(--lime) 22%, var(--surface, #fff)); } .acts button.ready small { color: #3d5a0b; font-weight: 600; }
+    .fin { list-style: none; margin: 8px 0 4px; padding: 0; display: grid; gap: 6px; } .fin li { display: flex; align-items: center; gap: 8px; font-size: 13.5px; flex-wrap: wrap; }
+    .fin i { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font: 700 11px sans-serif; border: 2px solid var(--line, #d7dadd); background: var(--surface, #fff); font-style: normal; }
+    .fin li.ok { color: var(--ion-color-medium, #6b7075); } .fin li.ok i { background: var(--lime); border-color: var(--lime); color: #fff; } .fin .link { padding: 0; }
     .route button.no { border-style: dashed; } .route button.no:hover { border-color: #c0392b; color: #a11c1c; }
     .lbl { font-size: 12.5px; font-weight: 600; color: var(--ion-color-medium, #6b7075); text-transform: uppercase; letter-spacing: .04em; margin: 10px 0 6px; } .lbl b { color: var(--ion-text-color, #222); font-size: 14px; text-transform: none; }
     .seg { display: flex; flex-wrap: wrap; gap: 6px; } .seg button, .pct button { border: 1.5px solid var(--line, #d7dadd); background: var(--surface, #fff); color: inherit; border-radius: 99px; padding: 8px 14px; min-height: 40px; font: 600 13px inherit; cursor: pointer; }
@@ -389,14 +396,22 @@ export class CxPortalPage implements OnInit, OnDestroy {
     return a.length ? 'Waiting for you: ' + a.join(', ') + '.' : 'Nothing waiting for you right now.';
   }
   go(t: Tab) { this.tab.set(t); if (t === 'jobs' && this.newJobs()[0] && !this.sel()) this.pick(this.newJobs()[0].id); if (t === 'quotes' && this.toPrice()[0] && !this.qSel()) this.qPick(this.toPrice()[0]); }
+  /** V19.9: what is still needed to finish a job, ticked off as it is done. */
+  toFinish(p: any) {
+    return [{ t: p.cx_visit ? `Visit booked, ${ft(p.cx_visit)}` : 'Book the visit', ok: !!p.cx_visit, go: 'visit', b: 'Book it' },
+      { t: ['On site', 'In progress', 'Waiting for parts'].includes(p.cx_status) ? `Progress posted: ${p.cx_status}${p.cx_pct ? ', ' + p.cx_pct + '%' : ''}` : 'Tell JFM you are on site', ok: ['On site', 'In progress', 'Waiting for parts'].includes(p.cx_status), go: 'progress', b: 'Update progress' },
+      { t: this.afterCount(p) ? `${this.afterCount(p)} photo${this.afterCount(p) === 1 ? '' : 's'} of the finished work` : 'Add a photo of the finished work (After)', ok: this.afterCount(p) > 0, go: 'after', b: 'Add it' },
+      { t: 'Job done: who signed it off on site', ok: false, go: 'done', b: 'Finish' }];
+  }
+  goStep(g: string) { if (g === 'after') { this.mode.set('photos'); this.photoKind = 'after'; } else this.mode.set(g as any); }
   nextText(p: any) {
-    return p.cx_status === 'New' ? 'Accept or decline this job' : p.cx_status === 'Completed' ? 'Send your invoice' : p.cx_status === 'Accepted' ? 'Book the visit' : p.cx_status === 'Scheduled' ? `Visit booked for ${ft(p.cx_visit)}. Update JFM when you are on site` : 'Keep JFM updated, then mark the job done';
+    return p.cx_status === 'New' ? 'Accept or decline this job' : p.cx_status === 'Completed' ? 'Send your invoice' : p.cx_status === 'Accepted' ? 'Book the visit' : p.cx_status === 'Scheduled' ? `Visit booked for ${ft(p.cx_visit)}. Tap Update progress when you are on site` : !this.afterCount(p) ? 'Add a photo of the finished work, then tap Job done' : 'Ready to finish: tap Job done and say who signed it off';
   }
   acts(p: any) {
     return [{ v: 'visit' as const, i: 'cal', t: p.cx_visit ? 'Change visit' : 'Book visit', h: p.cx_visit ? ft(p.cx_visit) : 'Choose a day and time' },
       { v: 'progress' as const, i: 'progress', t: 'Update progress', h: p.cx_pct ? `${p.cx_pct}% done so far` : 'On site, in progress, parts' },
       { v: 'photos' as const, i: 'camera', t: 'Add photos', h: `${(p.cx_photos ?? []).length} added` },
-      { v: 'done' as const, i: 'flag', t: 'Job done', h: 'Sign off with a photo' }];
+      { v: 'done' as const, i: 'flag', t: 'Job done', h: this.afterCount(p) ? 'Ready: tap to finish' : 'Needs a photo of the finished work' }];
   }
   fdt(d: string) { return new Date(d).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); }
   readonly orders = computed<any[]>(() => this.d()?.orders ?? []);

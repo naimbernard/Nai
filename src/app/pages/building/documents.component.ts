@@ -2,7 +2,7 @@ import { Component, computed, effect, inject, input, OnDestroy, signal } from '@
 import { FormsModule } from '@angular/forms';
 import { IonButton, IonInput, IonItem, IonLabel, IonList, IonSelect, IonSelectOption, IonTextarea, ModalController } from '@ionic/angular';
 import { DataApi } from '../../core/api';
-import { Building, Doc, DOC_CATS, Letter } from '../../core/models';
+import { Building, Doc, DOC_CATS, Letter, Profile } from '../../core/models';
 import { Session } from '../../core/session';
 import { addDays } from '../../shared/dates';
 import { DraftTasksComponent } from '../../shared/draft-tasks.component';
@@ -77,9 +77,11 @@ export class DocumentsComponent implements OnDestroy {
   listPdf() {
     const L = this.sorted(), st = this.staff();
     tablePdf('Documents_' + fileSafe(this.b().name) + '_' + today(), 'Documents, ' + this.b().name, `${L.length} documents · ${this.period.name()}`, this.session.label(),
-      [{ head: st ? ['Document', 'Category', 'Date', 'Who can see it'] : ['Document', 'Category', 'Date'], body: L.map(d => st ? [d.name, d.category, fmtDate(d.date), d.visibility] : [d.name, d.category, fmtDate(d.date)]) },
+      [{ head: st ? ['Document', 'Category', 'Date', 'Who can see it', 'Added by', 'Added on', 'File'] : ['Document', 'Category', 'Date'], body: L.map(d => st ? [d.name, d.category, fmtDate(d.date), d.visibility, this.who(d.created_by), d.created_at ? fmtDate(d.created_at.slice(0, 10)) : '', d.storage_path ? 'Attached' : 'Record only'] : [d.name, d.category, fmtDate(d.date)]) },
        ...(!st && this.letters().length ? [{ title: 'Letters to you', head: ['Letter', 'Date'], body: this.letters().map(l => [l.subject, fmtDate(l.date)]) }] : [])]);
   }
+  who(id: string | null) { const p = this.people().find(x => x.id === id); return p ? p.full_name : ''; }
+  readonly people = input<Profile[]>([]);
   readonly sorted = computed(() => this.docs().filter(d => this.period.in(d.date)).sort((a, z) => z.date.localeCompare(a.date)));
   readonly adding = signal(false); readonly busy = signal(false); readonly fileName = signal('');
   text = ''; paste = ''; kind = REPORTS[0]; dName = ''; dCat = 'General'; dVis: Doc['visibility'] = 'Staff';

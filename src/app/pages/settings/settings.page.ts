@@ -94,6 +94,18 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
               } @else if (dset()?.gr_notes) { <pre style="white-space: pre-wrap; font: 12px var(--body);">{{ dset()!.gr_notes }}</pre> }
               @if (dset()?.gr_at) { <p class="small muted">Last changed{{ dset()?.gr_by ? ' by ' + dset()!.gr_by : '' }} on {{ dset()!.gr_at!.slice(0, 10) }}.</p> }
             }
+            @case ('privacy') {
+              @if (pv(); as P) {
+                @if (P.draft) { <p class="small" style="background:#fdf0d9;color:#5e3b00;border-radius:8px;padding:8px 10px">This is still a draft. JFM's data protection lead should check it before real residents use the platform.</p> }
+                <p class="small muted">Version {{ P.version }}{{ P.by ? ', last changed by ' + P.by : '' }} on {{ P.at?.slice(0, 10) }}.{{ P.accepted_at ? ' You accepted it on ' + P.accepted_at.slice(0, 10) + '.' : '' }}@if (P.count) { {{ P.count.accepted }} of {{ P.count.all }} people have accepted this version. }</p>
+                @if (canPrivacy()) {
+                  <label class="lbl">Privacy notice, shown to every resident, contractor and member of staff before they start<textarea rows="18" [(ngModel)]="pvText" maxlength="40000" style="font: inherit; font-size: 13px; padding: 10px; border: 1px solid var(--line); border-radius: 8px;"></textarea></label>
+                  <label class="small" style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" [(ngModel)]="pvAgain" /> Ask everyone to read and accept it again (for a real change, not a typo)</label>
+                  <label class="small" style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" [(ngModel)]="pvFinal" /> Checked by our data protection lead (no longer a draft)</label>
+                  <ion-button size="small" (click)="savePrivacy()">Save privacy notice</ion-button>
+                } @else { <pre style="white-space: pre-wrap; font: 13px/1.5 var(--body);">{{ P.body }}</pre> }
+              } @else { <p class="muted">Loading…</p> }
+            }
             @case ('details') {
               <p>{{ me()?.full_name }} · {{ me()?.title }}</p>
               <label class="lbl">Phone<input type="tel" [(ngModel)]="phone" /></label>
@@ -130,6 +142,14 @@ export class SettingsPage implements OnInit {
   readonly session = inject(Session);
   readonly me = this.session.me; readonly staff = this.session.staff;
   readonly people = signal<Profile[]>([]);
+  /* V20: privacy notice */
+  readonly pv = signal<any>(null); pvText = ''; pvAgain = true; pvFinal = false;
+  canPrivacy() { return ['ceo', 'admin'].includes(this.me()?.role ?? ''); }
+  async loadPrivacy() { const p = await this.api.privacyGet().catch(() => null); this.pv.set(p); if (p) { this.pvText = p.body; this.pvFinal = !p.draft; } }
+  async savePrivacy() {
+    if (!await this.ui.sure('Save the privacy notice?', [['Version', this.pvAgain ? `${this.pv().version + 1}: everyone reads and accepts it again on their next visit` : `${this.pv().version}: a correction, nobody is asked again`], ['Status', this.pvFinal ? 'Checked, no longer a draft' : 'Still a draft']], 'Yes, save')) return;
+    if (await this.ui.run(() => this.api.privacySet(this.pvText, this.pvAgain, this.pvFinal).then(() => true), 'Privacy notice saved')) this.loadPrivacy();
+  }
   readonly dset = signal<DemandSettings | null>(null); summary = ''; grNotes = '';
   readonly canSummary = computed(() => ['ceo', 'senior', 'admin'].includes(this.me()?.role ?? ''));
   async saveSummary() {
@@ -158,7 +178,7 @@ export class SettingsPage implements OnInit {
     if (r) this.ui.say(r.already ? 'Alerts when JFM is closed were already set up.' : 'Alerts when JFM is closed are set up. Each person turns Phone alerts on to get them.');
   }
   private route = inject(ActivatedRoute);
-  async ngOnInit() { this.route.queryParamMap.subscribe(q => { const k = q.get('sec'); if (k) this.sec.set(k); }); if (this.staff()) this.api.demandSettings().then(d => { this.dset.set(d); this.summary = d.summary ?? ''; this.grNotes = d.gr_notes ?? ''; }).catch(() => null); this.people.set(await this.api.people()); this.phone = this.me()?.phone ?? ''; }
+  async ngOnInit() { this.loadPrivacy(); this.route.queryParamMap.subscribe(q => { const k = q.get('sec'); if (k) this.sec.set(k); }); if (this.staff()) this.api.demandSettings().then(d => { this.dset.set(d); this.summary = d.summary ?? ''; this.grNotes = d.gr_notes ?? ''; }).catch(() => null); this.people.set(await this.api.people()); this.phone = this.me()?.phone ?? ''; }
   private async save(patch: Partial<Profile>, done?: string) { const r = await this.ui.run(() => this.api.updateProfile(this.me()!.id, patch), done); if (r) { this.session.me.set(r); applyPrefs(r.prefs); } }
   set(x: Prefs) { this.save({ prefs: { ...this.p(), ...x } }); }
   away(on: boolean) { this.save({ away: on, cover_id: on ? this.me()?.cover_id ?? null : null }, on ? 'You are marked away' : 'Welcome back'); }
@@ -181,6 +201,7 @@ export class SettingsPage implements OnInit {
       { key: 'appearance', title: 'Appearance', icon: 'sun', color: '#3e63dd', sum: ({ system: 'Match device', light: 'Light', dark: 'Dark' } as Record<string, string>)[p.theme ?? 'system'] },
       { key: 'accessibility', title: 'Accessibility', icon: 'access', color: '#30a46c', sum: 'Reduce motion ' + (p.reduceMotion ? 'on' : 'off') },
       ...(this.staff() ? [{ key: 'demands', title: 'Demands: summary of rights and ground rent notes', icon: 'mail', color: '#8e4ec6', sum: this.dset()?.summary ? 'Entered' + (this.dset()?.by ? ' by ' + this.dset()!.by : '') : 'Not entered yet' }] : []),
+      { key: 'privacy', title: 'Privacy notice', icon: 'access', color: '#0d74ce', sum: this.pv() ? 'Version ' + this.pv().version + (this.pv().draft ? ', draft' : '') : '' },
       { key: 'details', title: 'Your details', icon: 'user', color: '#6e56cf', sum: me?.phone ? 'Phone ' + me.phone : 'Add your phone' },
     ];
     return L;

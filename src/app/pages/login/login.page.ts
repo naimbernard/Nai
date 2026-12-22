@@ -1,3 +1,4 @@
+import { RouterLink } from '@angular/router';
 import { Component, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -13,7 +14,7 @@ import { VERSION } from '../../version';
 /** Sign in, laid out as on V13: the charcoal side with what the platform does, the form on the right. */
 @Component({
   selector: 'app-login',
-  imports: [FormsModule, IonContent, SlideVerifyComponent],
+  imports: [RouterLink, FormsModule, IonContent, SlideVerifyComponent],
   template: `
   <ion-content>
     <div class="login">
@@ -42,6 +43,7 @@ import { VERSION } from '../../version';
             <p class="lerr" [class.info]="info()" role="alert">{{ error() }}</p>
             <button class="wide" id="lBtn" type="submit" [disabled]="busy() || locked()">{{ busy() ? 'Signing in…' : 'Sign in' }}</button>
           </form>
+          <p class="small"><a routerLink="/privacy" class="plink">How we use your information (privacy notice)</a></p>
           @if (demo) {
             <details class="demo"><summary>Demo accounts</summary>
               <p class="small muted">Every demo account uses the password <b>jfm2026</b>.</p>

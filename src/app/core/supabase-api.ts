@@ -1,7 +1,7 @@
 import { emailDraft } from '../shared/email-draft';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { DataApi } from './api';
-import { LedgerEntry, LedgerStatus, TrialRow, GroundRentRow, UnitFunds, Fund, CommercialLease, YearEndFigures, YearEndAccount, Demand, DemandRow, DemandSettings, Apportionment, ChargeLine, Schedule, Activity, BankAccount, Building, Client, Contractor, Invoice, Email, Notice, NoticeRead, StaffLink, BudgetLine, BuildingFacts, NewTask, Profile, Table, Task, TaskFile, TaskNote, TaskStep, Unit , AccFigs, AccountsVersion, LedgerCheck, Complaint, Spend, ResidentReport, Poll } from './models';
+import { LedgerEntry, LedgerStatus, TrialRow, GroundRentRow, UnitFunds, Fund, CommercialLease, YearEndFigures, YearEndAccount, Demand, DemandRow, DemandSettings, Apportionment, ChargeLine, Schedule, Activity, BankAccount, Building, Client, Contractor, Invoice, Email, Notice, NoticeRead, StaffLink, BudgetLine, BuildingFacts, NewTask, Profile, Table, Task, TaskFile, TaskNote, TaskStep, Unit , AccFigs, AccountsVersion, LedgerCheck, Complaint, Spend, ResidentReport, Poll, isStaff } from './models';
 
 const yeNum = (f: any): YearEndFigures | null => f ? ({ year_end: f.year_end, schedules: (f.schedules ?? []).map((x: any) => ({ ...x, budget: +x.budget, reserve: +x.reserve, actual: +x.actual, variance: +x.variance })), flats: (f.flats ?? []).map((x: any) => ({ ...x, amount: +x.amount, lines: (x.lines ?? []).map((l: any) => ({ ...l, amount: +l.amount })) })) }) : null;
 
@@ -77,7 +77,22 @@ export class SupabaseApi extends DataApi {
   viewingFrom() { try { return JSON.parse(sessionStorage.getItem('jfm_view_from') || 'null')?.id ?? null; } catch { return null; } }
 
   people() { return this.must<Profile[]>(this.sb.from('profiles').select('*').order('short_name')); }
-  buildings() { return this.must<Building[]>(this.sb.from('buildings').select('*').order('name')); }
+  /** V20: staff get the staff only site details (door codes, alarm panel, meters, notes) merged back in. */
+  async buildings() {
+    const B = await this.must<Building[]>(this.sb.from('buildings').select('*').order('name'));
+    if (isStaff(this.me)) { const { data } = await this.sb.from('building_private').select('building_id, site'); for (const p of data ?? []) { const b = B.find(x => x.id === (p as any).building_id); if (b) b.site = { ...(b.site ?? {}), ...((p as any).site ?? {}) }; } }
+    return B;
+  }
+  async privacyGet() { return this.must<any>(this.sb.rpc('privacy_get')); }
+  async privacyAccept(v: number) { await this.must(this.sb.rpc('privacy_accept', { v })); }
+  async privacySet(txt: string, ask_again: boolean, final: boolean) { await this.must(this.sb.rpc('privacy_set', { txt, ask_again, final })); }
+  async privacyPublic() { const { data } = await this.sb.rpc('privacy_public'); return (data as string) ?? null; }
+  async setResidentInfo(b: string, info: Record<string, string>) { await this.must(this.sb.rpc('set_resident_info', { b, info })); }
+  async myDetails() { return this.must<any>(this.sb.rpc('my_details')); }
+  async detailRequest(changes: Record<string, any>, note: string) { await this.must(this.sb.rpc('detail_request', { changes, msg: note || null })); }
+  async detailDecide(req: string, ok: boolean, why: string) { await this.must(this.sb.rpc('detail_decide', { req, ok, why: why || null })); }
+  async detailConfirm() { await this.must(this.sb.rpc('detail_confirm')); }
+  async detailRequests(b: string) { return this.must<any[]>(this.sb.from('detail_requests').select('*').eq('building_id', b).order('created_at', { ascending: false })); }
   units(b: string) { return this.all<Unit>(q => q.from('units').select('*').eq('building_id', b).order('id')).then(u => u.sort((a, z) => +a.unit - +z.unit || a.unit.localeCompare(z.unit))); }
   updateUnit(id: string, patch: Partial<Unit>) { return this.must<Unit>(this.sb.from('units').update(patch).eq('id', id).select().single()); }
   budget(b: string) { return this.must<BudgetLine[]>(this.sb.from('budget_lines').select('*').eq('building_id', b).order('year_end', { ascending: false }).order('heading')); }

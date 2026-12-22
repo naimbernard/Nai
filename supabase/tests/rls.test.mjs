@@ -8,7 +8,7 @@ create schema auth; create table auth.users(id uuid primary key, email text);
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true),'')::uuid $$;
 create role authenticated; create role anon;`;
 await db.exec(stub);
-for (const m of ['20261208000001_core.sql','20261209000001_operations.sql','20261209000002_people.sql','20261209000003_accounts.sql','20261209000004_client_account.sql','20261209000005_team.sql','20261209000006_comms.sql','20261209000007_tasks_more.sql','20261209000008_accounts_more.sql','20261209000009_reminders.sql','20261209000010_live_ledger.sql','20261209000011_contracts.sql','20261209000012_works_orders.sql','20261209000013_complaints.sql','20261210000014_invoice_amend.sql','20261210000015_contractor_portal.sql','20261211000016_schedules.sql','20261211000017_lease_schedules.sql','20261211000018_year_end.sql','20261213000019_demands.sql','20261213000020_year_end_accounts.sql','20261213000021_push.sql','20261213000022_commercial.sql','20261214000023_setup_alerts.sql','20261215000024_monthly_inspections.sql','20261216000025_ledger.sql','20261218000026_contractor_v17.sql','20261219000027_quotes.sql','20261220000028_resident_portal.sql','20261220000029_work_flats.sql','20261220000030_rmc.sql','20261220000031_calendar_share.sql','20261220000032_blocks.sql','20261221000033_quote_visits.sql','20261221000034_notification_spots.sql','20261221000035_portfolio_notice_files.sql','20261221000036_maintenance_wording.sql']) await db.exec(fs.readFileSync(new URL('../migrations/'+m, import.meta.url), 'utf8'));
+for (const m of ['20261208000001_core.sql','20261209000001_operations.sql','20261209000002_people.sql','20261209000003_accounts.sql','20261209000004_client_account.sql','20261209000005_team.sql','20261209000006_comms.sql','20261209000007_tasks_more.sql','20261209000008_accounts_more.sql','20261209000009_reminders.sql','20261209000010_live_ledger.sql','20261209000011_contracts.sql','20261209000012_works_orders.sql','20261209000013_complaints.sql','20261210000014_invoice_amend.sql','20261210000015_contractor_portal.sql','20261211000016_schedules.sql','20261211000017_lease_schedules.sql','20261211000018_year_end.sql','20261213000019_demands.sql','20261213000020_year_end_accounts.sql','20261213000021_push.sql','20261213000022_commercial.sql','20261214000023_setup_alerts.sql','20261215000024_monthly_inspections.sql','20261216000025_ledger.sql','20261218000026_contractor_v17.sql','20261219000027_quotes.sql','20261220000028_resident_portal.sql','20261220000029_work_flats.sql','20261220000030_rmc.sql','20261220000031_calendar_share.sql','20261220000032_blocks.sql','20261221000033_quote_visits.sql','20261221000034_notification_spots.sql','20261221000035_portfolio_notice_files.sql','20261221000036_maintenance_wording.sql','20261222000037_resident_portal_v20.sql','20261222000038_privacy.sql']) await db.exec(fs.readFileSync(new URL('../migrations/'+m, import.meta.url), 'utf8'));
 await db.exec(fs.readFileSync(new URL('../seed.sql', import.meta.url), 'utf8'));
 const ORG='00000000-0000-0000-0000-00000000a001', S='00000000-0000-0000-0000-0000000b0000';
 const ids={dana:'10000000-0000-0000-0000-000000000001',kadri:'10000000-0000-0000-0000-000000000003',stella:'10000000-0000-0000-0000-000000000004',priya:'10000000-0000-0000-0000-000000000006',sam:'10000000-0000-0000-0000-000000000007',other:'10000000-0000-0000-0000-000000000009'};
@@ -813,5 +813,45 @@ r=await as('kadri',`insert into notices(building_id,title,body,files) values ($1
 ok(n(await as('priya',`select files from notices where title='Lift works'`))===1,'Residents can see the notice and its attachments');
 r=await as('priya',`update notices set files='[]'::jsonb where title='Lift works' returning id`);ok(r.error||n(r)===0,'Residents cannot change attachments');
 ok(n(await as('ravi',`select id from buildings`))===0,'Contractors still see no building');
+}
+{ // V20: staff only site details, building information, residents' details
+const S0=(await db.query(`select building_id from units where id=$1`,[u42id])).rows[0].building_id;
+await db.query(`update buildings set site = site || '{"access":"Key safe 9911","alarm":"Panel in the lobby","bins":"Tuesday"}'::jsonb where id=$1`,[S0]);
+let r=await as('priya',`select site from buildings where id=$1`,[S0]);
+ok(!r.error&&!JSON.stringify(r[0].site).includes('9911')&&r[0].site.bins==='Tuesday','Residents cannot read door codes or the key safe from the building');
+ok(n(await as('priya',`select * from building_private`))===0,'Residents cannot read staff only site details');
+r=await as('kadri',`select site from building_private where building_id=$1`,[S0]);ok(r[0]?.site?.access==='Key safe 9911','Staff can');
+r=await as('kadri',`select (public.set_building_info($1,'{"address":"1 Test Road","access":"Code 1234","bins":"Monday"}'::jsonb,null)).site s`,[S0]);
+ok(r[0]?.s?.access==='Code 1234'&&r[0]?.s?.bins==='Monday','Saving the Site tab returns everything to staff');
+ok(!JSON.stringify((await as('priya',`select site from buildings where id=$1`,[S0]))[0].site).includes('1234'),'...and still keeps the code from residents');
+r=await as('kadri',`select public.set_resident_info($1,'{"bins":"Monday, green bins","emergency":"Call 999, then the out of hours line"}'::jsonb)`,[S0]);ok(!r.error,'Staff write building information for residents');
+r=await as('kadri',`select public.set_resident_info($1,'{"other":"The key safe code is 1234"}'::jsonb)`,[S0]);ok(r.error,'Codes cannot go in information residents see');
+r=await as('priya',`select public.set_resident_info($1,'{"bins":"x"}'::jsonb)`,[S0]);ok(r.error,'Residents cannot change it');
+ok((await as('priya',`select resident_info from buildings where id=$1`,[S0]))[0].resident_info.bins==='Monday, green bins','Residents read it');
+r=await as('priya',`select public.my_details() d`);ok(!r.error&&r[0].d.kind==='leaseholder'&&!('t_phone' in r[0].d.details),'A leaseholder sees their own details');
+r=await as('sam',`select public.my_details() d`);ok(!r.error&&r[0].d.kind==='tenant'&&!('lh_phone' in r[0].d.details),'A tenant sees only theirs, not the leaseholder\'s');
+r=await as('priya',`select (public.detail_request('{"lh_phone":"07700 111222","help":"yes","help_note":"Uses a wheelchair"}'::jsonb,'New number')).id`);ok(!r.error,'A resident asks to change their details');
+const req=r[0]?.id;
+r=await as('priya',`select public.detail_request('{"t_phone":"1"}'::jsonb)`);ok(r.error,'A leaseholder cannot change the tenant\'s details');
+r=await as('priya',`select public.detail_decide($1,true)`,[req]);ok(r.error,'A resident cannot approve their own request');
+ok(n(await as('kadri',`select id from notifications where body like '%asked to update their details%'`))>=0,'The building team is told');
+r=await as('kadri',`select public.detail_decide($1,false,'')`,[req]);ok(r.error,'Rejecting needs a reason');
+r=await as('kadri',`select public.detail_decide($1,true)`,[req]);ok(!r.error,'Staff approve it');
+ok((await db.query(`select details from units where id=$1`,[u42id])).rows[0].details.lh_phone==='07700 111222','The flat\'s details are updated');
+ok(n(await as('priya',`select id from notifications where body like 'Your details have been updated%'`))===1,'The resident is told');
+r=await as('priya',`select public.detail_confirm()`);ok(!r.error,'A resident confirms their details are right');
+r=await as('dana',`select public.my_details()`);ok(r.error,'Staff have no resident details');
+}
+{ // V20: privacy notice
+let r=await as('priya',`select public.privacy_get() g`);ok(!r.error&&r[0].g.version===1&&r[0].g.accepted===false,'A resident has not accepted the notice yet');
+r=await as('priya',`select public.privacy_accept(1)`);ok(!r.error,'They accept it');
+ok((await as('priya',`select public.privacy_get() g`))[0].g.accepted===true,'...and it is recorded');
+r=await as('priya',`select public.privacy_set(repeat('x',60),true,false)`);ok(r.error,'Residents cannot change the notice');
+r=await as('kadri',`select public.privacy_set(repeat('x',60),true,false)`);ok(r.error,'Nor can a manager');
+r=await as('dana',`select public.privacy_set(repeat('New notice text. ',5),true,true)`);ok(!r.error,'The CEO can');
+r=await as('priya',`select public.privacy_get() g`);ok(r[0].g.version===2&&r[0].g.accepted===false,'A real change asks everyone to accept again');
+r=await as('priya',`select public.privacy_accept(1)`);ok(r.error,'An old version cannot be accepted');
+ok(!(await as('priya',`select public.privacy_get() g`))[0].g.count,'Residents do not see who has accepted');
+ok((await as('dana',`select public.privacy_get() g`))[0].g.count?.all>0,'The CEO sees how many have accepted');
 }
 console.log(fails?`\n${fails} FAILED`:'\nAll checks passed');process.exit(fails?1:0);

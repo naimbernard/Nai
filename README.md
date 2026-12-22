@@ -1,4 +1,4 @@
-# JFM Platform (V19.8, Ionic, Angular and Supabase)
+# JFM Platform (V20, Ionic, Angular and Supabase)
 
 The scalable rebuild of the JFM Property Platform. Standard for every project: **Ionic, Angular, Supabase, TypeScript**.
 
@@ -216,6 +216,13 @@ Before any real resident data: change the demo passwords, and tighten V13's open
 9. Every smaller V13 detail (alphas 9 to 13) ✓
 10. Replace Asana and Blockman: live confirmation and the sealed record (alpha 15) ✓
 11. Switch off V13
+
+## Added in V20: residents' portal and data protection
+
+* Migration 0037 `resident_portal_v20`: `building_private` (staff only site keys access, alarm, meters, stopcock, notes; trigger `building_site_private` moves them out of `buildings.site` on any write; `set_building_info` returns them to staff; `cx_portal` reads access from it), `buildings.resident_info` with `set_resident_info` (refuses codes), `detail_requests` with `my_details()`, `detail_request()`, `detail_decide()`, `detail_confirm()`.
+* Migration 0038 `privacy`: `privacy_notice` (per company, versioned, draft flag), `profiles.privacy_version`, `privacy_get`, `privacy_accept`, `privacy_set` (CEO or admin), `privacy_public` (anon). New companies get the draft by trigger.
+* App: `pages/building/resident-home.component.ts`, `resident-info.component.ts`, `my-details.component.ts`; Information for residents on the Site tab; Detail changes on People; `shared/privacy-gate.component.ts` in the root (`app.ts`); `/privacy` page; Settings, Privacy notice. `SupabaseApi.buildings()` merges `building_private` for staff. Demo: `core/demo-res20.ts`.
+* `.github/workflows/deploy-functions.yml` and `db-update.yml`.
 
 ## Added in V19.8
 

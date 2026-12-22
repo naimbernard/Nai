@@ -1,3 +1,4 @@
+import { styledExcel } from '../../shared/excel';
 import { Component, computed, effect, inject, input, OnDestroy, output, signal } from '@angular/core';
 import { IonButton, IonItem, IonLabel, IonList } from '@ionic/angular';
 import { DataApi } from '../../core/api';
@@ -21,7 +22,7 @@ export function compStatus(c: ComplianceItem): [string, '' | 'danger' | 'warning
   template: `
   <div class="card-pad">
     <div class="row-head"><h2>Compliance register</h2>
-      <div class="actions" style="margin:0"><app-period />@if (bad()) { <span class="pill danger">{{ bad() }} to fix</span> }<ion-button fill="outline" size="small" (click)="pdf()">Download PDF</ion-button></div>
+      <div class="actions" style="margin:0"><app-period />@if (bad()) { <span class="pill danger">{{ bad() }} to fix</span> }<ion-button fill="outline" size="small" (click)="pdf()">Download PDF</ion-button><ion-button fill="outline" size="small" (click)="xlsx()">Excel</ion-button></div>
     </div>
     <ion-list lines="full">
       @for (c of sorted(); track c.id) {
@@ -83,6 +84,14 @@ export class ComplianceComponent implements OnDestroy {
   }
   pdf() {
     tablePdf('Compliance_' + fileSafe(this.b().name) + '_' + today(), 'Compliance register, ' + this.b().name, `${this.items().length} items · ${this.bad()} to fix`, this.session.label(),
-      [{ head: ['Item', 'Last done', 'Due', 'Status'], body: this.sorted().map(c => [c.item, c.last_done ? fmtDate(c.last_done) : '', c.due ? fmtDate(c.due) : 'Not recorded', compStatus(c)[0]]) }]);
+      [{ head: ['Item', 'Last done', 'Every', 'Due', 'Status', 'Contract', 'Contractor and phone'], body: this.sorted().map(c => { const k = this.con(c); return [c.item, c.last_done ? fmtDate(c.last_done) : '', c.interval_months ? c.interval_months + ' months' : '', c.due ? fmtDate(c.due) : 'Not recorded', compStatus(c)[0], k ? `${k.c.service} (${k.label})` : 'None linked', k ? [k.who?.name, k.c.contact_phone || k.who?.phone].filter(Boolean).join(', ') : '']; }) }]);
+  }
+  /** V20: every detail of the compliance register. */
+  xlsx() {
+    const t = today();
+    styledExcel('Compliance_' + fileSafe(this.b().name) + '_' + t, this.session.label(), [{ name: 'Compliance', title: 'Compliance register, ' + this.b().name + ', ' + fmtDate(t),
+      head: ['Item', 'Last done', 'Every (months)', 'Due', 'Days until due', 'Status', 'Contract', 'Contract status', 'Contract ref', 'Contractor', 'Contact', 'Phone', 'Email', 'Contractor insurance expires', 'Value a year'], money: [14],
+      rows: this.items().slice().sort((a, z) => (a.due ?? '0').localeCompare(z.due ?? '0')).map(c => { const k = this.con(c), w = k?.who as any;
+        return [c.item, c.last_done ?? '', c.interval_months ?? '', c.due ?? 'Not recorded', c.due ? Math.round((Date.parse(c.due + 'T12:00:00Z') - Date.parse(t + 'T12:00:00Z')) / 864e5) : '', compStatus(c)[0], k?.c.service ?? 'None linked', k?.label ?? '', k?.c.ref ?? '', w?.name ?? '', k?.c.contact_name ?? '', k?.c.contact_phone || w?.phone || '', k?.c.contact_email || w?.email || '', w?.insurance_expiry ?? '', k?.c.annual_value == null ? null : +k.c.annual_value]; }) }]);
   }
 }

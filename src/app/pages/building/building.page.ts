@@ -7,6 +7,9 @@ import { PollsComponent } from './polls.component';
 import { ChargeBreakdownComponent } from '../../shared/charge-breakdown.component';
 import { TopComponent } from '../../shared/top.component';
 import { confirmFx } from '../../shared/feel';
+import { ResidentHomeComponent } from './resident-home.component';
+import { ResidentInfoComponent } from './resident-info.component';
+import { MyDetailsComponent } from './my-details.component';
 import { Component, computed, inject, input, OnDestroy, OnInit, signal, effect } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AlertController, IonButton, IonInput, IonTextarea, IonButtons, IonContent, IonFab, IonFabButton, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonMenuButton, IonNote, IonSearchbar, IonSegment, IonSegmentButton, IonTitle, IonToolbar, ModalController, ToastController } from '@ionic/angular';
@@ -42,21 +45,21 @@ import { buildStatement, statementData, statementPdf } from '../../shared/statem
 import { PeopleComponent } from './people.component';
 import { SiteComponent } from './site.component';
 
-type Tab = 'overview' | 'works' | 'inspection' | 'site' | 'calendar' | 'compliance' | 'people' | 'accounts' | 'client' | 'inbox' | 'documents' | 'history' | 'legal' | 'contracts' | 'board' | 'reports' | 'quotes';
+type Tab = 'info' | 'mydetails' | 'overview' | 'works' | 'inspection' | 'site' | 'calendar' | 'compliance' | 'people' | 'accounts' | 'client' | 'inbox' | 'documents' | 'history' | 'legal' | 'contracts' | 'board' | 'reports' | 'quotes';
 
 @Component({
   selector: 'app-building',
-  imports: [QuotesComponent, BlocksComponent, ResidentCalendarComponent, RmcSettingsComponent, ReportsComponent, PollsComponent, TopComponent, ChargeBreakdownComponent, ContractsComponent, StaffBoardComponent, ResidentBoardComponent, FormsModule, IonButton, IonInput, IonTextarea, IonHeader, IonToolbar, IonTitle, IonButtons, IonMenuButton, IonContent, IonSegment, IonSegmentButton, IonLabel, IonList, IonItem, IonNote, IonFab, IonFabButton, IonIcon, IonSearchbar, TaskCardComponent, PeriodComponent, FactsComponent, SiteComponent, CalendarComponent, ComplianceComponent, InspectionComponent, DocumentsComponent, PeopleComponent, AccountsComponent, ClientAccountComponent, NoticesComponent, KeyDatesComponent, LegalComponent, InboxComponent],
+  imports: [ResidentHomeComponent, ResidentInfoComponent, MyDetailsComponent, QuotesComponent, BlocksComponent, ResidentCalendarComponent, RmcSettingsComponent, ReportsComponent, PollsComponent, TopComponent, ChargeBreakdownComponent, ContractsComponent, StaffBoardComponent, ResidentBoardComponent, FormsModule, IonButton, IonInput, IonTextarea, IonHeader, IonToolbar, IonTitle, IonButtons, IonMenuButton, IonContent, IonSegment, IonSegmentButton, IonLabel, IonList, IonItem, IonNote, IonFab, IonFabButton, IonIcon, IonSearchbar, TaskCardComponent, PeriodComponent, FactsComponent, SiteComponent, CalendarComponent, ComplianceComponent, InspectionComponent, DocumentsComponent, PeopleComponent, AccountsComponent, ClientAccountComponent, NoticesComponent, KeyDatesComponent, LegalComponent, InboxComponent],
   template: `
   <ion-header>
     <ion-toolbar><ion-buttons slot="start"><ion-menu-button /></ion-buttons><app-top [title]="b()?.name || 'Building'" [sub]="bsub()" /></ion-toolbar>
     <ion-toolbar>
       <ion-segment [value]="tab()" (ionChange)="tab.set($any($event.detail.value))" scrollable>
-        @if (!staff()) { <ion-segment-button value="board"><ion-label>Notice board</ion-label></ion-segment-button> }
-        <ion-segment-button value="overview"><ion-label>Overview</ion-label></ion-segment-button>
+        @if (!staff()) { <ion-segment-button value="overview"><ion-label>Home</ion-label></ion-segment-button><ion-segment-button value="board"><ion-label>Notice board</ion-label></ion-segment-button> }
+        @else { <ion-segment-button value="overview"><ion-label>Overview</ion-label></ion-segment-button> }
         @if (staff()) { <ion-segment-button value="board"><ion-label>Notice board @if (openComplaints()) { <span class="cbadge">{{ openComplaints() }}</span> }</ion-label></ion-segment-button> }
         @if (staff()) { <ion-segment-button value="reports" title="Maintenance reported by residents"><ion-label>Reports (BR) <span class="ibadge" aria-hidden="true">i</span>@if (newReports()) { <span class="cbadge">{{ newReports() }}</span> }</ion-label></ion-segment-button> }
-        @else { <ion-segment-button value="reports"><ion-label>Report an issue</ion-label></ion-segment-button> }
+        @else { <ion-segment-button value="reports"><ion-label>Report a repair</ion-label></ion-segment-button> }
         @if (staff()) { <ion-segment-button value="inbox"><ion-label>Inbox</ion-label></ion-segment-button> }
         <ion-segment-button value="works"><ion-label>Works</ion-label></ion-segment-button>
         @if (staff()) { <ion-segment-button value="quotes"><ion-label>Quotes</ion-label></ion-segment-button> }
@@ -71,7 +74,7 @@ type Tab = 'overview' | 'works' | 'inspection' | 'site' | 'calendar' | 'complian
         }
         @if (session.me()?.role !== 'tenant') { <ion-segment-button value="accounts"><ion-label>{{ staff() ? 'Accounts' : 'My account' }}</ion-label></ion-segment-button> }
         @if (staff()) { <ion-segment-button value="client"><ion-label>Client account</ion-label></ion-segment-button> }
-        @if (!staff()) { <ion-segment-button value="calendar"><ion-label>Calendar</ion-label></ion-segment-button> }
+        @if (!staff()) { <ion-segment-button value="calendar"><ion-label>Calendar</ion-label></ion-segment-button><ion-segment-button value="info"><ion-label>Building information</ion-label></ion-segment-button><ion-segment-button value="mydetails"><ion-label>My details</ion-label></ion-segment-button> }
         <ion-segment-button value="documents"><ion-label>Documents</ion-label></ion-segment-button>
         @if (staff()) { <ion-segment-button value="history"><ion-label>History</ion-label></ion-segment-button> }
       </ion-segment>
@@ -82,14 +85,8 @@ type Tab = 'overview' | 'works' | 'inspection' | 'site' | 'calendar' | 'complian
     <div class="page">
       @switch (tab()) {
         @case ('overview') {
-          @if (!staff()) {
-            @if (myNotes().length) {
-              <div class="card-pad"><div class="row-head"><h2>Updates for you</h2><ion-button size="small" fill="clear" (click)="readMine()">Mark all read</ion-button></div>
-                @for (n of myNotes(); track n.id) { <p class="upd1">{{ n.body }} <span class="small muted">· {{ when(n.created_at) }}</span></p> }</div>
-            }
-            <div class="card-pad gob"><div class="row-head"><h2>Notice board</h2><ion-button size="small" (click)="tab.set('board')">Open notice board</ion-button></div>
-              <p class="muted small">Notices from JFM to acknowledge, your maintenance issues and their progress, and works at {{ bl.name }}.</p></div>
-          }
+          @if (!staff()) { <app-res-home [b]="bl" [unit]="myUnit()" [lead]="lead()" [works]="open()" [updates]="myNotes()" (go)="tab.set($any($event))" (readAll)="readMine()" /> }
+          @else {
           <div class="tiles">
             <div class="tile"><span>Units</span><b>{{ bl.units_count }}</b></div>
             <div class="tile"><span>Open works</span><b>{{ open().length }}</b></div>
@@ -111,7 +108,10 @@ type Tab = 'overview' | 'works' | 'inspection' | 'site' | 'calendar' | 'complian
             @empty { <ion-item><ion-label>{{ staff() ? 'Nothing overdue or critical.' : 'No works in progress.' }}</ion-label></ion-item> }
           </ion-list>
           @if (staff()) { <app-rmc-settings [b]="bl" /> }
+          }
         }
+        @case ('info') { <app-res-info [b]="bl" [lead]="lead()" /> }
+        @case ('mydetails') { <app-my-details /> }
         @case ('works') {
           <div class="row-head"><app-period /><div class="actions" style="margin:0">@if (staff()) { <ion-button size="small" fill="outline" (click)="worksExcel(bl)">Works, Excel</ion-button> }</div></div>
           <ion-searchbar placeholder="Find a work by title or reference" [value]="q()" (ionInput)="q.set($any($event.target).value || '')" />
@@ -180,8 +180,8 @@ type Tab = 'overview' | 'works' | 'inspection' | 'site' | 'calendar' | 'complian
         @case ('reports') { <app-reports [b]="bl" [units]="units()" [tasks]="tasks()" [spot]="qspot()" (changed)="load()" /> }
         @case ('compliance') { <app-compliance [b]="bl" (openContracts)="goTo({ tab: 'contracts', id: $event ?? '' })" /> }
         @case ('contracts') { <app-contracts [b]="bl" [focus]="focusContract()" (openCompliance)="tab.set('compliance')" /> }
-        @case ('people') { @if (staff()) { <app-blocks [b]="bl" (changed)="load()" /> }<app-people [b]="bl" [units]="units()" [budget]="curBudget()" [people]="people()" /> }
-        @case ('documents') { <app-documents [b]="bl" /> }
+        @case ('people') { @if (staff()) { <app-blocks [b]="bl" (changed)="load()" /> }<app-people [b]="bl" [units]="units()" [budget]="curBudget()" [people]="people()" (changed)="load()" /> }
+        @case ('documents') { <app-documents [b]="bl" [people]="people()" /> }
         @case ('legal') { <app-legal [b]="bl" [people]="people()" (toInbox)="tab.set('inbox')" /> }
         @case ('history') {
           <div class="row-head hist-head"><h2>History</h2><div class="actions" style="margin:0"><span class="small muted">{{ shownHistory().length }} change{{ shownHistory().length === 1 ? '' : 's' }}</span><app-period /></div></div>
@@ -285,7 +285,7 @@ export class BuildingPage implements OnInit, OnDestroy {
 
   constructor() {
     addIcons({ add });
-    effect(() => { this.id(); this.tab.set((this.qtab() as Tab) ?? (this.staff() ? 'overview' : 'board')); this.q.set(''); this.load(); });
+    effect(() => { this.id(); this.tab.set((this.qtab() as Tab) ?? 'overview'); this.q.set(''); this.load(); });
   }
   async ngOnInit() { this.off = this.api.onChange(() => this.load()); }
   ngOnDestroy() { this.off?.(); }
