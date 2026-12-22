@@ -1,4 +1,4 @@
-# JFM Platform (V20.2, Ionic, Angular and Supabase)
+# JFM Platform (V20.3, Ionic, Angular and Supabase)
 
 The scalable rebuild of the JFM Property Platform. Standard for every project: **Ionic, Angular, Supabase, TypeScript**.
 
@@ -217,10 +217,16 @@ Before any real resident data: change the demo passwords, and tighten V13's open
 10. Replace Asana and Blockman: live confirmation and the sealed record (alpha 15) ✓
 11. Switch off V13
 
+## Added in V20.3: open any works order, polls for leaseholders only
+
+* `shared/approval-detail.component.ts` now serves any order, not only those waiting: input `invoices`; contractor progress, visit, sign off, job done, `cx_photos` (opened with `api.cxFile`), invoices against the order (`api.cxInvoiceFile`) and `cx_updates`. Opened from the Accounts order list (`openPo`, Details and files) and the task detail Works orders list.
+* Migration 0041 `polls_leaseholders`: every poll set to Leaseholders, trigger `polls_leaseholders` keeps it so, `poll_create` ignores the audience and tells only leaseholders with a flat. The poll form has no audience choice; tenants do not get `app-polls`.
+* SQL: `supabase/JFM_V20.3_update.sql` covers 0036 to 0041.
+
 ## Added in V20.2: budget alerts on approval
 
 * Migration 0040 `budget_alerts`: `add_invoice_to_budget` (called once by `invoice_rules` on approval) now tells the team through `building_team_tell`: one line per approval with each heading's amount, used of budget and %, flagged when it first passes 80%; an urgent "Over budget" alert when a heading first goes over 100% (reaches CEO and senior managers). Link `/buildings/<id>?tab=accounts`. Demo: the same in `DemoApi` invoice approval.
-* SQL: `supabase/JFM_V20.2_update.sql` covers 0036 to 0040.
+* SQL: `supabase/JFM_V20.2_update.sql` covers 0036 to 0040 (replaced by the V20.3 file).
 
 ## Added in V20.1: contractors say when an invoice is paid
 

@@ -31,6 +31,24 @@ interface Line { d: string; qty: number; price: number; total: number; }
       <h3>Budget headings and schedules</h3>
       <table class="bd">@for (p of parts; track $index) { <tr><td>{{ p.heading }}</td><td>{{ p.schedule || 'No schedule' }}</td><td class="n">{{ m2(p.amount) }}</td></tr> }</table>
     }
+    @if (po) {
+      @if (pf.length) {
+        <h3>Photos and files from the contractor</h3>
+        <div class="files">@for (f of pf; track f.path) { <button class="fbtn" (click)="openCx(f)"><span class="fk">{{ f.kind || 'File' }}</span>{{ f.name }}<span class="fa">{{ f.at ? stamp(f.at) : '' }}</span></button> }</div>
+      }
+      @if (poInv.length) {
+        <h3>Invoices against this order</h3>
+        @for (v of poInv; track v.id) {
+          <div class="ivr"><div><b>{{ v.inv_no || 'No number' }}</b> · {{ m2(+v.amount) }} + VAT · {{ fmtDate(v.date) }}<div class="small muted">{{ v.status }}{{ v.paid_on ? ' on ' + fmtDate(v.paid_on) : '' }}{{ v.reason ? ' · ' + v.reason : '' }}</div></div>
+            @if (v.file_name) { <ion-button size="small" fill="outline" (click)="openInv(v)">Open {{ v.file_name }}</ion-button> }</div>
+        }
+      }
+      @if (po.cx_updates?.length) {
+        <h3>Progress from the contractor</h3>
+        @for (u of upd; track $index) { <p class="small"><b>{{ u.status }}</b>{{ u.pct != null ? ' · ' + u.pct + '%' : '' }} · {{ stamp(u.at) }} · {{ u.by }}{{ u.note ? ': ' + u.note : '' }}</p> }
+      }
+      @if (!pf.length && !poInv.length && !po.cx_updates?.length && !waiting) { <p class="small muted">No photos, files or invoices on this order yet.</p> }
+    }
     @if (inv?.amend_log?.length) {
       <h3>Amendments</h3>
       @for (a of inv!.amend_log!; track a.at) { <p class="small">{{ stamp(a.at) }} · {{ who(a.by) }} · {{ a.changed.join(', ') }} · "{{ a.note }}" · was {{ m2(+(a.before.amount ?? 0)) }}</p> }
@@ -56,19 +74,26 @@ interface Line { d: string; qty: number; price: number; total: number; }
     h3 { font: 700 15px var(--display); margin: 14px 0 8px; } .scroll { overflow-x: auto; }
     .bd { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; } .bd th { background: var(--brand); color: var(--on-brand, #1e2326); text-align: left; padding: 8px; }
     .bd td { padding: 8px; border-bottom: 1px solid var(--line); } .bd .n { text-align: right; white-space: nowrap; } .bd tbody tr:nth-child(even) { background: var(--accent-soft); } .bd .gt td { font-weight: 700; }
+    .files { display: grid; gap: 8px; } .fbtn { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; text-align: left; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+    .fbtn .fk { grid-row: span 2; align-self: center; font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 99px; background: var(--accent-soft); } .fbtn .fa { font-size: 12px; color: var(--muted); }
+    .ivr { display: flex; justify-content: space-between; gap: 10px; align-items: center; flex-wrap: wrap; padding: 8px 0; border-bottom: 1px solid var(--line); }
     .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; justify-content: flex-end; } .dec { border-top: 1px solid var(--line); padding-top: 14px; }
   `],
 })
 export class ApprovalDetailComponent {
   private mc = inject(ModalController); private api = inject(DataApi); private session = inject(Session); private dec = inject(Decisions);
   @Input() inv: Invoice | null = null; @Input() po: PurchaseOrder | null = null; @Input() b: Building | null = null;
-  @Input() orders: PurchaseOrder[] = []; @Input() contractors: Contractor[] = []; @Input() people: Profile[] = [];
+  @Input() orders: PurchaseOrder[] = []; @Input() contractors: Contractor[] = []; @Input() people: Profile[] = []; @Input() invoices: Invoice[] = [];
+  readonly fmtDate = fmtDate;
+  get pf(): { path: string; name: string; kind?: string; at?: string }[] { return ((this.po as any)?.cx_photos ?? []) as any[]; }
+  get poInv() { return this.po ? this.invoices.filter(v => v.po_id === this.po!.id) : []; }
+  get upd() { return [...(this.po?.cx_updates ?? [])].reverse(); }
   readonly m2 = m2; changed = false;
   get order() { return this.inv ? this.orders.find(p => p.id === this.inv!.po_id) ?? null : this.po; }
   get waiting() { return (this.inv ?? this.po)?.status === 'Awaiting approval'; }
   get canDecide() { return this.inv ? this.dec.canDecideInvoice(this.inv) : !!this.po && this.dec.canDecideOrder(this.po); }
   get parts() { return this.inv ? invParts(this.inv) : []; }
-  get kicker() { return (this.inv ? 'Invoice' : 'Works order') + (this.waiting ? ' waiting for approval' : ''); }
+  get kicker() { return (this.inv ? 'Invoice' : 'Works order') + (this.waiting ? ' waiting for approval' : this.po ? ' · ' + this.po.status : ''); }
   get title() { return this.inv ? `${this.inv.supplier} · ${this.inv.inv_no || 'no number'}` : `Order ${this.po!.ref} · ${this.con(this.po!.contractor_id)}`; }
   who(id: string | null | undefined) { const p = this.people.find(x => x.id === id); return p ? `${p.short_name} (${p.title})` : 'someone'; }
   con(id: string | null) { return this.contractors.find(c => c.id === id)?.name ?? 'Contractor'; }
@@ -89,8 +114,14 @@ export class ApprovalDetailComponent {
     const b = this.b?.name ?? '';
     if (this.po) { const o = this.po; return [['Order', o.ref ?? ''], ['Status', o.status], ['Contractor', this.con(o.contractor_id)], ['Building', b], ...(o.schedule ? [['Schedule', o.schedule] as [string, string]] : []), ['Budget heading', o.heading],
       ['Scope', o.scope], ['Quote reference', o.quote_ref ?? ''], ['Invoice to', o.invoice_to ?? ''], ['Raised by', this.who(o.raised_by)], ['Raised on', fmtDate(o.created_at.slice(0, 10))], ['Needed by', o.needed_by ? fmtDate(o.needed_by) : ''],
-      ['Waiting', this.waited(o.created_at)], ['Who decides', +o.amount > LIMIT ? 'The CEO or a senior manager' : 'Any staff member on the building'],
-      ['What happens next', `Once approved the order is issued and emailed to the contractor. Rejected orders go back to ${this.who(o.raised_by)} with the reason.`]]; }
+      ...(this.waiting ? [['Waiting', this.waited(o.created_at)], ['Who decides', +o.amount > LIMIT ? 'The CEO or a senior manager' : 'Any staff member on the building'],
+        ['What happens next', `Once approved the order is issued and emailed to the contractor. Rejected orders go back to ${this.who(o.raised_by)} with the reason.`]] as [string, string][] : []),
+      ...(o.reason ? [['Reason', o.reason] as [string, string]] : []),
+      ...(o.cx_status ? [['Contractor progress', `${o.cx_status}${o.cx_pct != null ? ', ' + o.cx_pct + '% done' : ''}`] as [string, string]] : []),
+      ...((o as any).cx_visit ? [['Visit booked', this.stamp((o as any).cx_visit)] as [string, string]] : []),
+      ...((o as any).cx_signoff ? [['Signed off on site', `${(o as any).cx_signoff.name}, ${this.stamp((o as any).cx_signoff.at)}${(o as any).cx_signoff.note ? ': ' + (o as any).cx_signoff.note : ''}`] as [string, string]] : []),
+      ...(o.cx_closed ? [['Job done', this.stamp(o.cx_closed)] as [string, string]] : []),
+      ...(this.poInv.length ? [['Invoiced', `${this.poInv.length} invoice${this.poInv.length > 1 ? 's' : ''}, ${m2(this.poInv.reduce((a, v) => a + +v.amount, 0))} + VAT`] as [string, string]] : [])]; }
     const v = this.inv!, p = this.order, P = invParts(v);
     return [['Supplier', v.supplier], ['Invoice number', v.inv_no || 'No number'], ['Status', v.status], ['Amount', m2(+v.amount)], ['Building', b],
       [P.length > 1 ? 'Split' : 'Budget heading', P.map(x => `${x.heading}${x.schedule ? ' (' + x.schedule + ')' : ''}${P.length > 1 ? ' ' + m2(x.amount) : ''}`).join('; ')],
@@ -118,6 +149,9 @@ export class ApprovalDetailComponent {
     const v = this.inv as any; const url = v?.file_data ?? await this.api.cxInvoiceFile(v.id).catch(() => null);
     if (!url) return; const a = document.createElement('a'); a.href = url; a.download = v.file_name || 'invoice.pdf'; a.target = '_blank'; document.body.appendChild(a); a.click(); a.remove();
   }
+  async openCx(f: { path: string; name: string }) { const url = await this.api.cxFile(f.path).catch(() => null); if (url) this.go(url, f.name); }
+  async openInv(v: Invoice) { const url = (v as any).file_data ?? await this.api.cxInvoiceFile(v.id).catch(() => null); if (url) this.go(url, v.file_name || 'invoice.pdf'); }
+  private go(url: string, name: string) { const a = document.createElement('a'); a.href = url; a.download = name; a.target = '_blank'; document.body.appendChild(a); a.click(); a.remove(); }
   async amend() { if (await editInvoice(this.mc, { buildingId: this.inv!.building_id, inv: this.inv })) this.close(true); }
   async decide(yes: boolean) {
     const ok = this.inv ? await this.dec.invoice(this.inv, yes, this.b) : await this.dec.order(this.po!, yes, this.b!, this.contractors.find(c => c.id === this.po!.contractor_id) ?? null);
@@ -127,7 +161,7 @@ export class ApprovalDetailComponent {
 }
 
 /** Opens the breakdown of an invoice or order. Resolves true if something was decided or amended. */
-export async function openApproval(modal: ModalController, o: { inv?: Invoice | null; po?: PurchaseOrder | null; b: Building | null; orders: PurchaseOrder[]; contractors: Contractor[]; people: Profile[] }) {
-  const m = await modal.create({ component: ApprovalDetailComponent, componentProps: { inv: o.inv ?? null, po: o.po ?? null, b: o.b, orders: o.orders, contractors: o.contractors, people: o.people }, cssClass: 'side-panel', showBackdrop: true });
+export async function openApproval(modal: ModalController, o: { inv?: Invoice | null; po?: PurchaseOrder | null; b: Building | null; orders: PurchaseOrder[]; contractors: Contractor[]; people: Profile[]; invoices?: Invoice[] }) {
+  const m = await modal.create({ component: ApprovalDetailComponent, componentProps: { inv: o.inv ?? null, po: o.po ?? null, b: o.b, orders: o.orders, contractors: o.contractors, people: o.people, invoices: o.invoices ?? [] }, cssClass: 'side-panel', showBackdrop: true });
   await m.present(); return (await m.onDidDismiss()).role === 'changed';
 }

@@ -79,7 +79,7 @@ import { raiseOrder } from './raise-order.component';
       @if (staff()) {
         @if (orders().length) {
           <h3>Works orders</h3>
-          @for (o of orders(); track o.id) { <div class="po"><div><b>{{ o.ref }}</b> · {{ o.con }} · £{{ (+o.amount).toFixed(2) }} + VAT@if (o.quote_ref) { <span class="muted small"> · from quote {{ o.quote_ref }}</span> }</div><div class="small muted">{{ o.status }}{{ o.cx_status ? ' · contractor: ' + o.cx_status : '' }}{{ o.cx_visit ? ' · visit ' + fmtDate(o.cx_visit.slice(0, 10)) : '' }}</div></div> }
+          @for (o of orders(); track o.id) { <div class="po" role="button" tabindex="0" (click)="openPo(o)" (keydown.enter)="openPo(o)"><div><b class="polink">{{ o.ref }}</b> · {{ o.con }} · £{{ (+o.amount).toFixed(2) }} + VAT@if (o.quote_ref) { <span class="muted small"> · from quote {{ o.quote_ref }}</span> }</div><div class="small muted">{{ o.status }}{{ o.cx_status ? ' · contractor: ' + o.cx_status : '' }}{{ o.cx_visit ? ' · visit ' + fmtDate(o.cx_visit.slice(0, 10)) : '' }}</div></div> }
         }
         @if (t().building_id && t().stage < 4) {
           <div class="actions qa"><ion-button size="small" (click)="getQuotes()">Get quotes</ion-button>@if (canEdit()) { <ion-button size="small" fill="outline" (click)="order()">Raise works order</ion-button> }</div>
@@ -161,6 +161,7 @@ import { raiseOrder } from './raise-order.component';
     </div>
   </ion-content>`,
   styles: [`
+    .po { cursor: pointer; } .polink { text-decoration: underline; text-decoration-color: var(--brand); text-underline-offset: 3px; }
     .po { border-top: 1px solid var(--line); padding: 8px 0; }
     .wrap { max-width: 720px; margin: 0 auto; } h1 { font: 700 24px var(--jfm-display); margin: 8px 0 4px; } h3 { margin: 22px 0 8px; font-size: 16px; }
     .tags { display: flex; gap: 6px; flex-wrap: wrap; } .muted { color: var(--ion-color-medium); font-weight: 400; font-size: 14px; }
@@ -189,6 +190,13 @@ export class TaskDetailComponent implements OnInit, OnDestroy {
   readonly notes = signal<TaskNote[]>([]);
   /** V19.5: works orders raised for this work (by hand or from an accepted quote). */
   readonly orders = signal<any[]>([]);
+  private cons: any[] = [];
+  /** Any works order, open or closed, opens its full detail with the contractor's photos, files and invoices. */
+  async openPo(o: any) {
+    const b = this.t().building_id!; const [bs, inv, po] = await Promise.all([this.api.buildings().catch(() => []), this.api.list<any>('invoices', b).catch(() => []), this.api.list<any>('purchase_orders', b).catch(() => [])]);
+    const { openApproval } = await import('./approval-detail.component');
+    if (await openApproval(this.modalCtrl, { po: po.find((x: any) => x.id === o.id) ?? o, b: (bs as any[]).find(x => x.id === b) ?? null, orders: po, contractors: this.cons, people: this.people, invoices: inv })) this.load();
+  }
   readonly history = signal<Activity[]>([]);
   readonly files = signal<TaskFile[]>([]);
   readonly noteFile = signal<File | null>(null);
@@ -246,7 +254,7 @@ export class TaskDetailComponent implements OnInit, OnDestroy {
     const [s, n, h, f] = await Promise.all([this.api.steps(this.t().id), this.api.notes(this.t().id), this.api.activity({ rowId: this.t().id, limit: 30 }), this.api.files(this.t().id)]);
     this.steps.set(s); this.notes.set(n); this.history.set(h); this.files.set(f);
     if (this.t().building_id) { const [po, cn] = await Promise.all([this.api.list<any>('purchase_orders', this.t().building_id!).catch(() => []), this.api.contractors().catch(() => [])]);
-      this.orders.set(po.filter((x: any) => x.task_id === this.t().id).sort((a: any, z: any) => String(z.created_at).localeCompare(String(a.created_at))).map((x: any) => ({ ...x, con: cn.find(c => c.id === x.contractor_id)?.name ?? 'Contractor' }))); }
+      this.cons = cn; this.orders.set(po.filter((x: any) => x.task_id === this.t().id).sort((a: any, z: any) => String(z.created_at).localeCompare(String(a.created_at))).map((x: any) => ({ ...x, con: cn.find(c => c.id === x.contractor_id)?.name ?? 'Contractor' }))); }
     const all2 = await this.api.tasks({}); const c: Record<string, number> = {}; all2.filter(x => x.stage < 4 && x.owner_id).forEach(x => c[x.owner_id!] = (c[x.owner_id!] ?? 0) + 1); this.openCount.set(c);
     if (this.t().assign?.status === 'Sent') this.asg.seen(this.t());
   }

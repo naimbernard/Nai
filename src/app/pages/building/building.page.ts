@@ -174,7 +174,7 @@ type Tab = 'info' | 'mydetails' | 'overview' | 'works' | 'inspection' | 'site' |
         @case ('board') {
           <div class="boardhead"><span>NOTICE BOARD</span><b>{{ bl.name }}</b></div>
           @if (staff()) { <app-staff-board [b]="bl" [units]="units()" /><app-polls [b]="bl" /> }
-          @else { <app-notices [b]="bl" [units]="units()" /><app-polls [b]="bl" /><app-resident-board [b]="bl" [tasks]="tasks()" /> }
+          @else { <app-notices [b]="bl" [units]="units()" />@if (session.me()?.role === 'leaseholder') { <app-polls [b]="bl" /> }<app-resident-board [b]="bl" [tasks]="tasks()" /> }
         }
         @case ('quotes') { <app-quotes [b]="bl" [heads]="quoteHeads()" [tasks]="tasks()" [forTask]="qquote()" [spot]="qspot()" (changed)="load()" (go)="goTo($event)" /> }
         @case ('reports') { <app-reports [b]="bl" [units]="units()" [tasks]="tasks()" [spot]="qspot()" (changed)="load()" /> }

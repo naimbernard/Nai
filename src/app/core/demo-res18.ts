@@ -79,6 +79,7 @@ export const res18 = {
   polls(b) {
     seedRes18(this.s); const me = this.me, bl = this.s.buildings.find(x => x.id === b); if (!bl || !this.seesBuilding(bl)) return [];
     const st = isStaff(me);
+    for (const p of this.s.polls) p.audience = 'Leaseholders';   // V20.3: only leaseholders take part in polls
     for (const p of this.s.polls) if (p.building_id === b && p.status === 'Open' && p.closes_on < day(0)) { p.status = 'Closed'; p.closed_at = new Date().toISOString(); }
     const residents = this.s.people.filter(x => x.building_id === b && ['leaseholder', 'tenant'].includes(x.role));
     return this.clone(this.s.polls.filter(p => p.building_id === b && (st || p.audience === 'All residents' || me.role === 'leaseholder')).map(p => {
@@ -98,8 +99,7 @@ export const res18 = {
     if (String(f.question ?? '').trim().length < 5) throw new Error('Write the question.');
     if (!f.closes_on || f.closes_on < day(0)) throw new Error('Choose a closing date, today or later.');
     if (f.closes_on > day(90)) throw new Error('A poll can run for up to 90 days.');
-    if (f.audience === 'All residents' && MONEY.test(`${f.question} ${f.details ?? ''} ${o.join(' ')}`)) throw new Error('Polls for all residents cannot mention money, because tenants see them. Choose Leaseholders only.');
-    const p = { id: this.id('pl'), building_id: b, question: f.question.trim(), details: String(f.details ?? '').trim() || null, options: o, audience: f.audience === 'Leaseholders' ? 'Leaseholders' : 'All residents', closes_on: f.closes_on, status: 'Open', created_by: this.me.id, created_at: new Date().toISOString(), closed_at: null };
+    const p = { id: this.id('pl'), building_id: b, question: f.question.trim(), details: String(f.details ?? '').trim() || null, options: o, audience: 'Leaseholders', closes_on: f.closes_on, status: 'Open', created_by: this.me.id, created_at: new Date().toISOString(), closed_at: null };
     this.s.polls.unshift(p);
     const bn = this.s.buildings.find(x => x.id === b)?.name;
     for (const r of this.s.people.filter(x => x.building_id === b && (x.role === 'leaseholder' || (p.audience === 'All residents' && x.role === 'tenant'))))
@@ -109,7 +109,7 @@ export const res18 = {
   },
   pollVote(pid, choice) {
     seedRes18(this.s); const me = this.me, p = this.s.polls.find(x => x.id === pid);
-    if (!p || isStaff(me) || me.building_id !== p.building_id || !me.unit_id || (p.audience === 'Leaseholders' && me.role !== 'leaseholder')) throw new Error('This poll is not open to you.');
+    if (!p || isStaff(me) || me.building_id !== p.building_id || !me.unit_id || me.role !== 'leaseholder') throw new Error('Only leaseholders vote in polls.');
     if (p.status !== 'Open' || p.closes_on < day(0)) throw new Error('This poll has closed.');
     if (!(choice >= 0 && choice < p.options.length)) throw new Error('Choose one of the answers.');
     const v = this.s.poll_votes.find(x => x.poll_id === pid && x.profile_id === me.id);

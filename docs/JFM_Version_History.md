@@ -1,6 +1,6 @@
 # JFM Property Platform: version history
 
-**Current version: V20.2** (22 Dec 2026, not yet live). V20.1 is live at nai-jet.vercel.app (pushed 22 Dec 2026, 13:55, Nai commit ab3aeb2, Vercel success). V13.13 is the last V13 version: it stays available at nai-jet.vercel.app/v13/.
+**Current version: V20.3** (22 Dec 2026, not yet live). V20.2 is live at nai-jet.vercel.app (pushed 22 Dec 2026, 16:15, Nai commit 405173c, Vercel success). V13.13 is the last V13 version: it stays available at nai-jet.vercel.app/v13/.
 
 ## How versions are numbered
 
@@ -624,12 +624,19 @@ From Kadri's MyBlockman screenshot (unit P11CEF/023).
 * Unit codes in the MyBlockman style (P11CEF/023) work as they are.
 * 222 automatic database checks pass.
 
+### V20.3: open any works order, and polls for leaseholders only (22 Dec 2026)
+From JFM's feedback.
+* **Any works order opens, closed ones too.** On a building's Accounts tab every order now has **Details and files** (with a count of files), and its title can be tapped. The same from the Works orders list on a work. It opens the full order: details, line items and totals, the contractor's progress, visit, sign off on site and when the job was done, the contractor's photos and certificates (tap to open), every invoice against the order with its status and file, and the progress updates. PDF and Excel as before.
+* **Polls are for leaseholders only.** Tenants no longer see polls, are not told about them and cannot vote. Every poll, including earlier ones, is now leaseholders only. The Who can vote choice is gone; the form says leaseholders only, one vote each. Because only leaseholders see polls, a poll can now mention money.
+* Database: migration 0041 `polls_leaseholders`. SQL: `JFM_V20.3_update.sql`, for a database on V19.7 or later (it includes V19.8 to V20.2, and is safe after the V20.1 or V20.2 file).
+
 ### V20.2: budget alerts when an invoice is approved (22 Dec 2026)
 * Approving an invoice now tells the building team what it did to the budget, in one line: for example "Invoice BRI-3223 (Brightside Cleaning) approved at Blue Lion Place. £1,260.00 added to Cleaning and grounds: £8,400.00 of £12,000.00 used (70%)." A split invoice lists each heading.
 * The first approval that takes a heading past 80% of its budget says "Now over 80% of its budget" in that line.
 * The approval that takes a heading over 100% also sends an urgent alert, "Over budget at Blue Lion Place: Cleaning and grounds is £400.00 over budget (103% of £12,000.00)", to the building team and the CEO and senior managers.
 * The person who approved it is not told about their own approval. Tapping an alert opens the building's Accounts tab. Residents and contractors never get these alerts. Payments send no staff alert.
 * Database: migration 0040 `budget_alerts`. SQL: `JFM_V20.2_update.sql`, for a database on V19.7 or later (it includes V19.8, V20 and V20.1, and is safe after the V20.1 file).
+* Pushed live 22 Dec 2026, 16:15 (Nai commit 405173c, Vercel success). The live database needs JFM_V20.2_update.sql.
 
 ### V20.1: contractors say when an invoice is paid (22 Dec 2026)
 * Contractors press one big green button, "I've been paid", on each invoice waiting for payment. The paid date is today unless they change it.
@@ -1037,7 +1044,7 @@ Kadri confirmed the year end varies by building, set by the terms of the lease.
 
 ## Where we are (16 Dec 2026)
 
-* V20.1 is live at nai-jet.vercel.app (pushed 22 Dec 2026), with its own live database. It is the task manager (instead of Asana) and the finance system (instead of Blockman), with every change confirmed live and sealed with its exact time.
+* V20.2 is live at nai-jet.vercel.app (pushed 22 Dec 2026), with its own live database. It is the task manager (instead of Asana) and the finance system (instead of Blockman), with every change confirmed live and sealed with its exact time.
 * V13.13 is at nai-jet.vercel.app/v13/.
 * Asana and Blockman: replaced in the platform (V15 added issuing demands and year end accounts; V16 the double entry ledger with separate funds and ground rent). Cortile: replaced, including alerts when the app is closed (V15). Re-Leased: replaced for flats and commercial leases (V15). Still to do: the Xero sync, real JFM data and the pilot.
 * All people, buildings and figures are still fictional demo data. Change the demo passwords before any real data.

@@ -1,3 +1,4 @@
+import { openApproval } from '../../shared/approval-detail.component';
 import { LatLng, locate, miles, postcodeOf } from '../../shared/geo';
 import { RouterLink } from '@angular/router';
 import { DemandsComponent } from './demands.component';
@@ -214,12 +215,13 @@ import { worksOrderPdf } from '../../shared/works-order-pdf';
     <ion-list lines="full">
       @for (p of yPo(); track p.id) {
         <ion-item [attr.data-spot]="p.id"><ion-label class="ion-text-wrap">
-          <h3>Works order {{ p.ref }} · {{ conName(p.contractor_id) }} · {{ money2(+p.amount) }} + VAT</h3>
+          <h3 class="polink" (click)="openPo(p)" role="button" tabindex="0" (keydown.enter)="openPo(p)">Works order {{ p.ref }} · {{ conName(p.contractor_id) }} · {{ money2(+p.amount) }} + VAT</h3>
           <p>{{ p.scope }}</p>
           @if ((p.lines?.length ?? 0) > 1) { <p class="small">@for (l of p.lines; track $index; let last = $last) { {{ l.d }} {{ l.qty }} × {{ money2(l.price) }}{{ last ? '' : ' · ' }} }</p> }
           @if (p.quote_ref || p.invoice_to) { <p class="small muted">{{ p.quote_ref ? 'Quote ' + p.quote_ref : '' }}{{ p.quote_ref && p.invoice_to ? ' · ' : '' }}{{ p.invoice_to ? 'Invoice to ' + p.invoice_to : '' }}</p> }
           <p>{{ p.heading }}@if (p.needed_by) { · needed by {{ fmtDate(p.needed_by) }} } · raised by {{ name(p.raised_by) }}@if (p.task_id) { · for {{ taskTitle(p.task_id) }} }@if (p.reason) { · "{{ p.reason }}" }</p>
           <div class="actions"><span [class]="'pill ' + poTone(p)">{{ p.status }}</span>
+            <ion-button size="small" (click)="openPo(p)">Details and files{{ poFiles(p) ? ' (' + poFiles(p) + ')' : '' }}</ion-button>
             @if (p.status === 'Awaiting approval' && top()) { <ion-button size="small" (click)="decidePo(p, true)">Approve</ion-button><ion-button size="small" fill="outline" color="danger" (click)="decidePo(p, false)">Reject</ion-button> }
             @if (p.status !== 'Rejected' && p.status !== 'Cancelled') { <ion-button size="small" fill="outline" (click)="poPdf(p)">Works order PDF</ion-button> }
             @if (p.status === 'Issued') { <ion-button size="small" fill="outline" (click)="addInv(p.id)">Record invoice</ion-button><ion-button size="small" fill="clear" (click)="cancelPo(p)">Cancel</ion-button> }@if (p.retro) { <span class="pill warning">Retrospective</span> }
@@ -271,7 +273,8 @@ import { worksOrderPdf } from '../../shared/works-order-pdf';
       @empty { <ion-item><ion-label class="muted">Nobody has asked yet.</ion-label></ion-item> }
     </ion-list>
   </div>`,
-  styles: [`.tile.tap { text-align: left; font: inherit; color: inherit; cursor: pointer; display: flex; flex-direction: column; gap: 2px; transition: border-color .15s, box-shadow .15s; }
+  styles: [`
+    .polink { cursor: pointer; text-decoration: underline; text-decoration-color: var(--brand); text-underline-offset: 3px; }.tile.tap { text-align: left; font: inherit; color: inherit; cursor: pointer; display: flex; flex-direction: column; gap: 2px; transition: border-color .15s, box-shadow .15s; }
     .tile.tap:hover { border-color: var(--brand); } .tile.tap.sel { border-color: var(--brand); box-shadow: 0 0 0 2px var(--brand) inset; } .tile.tap em { font-style: normal; font-size: 12px; color: var(--accent); font-weight: 600; margin-top: 4px; }
     .tpanel { border: 1.5px solid var(--brand); } .xb { border: 0; background: transparent; font-size: 18px; cursor: pointer; color: inherit; min-width: 40px; min-height: 40px; border-radius: 8px; } .xb:hover { background: var(--accent-soft); }
     table.at { width: 100%; border-collapse: collapse; font-size: 13.5px; } table.at th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 600; padding: 6px; border-bottom: 1px solid var(--line); } table.at td { padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
@@ -291,6 +294,10 @@ export class AccountsComponent implements OnDestroy {
   private api = inject(DataApi);
   private ui = inject(Ui);
   private modal = inject(ModalController); private dec = inject(Decisions);
+  poFiles(p: PurchaseOrder) { return ((p as any).cx_photos?.length ?? 0) + this.invoices().filter(v => v.po_id === p.id && v.file_name).length; }
+  async openPo(p: PurchaseOrder) {
+    if (await openApproval(this.modal, { po: p, b: this.b(), orders: this.pos(), contractors: this.contractors(), people: this.people(), invoices: this.invoices() })) this.load();
+  }
   private session = inject(Session);
   readonly b = input.required<Building>();
   readonly budget = input<BudgetLine[]>([]);

@@ -29,7 +29,7 @@ const plus = (n: number) => new Date(Date.now() + n * 864e5).toISOString().slice
           @if (d.options.length < 6) { <ion-button size="small" fill="outline" (click)="d.options.push('')">Add an answer</ion-button> }
         </div>
         <div class="grid2">
-          <ion-select fill="outline" label="Who can vote" labelPlacement="stacked" interface="popover" [(ngModel)]="d.audience"><ion-select-option value="All residents">All residents</ion-select-option><ion-select-option value="Leaseholders">Leaseholders only</ion-select-option></ion-select>
+          <p class="small who"><b>Who can vote:</b> leaseholders only, one vote each. Tenants do not see polls.</p>
           <ion-input fill="outline" label="Closes on" labelPlacement="stacked" type="date" [min]="today" [(ngModel)]="d.closes_on" />
         </div>
         <div class="actions"><ion-button (click)="create()">Post poll</ion-button></div>
@@ -40,7 +40,7 @@ const plus = (n: number) => new Date(Date.now() + n * 864e5).toISOString().slice
       <div class="poll" [class.closed]="!p.open">
         <div class="top"><b>{{ p.question }}</b><span [class]="'pill ' + (p.open ? 'info' : 'muted')">{{ p.open ? 'Open' : 'Closed' }}</span></div>
         @if (p.details) { <p class="small">{{ p.details }}</p> }
-        <p class="small muted">{{ p.audience === 'Leaseholders' ? 'Leaseholders only' : 'All residents' }} · {{ p.open ? 'closes ' + fmtDate(p.closes_on) : 'closed' }}{{ p.by ? ' · asked by ' + p.by : '' }}</p>
+        <p class="small muted">Leaseholders only · {{ p.open ? 'closes ' + fmtDate(p.closes_on) : 'closed' }}{{ p.by ? ' · asked by ' + p.by : '' }}</p>
 
         @if (!staff() && p.open && (p.mine === null || changing()[p.id])) {
           <div class="vote">
@@ -64,6 +64,7 @@ const plus = (n: number) => new Date(Date.now() + n * 864e5).toISOString().slice
     } @empty { <p class="muted small">{{ staff() ? 'No polls yet. Add one to ask residents a question.' : 'No polls at the moment.' }}</p> }
   </div>`,
   styles: [`
+    .who { align-self: center; margin: 0; }
     .pform { border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin: 10px 0 14px; } .pform ion-input, .pform ion-textarea { margin-bottom: 10px; }
     .answers { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; } .ans { display: flex; align-items: center; gap: 6px; } .ans ion-input { flex: 1; margin: 0; }
     .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
@@ -91,10 +92,10 @@ export class PollsComponent implements OnDestroy {
   isTop(p: Poll, i: number) { const c = p.counts ?? []; const m = Math.max(...c); return m > 0 && c[i] === m; }
   turnout(p: Poll) { return p.eligible ? Math.min(100, Math.round((p.votes / p.eligible) * 100)) : 0; }
   change(id: string) { this.changing.set({ ...this.changing(), [id]: true }); }
-  toggle() { this.f.set(this.f() ? null : { question: '', details: '', options: ['', ''], audience: 'All residents', closes_on: plus(14) }); }
+  toggle() { this.f.set(this.f() ? null : { question: '', details: '', options: ['', ''], audience: 'Leaseholders', closes_on: plus(14) }); }
   async create() {
     const d = this.f()!; const opts = d.options.map(x => x.trim()).filter(Boolean);
-    if (!await this.ui.sure('Post this poll?', [['Question', d.question.trim()], ['Answers', opts.join(', ')], ['Who can vote', d.audience], ['Closes', fmtDate(d.closes_on)], ['What happens', 'Every resident who can vote is told and sees it on the notice board.']], 'Yes, post')) return;
+    if (!await this.ui.sure('Post this poll?', [['Question', d.question.trim()], ['Answers', opts.join(', ')], ['Who can vote', 'Leaseholders only (tenants do not see polls)'], ['Closes', fmtDate(d.closes_on)], ['What happens', 'Every leaseholder is told and sees it on the notice board.']], 'Yes, post')) return;
     if (await this.ui.run(() => this.api.pollCreate(this.b().id, { ...d, options: opts }).then(() => true), 'Poll posted')) { this.f.set(null); await this.load(); }
   }
   async vote(p: Poll, i: number) {

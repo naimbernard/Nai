@@ -98,7 +98,7 @@ export class ResidentHomeComponent {
   });
   readonly acts = computed(() => [
     { tab: 'reports', i: 'jobs', t: 'Report a repair', s: 'Leaks, lights, lifts, doors and more, with photos', n: 0 },
-    { tab: 'board', i: 'msg', t: 'Notice board', s: 'Notices, polls and maintenance issues', n: this.unread().length + this.votes().length },
+    { tab: 'board', i: 'msg', t: 'Notice board', s: this.lh() ? 'Notices, polls and maintenance issues' : 'Notices and maintenance issues', n: this.unread().length + this.votes().length },
     ...(this.lh() ? [{ tab: 'accounts', i: 'pound', t: 'My account', s: 'Balance, statements, demands and how to pay', n: 0 }] : []),
     { tab: 'calendar', i: 'cal', t: 'Calendar', s: 'Works, visits and consultations', n: 0 },
     { tab: 'info', i: 'pin', t: 'Building information', s: 'Bins, parking, emergencies and useful numbers', n: 0 },
