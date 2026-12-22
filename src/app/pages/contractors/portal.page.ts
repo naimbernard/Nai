@@ -9,6 +9,7 @@ import { worksOrderPdf } from '../../shared/works-order-pdf';
 import { WhenPicker } from '../../shared/when-picker.component';
 import { Ico } from '../../shared/ico.component';
 
+const cover = (n: unknown) => +(n as number) > 0 ? new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP', maximumFractionDigits: 0 }).format(+(n as number)) : '';
 const gbp = (n: number) => new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' }).format(+n || 0);
 const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const fd = (d: string | null | undefined) => d ? new Date(d.length <= 10 ? d + 'T12:00:00Z' : d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
@@ -54,8 +55,11 @@ type Tab = 'jobs' | 'quotes' | 'done' | 'invoices' | 'messages' | 'company';
           <button class="tile" [class.hot]="newJobs().length" (click)="go('jobs')"><i><app-ico name="new" /></i><span>New jobs</span><b>{{ newJobs().length }}</b><em>{{ newJobs().length ? 'Accept or decline' : 'Nothing waiting' }}</em></button>
           <button class="tile" [class.hot]="toPrice().length" (click)="go('quotes')"><i><app-ico name="quote" /></i><span>Quotes to price</span><b>{{ toPrice().length }}</b><em>{{ toPrice().length ? 'Next due ' + fd(toPrice()[0].due_by) : 'Nothing to price' }}</em></button>
           <button class="tile" (click)="go('jobs')"><i><app-ico name="cal" /></i><span>Next visit</span><b class="sm">{{ nextVisit() ? ft(nextVisit()!) : 'None booked' }}</b><em>{{ open().length }} open job{{ open().length === 1 ? '' : 's' }}</em></button>
-          <button class="tile" (click)="go('invoices')"><i><app-ico name="pound" /></i><span>Waiting for payment</span><b>{{ gbp(owed()) }}</b><em>+ VAT</em></button>
+          <button class="tile" (click)="go('invoices')"><i><app-ico name="pound" /></i><span>Waiting for payment</span><b>{{ gbp(owed()) }}</b><em>{{ unpaid().length ? 'Paid? Tap to tell JFM' : '+ VAT' }}</em></button>
         </div>
+        @if (unpaid().length && tab() !== 'invoices') {
+          <button class="paidbar" (click)="go('invoices')"><span class="pb-i"><app-ico name="pound" [size]="22" /></span><span class="pb-t"><b>Been paid?</b><span>{{ unpaid().length === 1 ? 'Invoice ' + unpaid()[0].inv_no + ', ' + gbp(unpaid()[0].amount) : unpaid().length + ' invoices, ' + gbp(owed()) }} + VAT. Tap here, then press the green button.</span></span><span class="pb-go">Mark as paid</span></button>
+        }
         <nav class="tabs" role="tablist">
           @for (t of tabs(); track t.v) { <button role="tab" [class.on]="tab() === t.v" [attr.aria-selected]="tab() === t.v" (click)="tab.set(t.v)"><app-ico [name]="t.i" [size]="16" />{{ t.t }}@if (t.n) { <b [class.hot]="t.hot">{{ t.n }}</b> }</button> }
         </nav>
@@ -229,6 +233,18 @@ type Tab = 'jobs' | 'quotes' | 'done' | 'invoices' | 'messages' | 'company';
           @case ('invoices') {
             <section class="card">
               <h2>Your invoices</h2>
+              @if (unpaid().length) {
+                <p class="paidhelp"><b>When the money reaches your bank, press the green button.</b> JFM is told straight away.</p>
+                @for (v of unpaid(); track v.id) {
+                  <div class="paycard">
+                    <div class="pc-top"><div><b class="pc-no">Invoice {{ v.inv_no }}</b><div class="small muted">{{ jobRef(v.po_id) }} · sent {{ fd(v.created_at) }}</div></div><div class="pc-amt">{{ gbp(v.amount) }}<span>+ VAT</span></div></div>
+                    <span [class]="'pill ' + invTone(v)">{{ invState(v) }}</span>
+                    <button class="paybtn" (click)="paid(v)" [disabled]="busy()"><app-ico name="check" [size]="24" />I've been paid {{ gbp(v.amount) }}</button>
+                    <label class="pc-date">Paid on <input type="date" [max]="today" [min]="v.date" [(ngModel)]="paidOn[v.id]" /></label>
+                  </div>
+                }
+                <h3>All invoices</h3>
+              }
               @for (v of D.invoices; track v.id) {
                 <div class="irow"><div><b>{{ v.inv_no }}</b><div class="small muted">{{ jobRef(v.po_id) }} · sent {{ fd(v.created_at) }}</div></div><div class="amt"><b>{{ gbp(v.amount) }}</b><span class="small muted">+ VAT</span></div><span [class]="'pill ' + invTone(v)">{{ invState(v) }}</span></div>
               } @empty { <p class="muted">No invoices yet.</p> }
@@ -251,12 +267,12 @@ type Tab = 'jobs' | 'quotes' | 'done' | 'invoices' | 'messages' | 'company';
             </section>
             <section class="card">
               <h2>Insurance</h2>
-              <p class="small"><span [class]="'pill ' + exp(ins.pl_expiry)[1]">Public liability: {{ exp(ins.pl_expiry)[0] }}</span> <span [class]="'pill ' + exp(ins.el_expiry)[1]">Employers liability: {{ exp(ins.el_expiry)[0] }}</span></p>
+              <div class="insum"><div [class]="'insrow ' + exp(ins.pl_expiry)[1]"><b>Public liability</b><span>{{ cover(ins.pl_cover) || 'Cover not recorded' }}</span><span [class]="'pill ' + exp(ins.pl_expiry)[1]">{{ exp(ins.pl_expiry)[0] }}</span></div><div [class]="'insrow ' + exp(ins.el_expiry)[1]"><b>Employers liability</b><span>{{ cover(ins.el_cover) || 'Cover not recorded' }}</span><span [class]="'pill ' + exp(ins.el_expiry)[1]">{{ exp(ins.el_expiry)[0] }}</span></div></div>
               <p class="small muted">JFM cannot send you work if your public liability insurance has expired. You and JFM are warned 30 days before.</p>
               <div class="form">
                 <ion-input fill="outline" label="Insurer" labelPlacement="stacked" [(ngModel)]="ins.insurer" /><ion-input fill="outline" label="Policy number" labelPlacement="stacked" [(ngModel)]="ins.policy" />
-                <ion-input fill="outline" type="number" label="Public liability cover (£)" labelPlacement="stacked" [(ngModel)]="ins.pl_cover" /><ion-input fill="outline" type="date" label="Public liability expiry" labelPlacement="stacked" [(ngModel)]="ins.pl_expiry" />
-                <ion-input fill="outline" type="number" label="Employers liability cover (£)" labelPlacement="stacked" [(ngModel)]="ins.el_cover" /><ion-input fill="outline" type="date" label="Employers liability expiry" labelPlacement="stacked" [(ngModel)]="ins.el_expiry" />
+                <ion-input fill="outline" type="number" inputmode="numeric" label="Public liability cover (£)" labelPlacement="stacked" [helperText]="cover(ins.pl_cover)" [(ngModel)]="ins.pl_cover" /><ion-input fill="outline" type="date" label="Public liability expiry" labelPlacement="stacked" [(ngModel)]="ins.pl_expiry" />
+                <ion-input fill="outline" type="number" inputmode="numeric" label="Employers liability cover (£)" labelPlacement="stacked" [helperText]="cover(ins.el_cover)" [(ngModel)]="ins.el_cover" /><ion-input fill="outline" type="date" label="Employers liability expiry" labelPlacement="stacked" [(ngModel)]="ins.el_expiry" />
               </div>
               <h3>Certificates and accreditations</h3>
               @for (c of certs; track $index) { <div class="form cert"><ion-input fill="outline" label="Name" labelPlacement="stacked" [(ngModel)]="c.name" /><ion-input fill="outline" label="Number" labelPlacement="stacked" [(ngModel)]="c.number" /><ion-input fill="outline" type="date" label="Expiry" labelPlacement="stacked" [(ngModel)]="c.expiry" /><div class="cx"><span [class]="'pill ' + exp(c.expiry)[1]">{{ exp(c.expiry)[0] }}</span><ion-button size="small" fill="clear" color="danger" (click)="certs.splice($index, 1)">Remove</ion-button></div></div> }
@@ -315,6 +331,7 @@ type Tab = 'jobs' | 'quotes' | 'done' | 'invoices' | 'messages' | 'company';
     .scope { margin: 6px 0 4px; font-size: 15.5px; font-weight: 600; line-height: 1.3; }
     .meta { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--ion-color-medium, #6b7075); } .meta span { display: inline-flex; align-items: center; gap: 4px; } .meta .late { color: #b5321f; font-weight: 600; }
     .amt { text-align: right; white-space: nowrap; display: flex; flex-direction: column; align-items: flex-end; } .amt b { font-size: 16px; } .chev { margin-top: 6px; font-size: 13px; color: var(--ion-color-medium, #6b7075); }
+    .insum { display: grid; gap: 8px; margin: 4px 0 10px; } .insrow { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; align-items: center; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line, #3a3d42); border-left: 4px solid #9cc43d; } .insrow.warn { border-left-color: #e0a030; } .insrow.bad { border-left-color: #d64545; } .insrow b { font-size: 14px; } .insrow > span:not(.pill) { grid-column: 1; font-size: 15px; font-weight: 600; } .insrow .pill { grid-column: 2; grid-row: 1 / span 2; }
     .pill { display: inline-block; border-radius: 99px; padding: 3px 10px; font-size: 12px; font-weight: 600; background: #eceef0; color: #444; white-space: nowrap; }
     .pill.ok, .pill.success { background: #e4f2d0; color: #2f5a0a; } .pill.warn, .pill.warning { background: #fdf0d9; color: #8a5600; } .pill.bad { background: #fbe1e1; color: #a11c1c; } .pill.info { background: #e6eef7; color: #24507a; }
     .stepper { list-style: none; display: flex; padding: 2px 0 6px; margin: 2px 0 12px; overflow-x: auto; counter-reset: s; }
@@ -363,6 +380,19 @@ type Tab = 'jobs' | 'quotes' | 'done' | 'invoices' | 'messages' | 'company';
     .jbody { padding: 0 0 4px; } .jbody .box { margin-bottom: 6px; }
     .qline { display: grid; grid-template-columns: 2fr 80px 1fr 40px; gap: 8px; align-items: end; margin-bottom: 8px; }
     .lrow { display: flex; justify-content: space-between; gap: 12px; }
+    .paidbar { display: flex; align-items: center; gap: 14px; width: 100%; margin: 0 0 14px; padding: 14px 16px; border: 0; border-radius: 16px; background: #2f7d1e; color: #fff; text-align: left; font: inherit; cursor: pointer; box-shadow: 0 6px 18px rgba(47,125,30,.28); }
+    .paidbar .pb-i { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: rgba(255,255,255,.18); flex: none; }
+    .paidbar .pb-t { display: grid; gap: 2px; flex: 1; } .paidbar .pb-t b { font-size: 18px; } .paidbar .pb-t span { font-size: 14px; opacity: .92; }
+    .paidbar .pb-go { flex: none; background: #fff; color: #2f7d1e; font-weight: 800; border-radius: 99px; padding: 10px 18px; font-size: 15px; }
+    .paidhelp { font-size: 15px; margin: 0 0 12px; }
+    .paycard { display: grid; gap: 10px; padding: 16px; margin: 0 0 14px; border-radius: 16px; border: 2px solid #9dc33c; background: rgba(157,195,60,.08); }
+    .pc-top { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; } .pc-no { font-size: 17px; }
+    .pc-amt { font-size: 26px; font-weight: 800; text-align: right; line-height: 1.1; } .pc-amt span { display: block; font-size: 12px; font-weight: 600; opacity: .7; }
+    .paycard .pill { justify-self: start; }
+    .paybtn { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 64px; border: 0; border-radius: 14px; background: #2f9e1e; color: #fff; font: 800 20px var(--body, inherit); cursor: pointer; box-shadow: 0 6px 16px rgba(47,158,30,.3); }
+    .paybtn:active { transform: scale(.98); } .paybtn:disabled { opacity: .5; }
+    .pc-date { display: flex; align-items: center; gap: 8px; font-size: 13px; opacity: .8; justify-self: center; } .pc-date input { font: inherit; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--line, #ccc); background: transparent; color: inherit; }
+    @media (max-width: 600px) { .paidbar { flex-wrap: wrap; } .paidbar .pb-go { width: 100%; text-align: center; } }
     .irow { display: grid; grid-template-columns: 1fr auto auto; gap: 6px 14px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line, #e3e5e8); }
     .empty { display: flex; align-items: center; gap: 14px; color: var(--ion-color-medium, #6b7075); } .empty p { margin: 0; }
     @media (max-width: 600px) { .head { padding: 10px 12px; } .wrap { padding: 12px 10px 80px; } .hello h1 { font-size: 19px; } .tiles { grid-template-columns: 1fr 1fr; } .tile b { font-size: 20px; }
@@ -371,7 +401,7 @@ type Tab = 'jobs' | 'quotes' | 'done' | 'invoices' | 'messages' | 'company';
 })
 export class CxPortalPage implements OnInit, OnDestroy {
   private api = inject(DataApi); private ui = inject(Ui); readonly session = inject(Session);
-  readonly gbp = gbp; readonly fd = fd; readonly ft = ft; readonly exp = exp; readonly STEPS = STEPS; readonly KINDS = KINDS; readonly today = todayIso(); readonly daysTo = daysTo;
+  readonly gbp = gbp; readonly cover = cover; readonly fd = fd; readonly ft = ft; readonly exp = exp; readonly STEPS = STEPS; readonly KINDS = KINDS; readonly today = todayIso(); readonly daysTo = daysTo;
   readonly PROG = ['On site', 'In progress', 'Waiting for parts']; readonly DOCS = ['Insurance certificate', 'Accreditation', 'RAMS', 'Health and safety policy', 'Other'];
   readonly qMode = signal<'price' | 'visit'>('price');
   readonly d = signal<any | null>(null); readonly err = signal(''); readonly busy = signal(false);
@@ -385,7 +415,7 @@ export class CxPortalPage implements OnInit, OnDestroy {
     { v: 'jobs' as Tab, t: 'Jobs', i: 'jobs', n: this.open().length, hot: this.newJobs().length > 0 },
     { v: 'quotes' as Tab, t: 'Quotes', i: 'quote', n: this.toPrice().length, hot: this.toPrice().length > 0 },
     { v: 'done' as Tab, t: 'Finished', i: 'check', n: this.done().length, hot: false },
-    { v: 'invoices' as Tab, t: 'Invoices', i: 'pound', n: 0, hot: false },
+    { v: 'invoices' as Tab, t: 'Invoices', i: 'pound', n: this.unpaid().length, hot: this.unpaid().length > 0 },
     { v: 'messages' as Tab, t: 'Messages', i: 'msg', n: 0, hot: false },
     { v: 'company' as Tab, t: 'Your company', i: 'co', n: 0, hot: false }]);
   greet() { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; }
@@ -420,7 +450,9 @@ export class CxPortalPage implements OnInit, OnDestroy {
   readonly newJobs = computed(() => this.open().filter(p => p.cx_status === 'New'));
   readonly unread = computed(() => (this.d()?.notes ?? []).filter((n: any) => !n.read_at));
   readonly nextVisit = computed(() => this.open().map(p => p.cx_visit).filter((v: string) => v && v >= new Date().toISOString()).sort()[0] ?? null);
-  readonly owed = computed(() => (this.d()?.invoices ?? []).filter((v: any) => ['Awaiting approval', 'Approved'].includes(v.status)).reduce((n: number, v: any) => n + +v.amount, 0));
+  readonly unpaid = computed(() => (this.d()?.invoices ?? []).filter((v: any) => ['Awaiting approval', 'Approved'].includes(v.status) && !v.cx_received_on));
+  readonly owed = computed(() => this.unpaid().reduce((n: number, v: any) => n + +v.amount, 0));
+  paidOn: Record<string, string> = {};
   msg = ''; visit = { at: '', note: '' }; prog = { st: 'In progress', pct: 0, note: '' }; sign = { name: '', note: '' }; photoKind = 'after';
   inv: { no: string; date: string; amount: number | string; note: string; file: File | null } = { no: '', date: todayIso(), amount: '', note: '', file: null };
   co = { contact: '', phone: '', email: '' }; ins: any = {}; certs: any[] = []; workers: any[] = []; docKind = 'Insurance certificate'; newDocs: { kind: string; file: File }[] = [];
@@ -460,8 +492,8 @@ export class CxPortalPage implements OnInit, OnDestroy {
   nowLocal() { const d = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4); return d.toISOString().slice(0, 16); }
   invFor(p: any) { return (this.d()?.invoices ?? []).find((v: any) => v.po_id === p.id); }
   jobRef(id: string) { const p = this.orders().find(x => x.id === id); return p ? `${p.ref}, ${p.b_name}` : ''; }
-  invState(v: any) { return v.status === 'Awaiting approval' ? 'With JFM for approval' : v.status === 'Approved' ? `Approved ${fd(v.decided_at)}, payment follows` : v.status === 'Paid' ? `Paid ${fd(v.paid_on)}` : v.status === 'Rejected' ? `Not approved: ${v.reason ?? ''}` : v.status; }
-  invTone(v: any) { return v.status === 'Paid' ? 'ok' : v.status === 'Rejected' ? 'bad' : v.status === 'Approved' ? 'info' : 'warn'; }
+  invState(v: any) { return v.cx_received_on && v.status !== 'Paid' ? `You said paid ${fd(v.cx_received_on)}. JFM to approve` : v.status === 'Awaiting approval' ? 'With JFM for approval' : v.status === 'Approved' ? `Approved ${fd(v.decided_at)}, payment follows` : v.status === 'Paid' ? `Paid ${fd(v.paid_on)}` : v.status === 'Rejected' ? `Not approved: ${v.reason ?? ''}` : v.status; }
+  invTone(v: any) { return v.status === 'Paid' || v.cx_received_on ? 'ok' : v.status === 'Rejected' ? 'bad' : v.status === 'Approved' ? 'info' : 'warn'; }
   stepOf(p: any) {
     const v = this.invFor(p); if (v?.status === 'Paid') return 7; if (v?.status === 'Approved') return 6; if (p.status !== 'Issued') return 5;
     return ({ New: 0, Accepted: 1, Scheduled: 2, 'On site': 3, 'In progress': 3, 'Waiting for parts': 3, Completed: 4 } as any)[p.cx_status] ?? 0;
@@ -494,6 +526,11 @@ export class CxPortalPage implements OnInit, OnDestroy {
     const why = await this.ui.ask('Cannot quote?', 'JFM is told, so they can ask someone else. Say why in a few words.', { placeholder: 'e.g. Fully booked until March' }, 'Tell JFM');
     if (!why) return;
     if (await this.act('JFM has been told.', () => this.api.cxQuoteDecline(q.id, why))) this.qSel.set(null);
+  }
+  async paid(v: any) {
+    const day = this.paidOn[v.id] || this.today, late = v.status !== 'Approved';
+    if (!await this.ui.sure(`Paid ${gbp(v.amount)}?`, [['Invoice', `${v.inv_no}, ${this.jobRef(v.po_id)}`], ['Amount', `${gbp(v.amount)} + VAT`], ['Paid on', fd(day)], ['What happens', late ? 'JFM is told you have been paid and approves the invoice.' : 'The invoice is marked as paid and JFM is told.']], 'Yes, I have been paid')) return;
+    await this.act(late ? 'Thanks. JFM has been told you were paid.' : 'Marked as paid. JFM has been told.', () => this.api.cxPaid(v.id, day).then(() => true));
   }
   private async act(msg: string, fn: () => Promise<unknown>) {
     this.busy.set(true);

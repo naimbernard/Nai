@@ -276,6 +276,7 @@ export class SupabaseApi extends DataApi {
     if (!v.file_path) return null; const { data } = await this.sb.storage.from('v14-contractor-invoices').createSignedUrl(v.file_path, 600); return data?.signedUrl ?? null;
   }
   cxPortal() { return this.must<any>(this.sb.rpc('cx_portal')); }
+  cxPaid(inv: string, d?: string | null) { return this.must<any>(this.sb.rpc('cx_paid', { inv, d: d || null })); }
   async cxSeen() { await this.must(this.sb.rpc('cx_seen')); }
   cxProgress(po: string, st: string, note: string, pct: number | string) { return this.must<any>(this.sb.rpc('cx_progress', { po, st, note, pct: Math.round(+pct || 0) })); }
   async cxInvoice(po: string, f: { inv_no: string; date: string; amount: number | string; note?: string; file_name: string; file?: File | null }) {

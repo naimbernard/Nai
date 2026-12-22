@@ -161,6 +161,8 @@ export abstract class DataApi {
   abstract cxStaffMsg(contractorId: string, body: string): Promise<any>;
   abstract cxInvoiceFile(invoiceId: string): Promise<string | null>;
   abstract cxPortal(): Promise<any>;
+  /** V20.1: the contractor says an invoice is paid. Approved ones are marked paid; others wait for approval. */
+  abstract cxPaid(invoiceId: string, paidOn?: string | null): Promise<any>;
   abstract cxSeen(): Promise<void>;
   abstract cxProgress(orderId: string, status: string, note: string, pct: number | string): Promise<any>;
   abstract cxInvoice(orderId: string, f: { inv_no: string; date: string; amount: number | string; note?: string; file_name: string; file_data?: string | null; file?: File | null }): Promise<any>;

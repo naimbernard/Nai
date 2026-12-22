@@ -1,6 +1,6 @@
 # JFM Property Platform: version history
 
-**Current version: V20** (22 Dec 2026, not yet live). V19.8 is live at nai-jet.vercel.app (pushed 21 Dec 2026, 16:48). V13.13 is the last V13 version: it stays available at nai-jet.vercel.app/v13/.
+**Current version: V20.1** (22 Dec 2026, not yet live). V20 is live at nai-jet.vercel.app (pushed 22 Dec 2026, 13:30). V13.13 is the last V13 version: it stays available at nai-jet.vercel.app/v13/.
 
 ## How versions are numbered
 
@@ -623,6 +623,13 @@ From Kadri's MyBlockman screenshot (unit P11CEF/023).
 * The budget upload asks how often the shares are charged (for every flat, changeable per flat afterwards).
 * Unit codes in the MyBlockman style (P11CEF/023) work as they are.
 * 222 automatic database checks pass.
+
+### V20.1: contractors say when an invoice is paid (22 Dec 2026)
+* Contractors press one big green button, "I've been paid", on each invoice waiting for payment. The paid date is today unless they change it.
+* An approved invoice is marked paid at once and JFM is told. An invoice still waiting for approval is noted as paid by the contractor, and JFM gets an urgent alert to approve it.
+* A green "Been paid?" banner on the contractor's home screen takes them straight to the button. The Invoices tab shows how many are waiting.
+* Insurance on the contractor's Your company tab now shows the cover as money (£5,000,000), with the expiry beside it.
+* Database: migration 0039 `cx_paid`. SQL: `JFM_V20.1_update.sql`, for a database on V19.7 or later (it includes V19.8 and V20).
 
 ### V20: the residents' portal, data protection, and fuller downloads (22 Dec 2026, major)
 

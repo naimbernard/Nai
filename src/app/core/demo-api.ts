@@ -6,6 +6,7 @@ import { cx17, quotes17 } from './demo-cx17';
 import { res18, flats181 } from './demo-res18';
 import { rmc19, seedRmc19, seedBlocks, cal19 } from './demo-rmc19';
 import { res20 } from './demo-res20';
+import { cx201 } from './demo-cx201';
 import { demoLedger, trialOf, statusOf, unitFundsOf, closingLines, grPreview } from './demo-ledger';
 import { Fund, fundName, QUARTER_DAYS, CommercialLease, YearEndFigures, YearEndAccount, Demand, DemandRow, DemandSettings, r2d, yeMonth, checkSplits, invParts, AccFigs, AccountsVersion, Activity, LedgerCheck, Contract, Complaint, Asset, Assign, BankAccount, BoardNotice, Client, Email, NoticeRead, StaffLink, BankTx, Contractor, ManualPayment, Reconciliation, Invoice, LIMIT, Letter, MONEY, PurchaseOrder, yearEndOf, Building, BudgetLine, BuildingFacts, ComplianceItem, Doc, isStaff, isTop, KeyDate, NewTask, Profile, Table, Task, TaskFile, TaskNote, TaskStep, Unit } from './models';
 import { fmtDate } from '../shared/format';
@@ -1088,6 +1089,7 @@ export class DemoApi extends DataApi {
   }
   async residentCalendar(b: string): Promise<any[]> { return (cal19 as any).residentCalendar.call(this, b); }
   /* V20: residents' portal and privacy (demo-res20.ts). */
+  async cxPaid(inv: string, d?: string | null): Promise<any> { return (cx201 as any).cxPaid.call(this, inv, d); }
   async privacyGet(): Promise<any> { return (res20 as any).privacyGet.call(this); }
   async privacyAccept(v: number): Promise<void> { return (res20 as any).privacyAccept.call(this, v); }
   async privacySet(b: string, a: boolean, f: boolean): Promise<void> { return (res20 as any).privacySet.call(this, b, a, f); }

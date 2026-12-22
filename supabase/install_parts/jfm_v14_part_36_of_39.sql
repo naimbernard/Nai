@@ -75,56 +75,58 @@ create or replace function public.privacy_public() returns text language sql sta
 
 grant execute on function public.privacy_public() to anon, authenticated;
 
--- ===== seed.sql =====
--- Demo data, the same fictional buildings and figures as V13. People are created by scripts/demo-users.mjs.
-insert into public.organisations (id, name) values ('00000000-0000-0000-0000-00000000a001', 'JFM Management') on conflict do nothing;
+-- ===== 20261222000039_cx_paid.sql =====
+-- JFM V20.1: contractors tell JFM, in one tap, that an invoice has been paid.
+-- An approved invoice is marked paid on the date they give and JFM's accounts are told.
+-- An invoice still waiting for approval is noted as paid by the contractor, and JFM is told to approve it.
 
-insert into public.clients (id, org_id, name, kind) values
- ('00000000-0000-0000-0000-0000000c0001','00000000-0000-0000-0000-00000000a001','Saffron Square RMC Ltd','Residents management company'),
- ('00000000-0000-0000-0000-0000000c0002','00000000-0000-0000-0000-00000000a001','Northfield Estates','Freeholder'),
- ('00000000-0000-0000-0000-0000000c0003','00000000-0000-0000-0000-00000000a001','Garrick Housing Association','Housing association')
-on conflict do nothing;
+alter table public.invoices add column if not exists cx_received_on date;
 
-with names(i, name, client) as (values
- (0,'Saffron Square','00000000-0000-0000-0000-0000000c0001'),(1,'Spline Place','00000000-0000-0000-0000-0000000c0002'),
- (2,'Beta Road','00000000-0000-0000-0000-0000000c0002'),(3,'Blue Lion Place','00000000-0000-0000-0000-0000000c0002'),
- (4,'Horton Kirby','00000000-0000-0000-0000-0000000c0002'),(5,'Garrick Hendon','00000000-0000-0000-0000-0000000c0003'),
- (6,'Glen Eagle Heights','00000000-0000-0000-0000-0000000c0003'),(7,'Hamilton Court','00000000-0000-0000-0000-0000000c0003'),
- (8,'Park View Estate','00000000-0000-0000-0000-0000000c0003'))
-insert into public.buildings (id, org_id, client_id, name, units_count, reserve, inbox_email)
-select ('00000000-0000-0000-0000-0000000b000' || i)::uuid, '00000000-0000-0000-0000-00000000a001', client::uuid, name,
-       24 + ((i*13+3) % 5) * 8, (24 + ((i*13+3) % 5) * 8) * (900 + i*60),
-       lower(replace(name,' ','')) || '@jfm.example'
-from names on conflict do nothing;
+alter table public.invoices add column if not exists cx_received_at timestamptz;
 
--- flats
-with sur(k, s) as (select ordinality - 1, s from unnest(array['Hughes','Okafor','Lindqvist','Barros','Nowak','Adeyemi','Castell','Whitlock','Rahman','Fenwick','Marlow','Osei','Draper','Kovacs','Ibarra','Thorne','Mensah','Radley','Suzuki','Pell']) with ordinality s),
-     b as (select id, units_count, (right(id::text,1))::int as i from public.buildings where org_id = '00000000-0000-0000-0000-00000000a001')
-insert into public.units (org_id, building_id, unit, leaseholder, tenant, balance, lease_start, lease_term, ground_rent)
-select '00000000-0000-0000-0000-00000000a001', b.id, n::text,
-       (select s from sur where k = (n*7 + b.i*3) % 20),
-       case when (n + b.i) % 4 = 0 then (select s from sur where k = (n*3 + b.i + 5) % 20) end,
-       case when (n*5 + b.i) % 11 = 0 then 300 + ((n*97 + b.i*41) % 14) * 85 else 0 end,
-       make_date(1985 + ((n*7 + b.i) % 35), 1 + ((n + b.i) % 12), 1),
-       (array[99,125,999,99])[1 + ((n + b.i) % 4)],
-       (array[250,100,0,350])[1 + ((n + b.i) % 4)]
-from b, generate_series(1, b.units_count) n
-on conflict do nothing;
+create or replace function public.cx_paid(inv uuid, d date) returns jsonb language plpgsql security definer set search_path = public as $$
+declare c uuid := public.my_contractor(); v public.invoices; cn text; o public.purchase_orders;
+begin
+  if c is null then raise exception 'Only contractor accounts can do this.'; end if;
+  select * into v from public.invoices where id = inv and contractor_id = c and from_contractor for update;
+  if not found then raise exception 'Invoice not found.'; end if;
+  if v.status = 'Paid' then raise exception 'This invoice is already marked as paid.'; end if;
+  if v.status = 'Rejected' then raise exception 'This invoice was not approved. Message JFM if you were paid for it.'; end if;
+  if v.cx_received_on is not null then raise exception 'You have already told JFM this invoice is paid.'; end if;
+  d := coalesce(d, current_date);
+  if d > current_date then raise exception 'The paid date cannot be in the future.'; end if;
+  if d < v.date then raise exception 'The paid date cannot be before the invoice date.'; end if;
+  select name into cn from public.contractors where id = c;
+  select * into o from public.purchase_orders where id = v.po_id;
+  if v.status = 'Approved' then
+    update public.invoices set cx_received_on = d, cx_received_at = now(), status = 'Paid', paid_on = d where id = inv returning * into v;
+    perform public.cx_tell(v.building_id, o.raised_by, format('%s confirmed invoice %s (%s + VAT) was paid on %s. It is now marked as paid.',
+      cn, v.inv_no, to_char(v.amount, 'FM£999,999,990.00'), to_char(d, 'FMDD FMMonth YYYY')), false, '/approvals');
+  else
+    update public.invoices set cx_received_on = d, cx_received_at = now() where id = inv returning * into v;
+    perform public.cx_tell(v.building_id, o.raised_by, format('%s says invoice %s (%s + VAT) was paid on %s, but it is still waiting for approval. Approve it, then mark it as paid.',
+      cn, v.inv_no, to_char(v.amount, 'FM£999,999,990.00'), to_char(d, 'FMDD FMMonth YYYY')), true, '/approvals');
+  end if;
+  return jsonb_build_object('id', v.id, 'status', v.status, 'paid_on', v.paid_on, 'cx_received_on', v.cx_received_on);
+end $$;
 
-update public.units set leaseholder = 'Patel', tenant = null, balance = 612
- where building_id = '00000000-0000-0000-0000-0000000b0000' and unit = '42';
+revoke execute on function public.cx_paid(uuid, date) from public, anon;
 
-update public.units set leaseholder = 'Okafor', tenant = 'Reed', balance = 0
- where building_id = '00000000-0000-0000-0000-0000000b0000' and unit = '18';
+grant execute on function public.cx_paid(uuid, date) to authenticated;
 
--- service charge budget for the year ending 31 March 2027
-with heads(k, head, p) as (values (0,'Cleaning and grounds',.16),(1,'Repairs and maintenance',.22),(2,'Lifts',.09),(3,'Utilities',.14),(4,'Insurance',.18),(5,'Fire and safety',.08),(6,'Management fee',.13)),
-     b as (select id, units_count, (right(id::text,1))::int as i from public.buildings where org_id = '00000000-0000-0000-0000-00000000a001')
-insert into public.budget_lines (org_id, building_id, year_end, heading, budget, actual)
-select '00000000-0000-0000-0000-00000000a001', b.id, date '2027-03-31', heads.head,
-       round(b.units_count*(2100+b.i*90)*heads.p/100)*100,
-       round(round(b.units_count*(2100+b.i*90)*heads.p/100)*100 * (.6 + ((b.i + heads.k*3) % 6)*.1) / 10) * 10
-from b, heads on conflict do nothing;
+/* The contractor is not told about a payment they reported themselves. */
+create or replace function public.cx_invoice_news() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.from_contractor and new.contractor_id is not null and new.status is distinct from old.status
+     and not (new.status = 'Paid' and new.cx_received_at is not null and old.cx_received_at is null) then
+    perform public.cx_tell_con(new.contractor_id, case new.status
+      when 'Approved' then format('Invoice %s for %s + VAT was approved. Payment follows.', new.inv_no, to_char(new.amount, 'FM£999,999,990.00'))
+      when 'Rejected' then format('Invoice %s was not approved: %s. Message JFM if you have questions.', new.inv_no, coalesce(new.reason, 'no reason given'))
+      when 'Paid' then format('Invoice %s for %s + VAT was paid%s.', new.inv_no, to_char(new.amount, 'FM£999,999,990.00'), case when new.paid_on is not null then ' on ' || to_char(new.paid_on, 'FMDD FMMonth YYYY') else '' end)
+      else format('Invoice %s is now: %s.', new.inv_no, new.status) end, new.status = 'Rejected');
+  end if;
+  return new;
+end $$;
 
 commit;
 select 'Part 36 of 39 done' as result;
