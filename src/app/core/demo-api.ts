@@ -230,9 +230,20 @@ export class DemoApi extends DataApi {
     }
     { const b0 = this.s.buildings.find(x => x.id === 'b0') as any; if (b0 && !b0.site?.access) b0.site = { ...(b0.site ?? {}), access: 'Key safe by the bin store; the concierge gives the code', parking: b0.site?.parking ?? 'Visitor bays 1 and 2, sign in with the concierge', contacts: 'Concierge 020 7946 0000, 8am to 8pm' }; }
     if (this.s.activity.some(a => a.seq == null)) { let prev = 'start', n = 0; for (const a of [...this.s.activity].reverse()) { a.seq = ++n; a.hash = this.seal(prev, a); prev = a.hash; } }
-    if (this.bc) this.bc.onmessage = e => { this.reload(); this.subs.forEach(cb => cb(String(e.data))); };
+    /* Another tab saved: the message can arrive before that tab's save is readable here, so the reload waits for the
+       storage event too (V20.4). */
+    if (this.bc) this.bc.onmessage = e => {
+      const t = String(e.data), before = this.raw(); this.lastTable = t;
+      const tryNow = (n: number) => { const now = this.raw(); if (now !== before || n > 40) { this.reload(); this.lastTable = null; this.subs.forEach(cb => cb(t)); } else setTimeout(() => tryNow(n + 1), 25); };
+      tryNow(0);
+    };
+    addEventListener('storage', e => { if (e.key === KEY && this.lastTable) { this.reload(); const t = this.lastTable; this.lastTable = null; this.subs.forEach(cb => cb(t)); } });
     setTimeout(() => this.reminders(), 3000); setInterval(() => this.reminders(), 15 * 60e3); setInterval(() => this.taskReminders(), 20e3);
   }
+  private lastTable: string | null = null;
+  private lastRaw = '';
+  /** What this tab last read or wrote, to tell when another tab's save has arrived. */
+  private raw() { try { return localStorage.getItem(KEY) ?? ''; } catch { return ''; } }
   private reload() { try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s) this.s = s; } catch { /* keep */ } }
   private save(table: string) {
     if (table === 'purchase_orders') (this as any).cxScan?.();
@@ -741,7 +752,7 @@ export class DemoApi extends DataApi {
     const before = this.clone(b); if (site) b.site = site; if (facts) b.facts = facts;
     this.log('buildings', b, 'update', before, this.clone(b), b.id); this.save('buildings'); return this.clone(b);
   }
-  onChange(cb: (t: string) => void) { this.subs.add(cb); return () => { this.subs.delete(cb); }; }
+  onChange(cb: (t: string, info?: { b: string[] | null; ids: string[] }) => void) { this.subs.add(cb); return () => { this.subs.delete(cb); }; }
   onMyActivity(cb: (a: Activity) => void) { this.mine.add(cb); return () => { this.mine.delete(cb); }; }
   async raiseComplaint(c: Pick<Complaint, 'category' | 'subject' | 'details'>) {
     const me = this.me; if (!me || isStaff(me) || !me.building_id) throw new Error('Only residents raise maintenance issues here.');

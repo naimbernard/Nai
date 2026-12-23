@@ -1,3 +1,4 @@
+import { concerns, serial } from '../../shared/fresh';
 import { TopComponent } from '../../shared/top.component';
 import { Component, computed, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { IonButton, IonButtons, IonContent, IonHeader, IonMenuButton, IonToolbar } from '@ionic/angular';
@@ -52,6 +53,8 @@ import { Ui } from '../../shared/ui';
     select { font: inherit; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); }`],
 })
 export class ActivityPage implements OnInit, OnDestroy {
+  /** V20.4: loads never overlap, so the newest answer always wins. */
+  private readonly _serial_load = serial(this, 'load' as any);
   private api = inject(DataApi);
   private session = inject(Session);
   private ui = inject(Ui);
@@ -65,7 +68,7 @@ export class ActivityPage implements OnInit, OnDestroy {
   readonly shown = computed(() => this.list().filter(a => (!this.area() || areaOf(a) === this.area())
     && (this.kind() === 'All' || (this.kind() === 'Money' ? isFinance(a.table_name) : isWorks(a.table_name)))));
   private off?: () => void;
-  async ngOnInit() { await this.load(); this.off = this.api.onChange(() => this.load()); }
+  async ngOnInit() { await this.load(); this.off = this.api.onChange(t => { if (t !== 'notifications' && t !== 'notice_reads' && t !== 'poll_votes') this.load(); }); }
   ngOnDestroy() { this.off?.(); }
   async load() { const [a, b, p] = await Promise.all([this.api.activity({ limit: 300 }), this.api.buildings(), this.api.people()]); this.list.set(a); this.buildings.set(b); this.people.set(p); }
   async verify() { this.checking.set(true); try { this.check.set(await this.api.verifyLedger()); } catch (e: any) { this.check.set(null); this.ui.say(e?.message ?? 'Could not check the record.', true); } finally { this.checking.set(false); } }

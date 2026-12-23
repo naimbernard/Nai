@@ -1,3 +1,5 @@
+import { concerns, serial } from '../../shared/fresh';
+import { untracked } from '@angular/core';
 import { isMine } from '../../shared/mine';
 import { Component, computed, effect, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { SwUpdate } from '@angular/service-worker';
@@ -13,6 +15,9 @@ import { Ui } from '../../shared/ui';
 import { Session } from '../../core/session';
 import { today } from '../../shared/format';
 import { addDays } from '../../shared/dates';
+
+/** Tables the side menu's red counts depend on; other changes do not recount. */
+const Shell_COUNTED = new Set(['emails', 'tasks', 'compliance', 'invoices', 'purchase_orders', 'key_dates', 'complaints', 'contracts', 'contractors', 'profiles']);
 
 @Component({
   selector: 'app-shell',
@@ -113,6 +118,8 @@ import { addDays } from '../../shared/dates';
     .viewas { margin: 0 0 8px; width: 100%; background: rgba(255,255,255,.08); color: var(--side-ink); border: 1px solid rgba(255,255,255,.15); border-radius: 8px; padding: 7px; font: 13px var(--body); } .viewas option { color: #222; }`],
 })
 export class ShellComponent implements OnInit, OnDestroy {
+  /** V20.4: loads never overlap, so the newest answer always wins. */
+  private readonly _serial_load = serial(this, 'load' as any);
   readonly api = inject(DataApi);
   readonly session = inject(Session);
   readonly buildings = signal<Building[]>([]);
@@ -159,6 +166,8 @@ export class ShellComponent implements OnInit, OnDestroy {
     const sw = this.sw; if (!sw?.isEnabled) return;
     sw.versionUpdates.subscribe(async e => {
       if (e.type !== 'VERSION_READY') return;
+      // Just opened: take the newest version straight away, before anyone has typed anything.
+      if (performance.now() < 20_000) { await sw.activateUpdate().catch(() => 0); location.reload(); return; }
       if (await this.ui.sure('A new version of JFM is ready', [['What', 'New features and fixes have just gone live.'], ['Then', 'JFM reloads in a second. Anything you have saved stays.']], 'Reload now')) { await sw.activateUpdate().catch(() => 0); location.reload(); }
     });
     const check = () => sw.checkForUpdate().catch(() => false);
@@ -169,7 +178,9 @@ export class ShellComponent implements OnInit, OnDestroy {
     if (this.session.staff()) { this.api.setupCheck().catch(() => 0); this.api.inspectionCheck().catch(() => 0); this.api.cxChecks().catch(() => 0); } // V15.2 CEO set up reminders; V15.3 monthly inspection work
     addEventListener('online', () => this.offline.set(false)); addEventListener('offline', () => this.offline.set(true));
     if (this.isAdmin() || this.from()) this.people.set(await this.api.people());
-    await this.load(); this.off = this.api.onChange(t => { if (t === 'buildings' || t === 'building_staff' || t === 'clients' || t === 'all') this.load(); else this.recount(); }); }
+    await this.load(); this.inited = true;
+    addEventListener('focus', () => { if (!this.buildings().length || (this.session.staff() && !this.links().length)) this.load(); });
+    this.off = this.api.onChange(t => { if (t === 'buildings' || t === 'building_staff' || t === 'clients' || t === 'all') this.load(); else if (Shell_COUNTED.has(t)) this.recount(); }); }
   /** The database confirms each of your own money and works changes back to you, live, with its time. */
   private offMine?: () => void;
   private mine = effect(() => { const id = this.session.me()?.id; this.offMine?.(); this.offMine = undefined; live.reset(); if (id) this.offMine = this.api.onMyActivity(a => live.confirm(a)); });
@@ -178,7 +189,7 @@ export class ShellComponent implements OnInit, OnDestroy {
   readonly count = signal<{ inbox: number; mine: number; appr: number; ins: number; insBad: number; cmp: number; cx: number; b: Record<string, number> }>({ inbox: 0, mine: 0, appr: 0, ins: 0, insBad: 0, cmp: 0, cx: 0, b: {} });
   private dec = inject(Decisions);
   private countTimer: any;
-  private recount() { clearTimeout(this.countTimer); this.countTimer = setTimeout(() => this.doCount(), 600); }
+  private recount() { clearTimeout(this.countTimer); this.countTimer = setTimeout(() => this.doCount(), 1200); }
   private async doCount() {
     if (!this.session.staff()) return;
     const B = this.buildings(), t = today(), soon = addDays(t, 14);
@@ -201,8 +212,18 @@ export class ShellComponent implements OnInit, OnDestroy {
       this.count.set({ inbox: unread(mineE) + bE.reduce((s2, L) => s2 + unread(L), 0), mine, appr, ins, insBad, cmp, cx, b });
     } catch { /* counts are a nicety */ }
   }
+  /** V20.4: the menu follows your account. If it was drawn before your account had fully loaded, or the first answer came
+      back empty, it loads again by itself instead of waiting for a refresh. */
+  private inited = false; private lastMe = '';
+  private followMe = effect(() => { const k = `${this.session.me()?.id ?? ''}|${this.session.staff()}`; untracked(() => { if (this.inited && k !== this.lastMe) this.load(); }); });
+  private tries = 0; private seq = 0;
   private async load() {
-    this.buildings.set(await this.api.buildings()); this.recount();
+    this.lastMe = `${this.session.me()?.id ?? ''}|${this.session.staff()}`; const n = ++this.seq;
+    const B = await this.api.buildings().catch(() => [] as Building[]);
+    if (n !== this.seq) return;
+    this.buildings.set(B); this.recount();
+    if (!B.length && this.session.me() && this.tries < 4) { const t = ++this.tries; setTimeout(() => this.load(), 700 * t * t); } else if (B.length) this.tries = 0;
+    if (this.session.staff() && this.people().length === 0 && (this.isAdmin() || this.from())) this.people.set(await this.api.people().catch(() => []));
     if (this.session.staff()) this.links.set(await this.api.staffLinks().catch(() => []));
     if (this.top()) { const soon = addDays(today(), 60); this.renewing.set((await this.api.clients().catch(() => [])).filter(c => c.renewal && c.renewal <= soon).length); }
   }

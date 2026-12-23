@@ -1,3 +1,4 @@
+import { concerns, serial } from '../../shared/fresh';
 import { Component, computed, effect, inject, input, OnDestroy, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { IonButton, IonInput, IonSelect, IonSelectOption, IonTextarea } from '@ionic/angular';
@@ -62,6 +63,8 @@ export const COMPLAINT_STEPS = ['Received', 'Acknowledged', 'In progress', 'Reso
   `],
 })
 export class ResidentBoardComponent implements OnDestroy {
+  /** V20.4: loads never overlap, so the newest answer always wins. */
+  private readonly _serial_load = serial(this, 'load' as any);
   private api = inject(DataApi); private ui = inject(Ui); private session = inject(Session);
   readonly b = input.required<Building>();
   readonly tasks = input<Task[]>([]);

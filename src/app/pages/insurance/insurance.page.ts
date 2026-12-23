@@ -1,3 +1,4 @@
+import { concerns, serial } from '../../shared/fresh';
 import { Component, computed, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -115,6 +116,8 @@ type Row = { b: Building; c: Contract | null; comp: ComplianceItem | null; insur
   `],
 })
 export class InsurancePage implements OnInit, OnDestroy {
+  /** V20.4: loads never overlap, so the newest answer always wins. */
+  private readonly _serial_load = serial(this, 'load' as any);
   private api = inject(DataApi);
   private ui = inject(Ui);
   readonly session = inject(Session);

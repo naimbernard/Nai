@@ -1,3 +1,4 @@
+import { concerns, serial } from '../../shared/fresh';
 import { TopComponent } from '../../shared/top.component';
 import { Component, computed, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -59,6 +60,8 @@ interface Row { b: Building; budget: number; spent: number; arrears: number; ope
     th { text-align: left; color: var(--ion-color-medium); font-size: 12px; padding: 6px 8px; border-bottom: 1px solid var(--ion-color-light-shade); } td { padding: 8px; border-bottom: 1px solid var(--ion-color-light); } .n { text-align: right; } .bad { color: var(--crit); font-weight: 600; }`],
 })
 export class ClientsPage implements OnInit, OnDestroy {
+  /** V20.4: loads never overlap, so the newest answer always wins. */
+  private readonly _serial_load = serial(this, 'load' as any);
   private api = inject(DataApi);
   private ui = inject(Ui);
   private session = inject(Session);

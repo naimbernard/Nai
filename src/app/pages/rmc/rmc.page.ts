@@ -1,3 +1,4 @@
+import { concerns, serial } from '../../shared/fresh';
 import { Component, computed, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { IonButton, IonCheckbox, IonContent, IonInput, IonSegment, IonSegmentButton, IonSelect, IonSelectOption, IonTextarea } from '@ionic/angular';
@@ -168,6 +169,8 @@ type Tab = 'works' | 'request' | 'compliance' | 'money' | 'reports';
   `],
 })
 export class RmcPage implements OnInit, OnDestroy {
+  /** V20.4: loads never overlap, so the newest answer always wins. */
+  private readonly _serial_load = serial(this, 'load' as any);
   private api = inject(DataApi); private ui = inject(Ui); readonly session = inject(Session);
   readonly d = signal<any>(null); readonly loaded = signal(false); readonly tab = signal<Tab>('works'); readonly sel = signal<string | null>(null); readonly thread = signal<any[]>([]);
   readonly notes = signal<Notice[]>([]); readonly bell = signal(false);

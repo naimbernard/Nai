@@ -1,4 +1,4 @@
-# JFM Platform (V20.3, Ionic, Angular and Supabase)
+# JFM Platform (V20.4, Ionic, Angular and Supabase)
 
 The scalable rebuild of the JFM Property Platform. Standard for every project: **Ionic, Angular, Supabase, TypeScript**.
 
@@ -216,6 +216,14 @@ Before any real resident data: change the demo passwords, and tighten V13's open
 9. Every smaller V13 detail (alphas 9 to 13) ✓
 10. Replace Asana and Blockman: live confirmation and the sealed record (alpha 15) ✓
 11. Switch off V13
+
+## Added in V20.4: everything live
+
+* Migration 0042 `live_everywhere` adds every remaining table screens read to the `supabase_realtime` publication.
+* `SupabaseApi.onChange(cb)` listens to 57 tables on one channel, batches events for 120 ms and calls `cb(table, { b: building ids or null, ids })` once per table; it also sends `all` after a reconnect, coming back online, or 30 s hidden.
+* `shared/fresh.ts`: `serial(this, 'load')` (every live screen: no overlapping loads, the last call always runs) and `concerns(info, buildingId)`. Building page reloads only for its building and tables; task detail only for its work; shell recounts only for counted tables (1.2 s debounce) and reloads on account change.
+* `ngsw-config.json` `navigationRequestStrategy: freshness`; the shell takes a new version found in the first 20 s without asking.
+* Demo: another tab's save is read when it has arrived (BroadcastChannel plus storage check).
 
 ## Added in V20.3: open any works order, polls for leaseholders only
 

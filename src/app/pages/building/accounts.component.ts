@@ -1,3 +1,4 @@
+import { concerns, serial } from '../../shared/fresh';
 import { openApproval } from '../../shared/approval-detail.component';
 import { LatLng, locate, miles, postcodeOf } from '../../shared/geo';
 import { RouterLink } from '@angular/router';
@@ -291,6 +292,8 @@ import { worksOrderPdf } from '../../shared/works-order-pdf';
     .hd { border: 1px solid var(--ion-color-light-shade); margin-top: 10px; } .facts { margin: 6px 0 10px; padding-left: 18px; } .facts li { margin: 3px 0; } h4 { margin: 12px 0 4px; font-size: 14px; }`],
 })
 export class AccountsComponent implements OnDestroy {
+  /** V20.4: loads never overlap, so the newest answer always wins. */
+  private readonly _serial_load = serial(this, 'load' as any);
   private api = inject(DataApi);
   private ui = inject(Ui);
   private modal = inject(ModalController); private dec = inject(Decisions);

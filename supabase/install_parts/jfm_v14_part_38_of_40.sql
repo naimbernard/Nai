@@ -2,6 +2,18 @@
 -- When it works, the result shows: Part 38 of 40 done
 begin;
 
+update public.units set leaseholder = 'Okafor', tenant = 'Reed', balance = 0
+ where building_id = '00000000-0000-0000-0000-0000000b0000' and unit = '18';
+
+-- service charge budget for the year ending 31 March 2027
+with heads(k, head, p) as (values (0,'Cleaning and grounds',.16),(1,'Repairs and maintenance',.22),(2,'Lifts',.09),(3,'Utilities',.14),(4,'Insurance',.18),(5,'Fire and safety',.08),(6,'Management fee',.13)),
+     b as (select id, units_count, (right(id::text,1))::int as i from public.buildings where org_id = '00000000-0000-0000-0000-00000000a001')
+insert into public.budget_lines (org_id, building_id, year_end, heading, budget, actual)
+select '00000000-0000-0000-0000-00000000a001', b.id, date '2027-03-31', heads.head,
+       round(b.units_count*(2100+b.i*90)*heads.p/100)*100,
+       round(round(b.units_count*(2100+b.i*90)*heads.p/100)*100 * (.6 + ((b.i + heads.k*3) % 6)*.1) / 10) * 10
+from b, heads on conflict do nothing;
+
 -- works
 insert into public.tasks (org_id, building_id, ref, title, category, priority, stage, due, visibility, description, internal_note) values
  ('00000000-0000-0000-0000-00000000a001','00000000-0000-0000-0000-0000000b0000','T101','Communal water ingress investigation','Maintenance','Critical',3,current_date-17,'Residents','Contractor instructed; attendance date not confirmed.','Recurring water ingress. Check electrical safety before attendance.'),
@@ -99,15 +111,6 @@ with b as (select id, name, (right(id::text,1))::int as i from public.buildings 
 insert into public.emails (org_id, building_id, dir, from_name, from_email, subject, body, status, created_at)
 select '00000000-0000-0000-0000-00000000a001', b.id, 'in', m.who, m.email, m.subject, m.body, 'Received', now() - make_interval(mins => m.mins + b.i * 37)
 from b, m;
-
--- Legal matters (alpha 13)
-insert into public.legal_matters (org_id, building_id, type, title, stage, next_action, note, created_by)
-select '00000000-0000-0000-0000-00000000a001', b.id, x.type, x.title, x.stage, current_date + x.plus, x.note, null
-from public.buildings b join (values
-  ('Saffron Square','Section 20','Lift replacement major works',1,21,'Two estimates received. Observation period running.'),
-  ('Saffron Square','Arrears recovery','Flat 12 service charge arrears',1,10,'Letter before action sent. Solicitor instructed.'),
-  ('Spline Place','Insurance claim','Escape of water, flat 7 leaking to flat 3',2,7,'Loss adjuster visited. Waiting for the report.')
-) as x(bname, type, title, stage, plus, note) on b.name = x.bname;
 
 commit;
 select 'Part 38 of 40 done' as result;

@@ -1,3 +1,4 @@
+import { concerns, serial } from '../../shared/fresh';
 import { Component, computed, effect, inject, input, OnDestroy, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { IonButton, IonCheckbox, IonInput, IonItem, IonLabel, IonList, IonSelect, IonSelectOption, IonTextarea } from '@ionic/angular';
@@ -105,6 +106,8 @@ export interface CalGo { tab: string; id: string; }
     @media (max-width: 640px) { .day { min-height: 46px; } .ev { font-size: 0; height: 6px; padding: 0; } }`],
 })
 export class CalendarComponent implements OnDestroy {
+  /** V20.4: loads never overlap, so the newest answer always wins. */
+  private readonly _serial_load = serial(this, 'load' as any);
   private api = inject(DataApi);
   private ui = inject(Ui);
   private session = inject(Session);

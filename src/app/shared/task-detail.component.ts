@@ -1,3 +1,4 @@
+import { concerns, serial } from './fresh';
 import { RmcThreadComponent } from './rmc-thread.component';
 import { WorkFlatsComponent } from './work-flats.component';
 import { Component, computed, inject, Input, OnDestroy, OnInit, signal } from '@angular/core';
@@ -173,6 +174,8 @@ import { raiseOrder } from './raise-order.component';
     .asg { margin-top: 8px; } .mention { color: var(--ion-color-primary-shade); font-weight: 700; } .msugg { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; } .msugg button { border: 1px solid var(--ion-color-light-shade); background: var(--ion-background-color, #fff); border-radius: 999px; padding: 4px 10px; font: inherit; cursor: pointer; color: var(--ion-text-color); } .msugg small { color: var(--ion-color-medium); } .chip { border: 1px solid var(--ion-color-light-shade); background: none; border-radius: 999px; padding: 4px 10px; font: inherit; font-size: 13px; cursor: pointer; color: var(--ion-text-color); } .att { border: 1px solid var(--ion-color-light-shade); border-radius: 8px; padding: 6px 10px; font-size: 13px; cursor: pointer; white-space: nowrap; } .att input { display: none; } .late { color: var(--ion-color-danger); font-weight: 600; } .nt { padding: 8px 0; border-bottom: 1px solid var(--ion-color-light); } .hist { display: flex; flex-direction: column; padding: 6px 0; border-bottom: 1px solid var(--ion-color-light); }`],
 })
 export class TaskDetailComponent implements OnInit, OnDestroy {
+  /** V20.4: loads never overlap, so the newest answer always wins. */
+  private readonly _serial_load = serial(this, 'load' as any);
   readonly modalCtrl = inject(ModalController);
   private router = inject(Router);
   /** V19.2: to the building's Quotes tab, ready to ask for quotes for this work. */
@@ -245,7 +248,7 @@ export class TaskDetailComponent implements OnInit, OnDestroy {
   private off?: () => void;
   constructor() { addIcons({ closeOutline }); }
 
-  async ngOnInit() { this.t.set(this.task); this.u = { stage: this.task.stage, msg: this.task.description ?? '', vis: this.task.visibility, mail: false }; await this.load(); this.off = this.api.onChange(() => this.load()); }
+  async ngOnInit() { this.t.set(this.task); this.u = { stage: this.task.stage, msg: this.task.description ?? '', vis: this.task.visibility, mail: false }; await this.load(); this.off = this.api.onChange((t, i) => { if (t === 'all' || (['tasks', 'task_steps', 'task_notes', 'task_files', 'purchase_orders', 'work_flats', 'work_comments', 'rmc_comments'].includes(t) && (!i || !i.ids.length || i.ids.includes(this.t().id) || t === 'purchase_orders'))) this.load(); }); }
   ngOnDestroy() { this.off?.(); }
   private async load() {
     const all = await this.api.tasks({ buildingId: this.t().building_id ?? undefined, personal: !this.t().building_id });

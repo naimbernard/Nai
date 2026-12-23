@@ -1,3 +1,4 @@
+import { concerns, serial } from '../../shared/fresh';
 import { Component, computed, effect, inject, input, OnDestroy, signal } from '@angular/core';
 import { IonButton, ModalController } from '@ionic/angular';
 import { DataApi } from '../../core/api';
@@ -50,6 +51,8 @@ import { NoticesComponent } from './notices.component';
   `],
 })
 export class StaffBoardComponent implements OnDestroy {
+  /** V20.4: loads never overlap, so the newest answer always wins. */
+  private readonly _serial_load = serial(this, 'load' as any);
   private api = inject(DataApi); private ui = inject(Ui); private session = inject(Session); private modal = inject(ModalController);
   readonly b = input.required<Building>();
   readonly units = input<Unit[]>([]);

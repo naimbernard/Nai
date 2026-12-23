@@ -1,3 +1,4 @@
+import { concerns, serial } from '../../shared/fresh';
 import { Component, computed, effect, inject, input, OnDestroy, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { IonButton, IonCheckbox, IonInput, IonSelect, IonSelectOption, IonTextarea } from '@ionic/angular';
@@ -51,6 +52,8 @@ import { Ui } from '../../shared/ui';
     .warn { background: var(--crit-bg); color: var(--crit); border-radius: 10px; padding: 8px 12px; }`],
 })
 export class NoticesComponent implements OnDestroy {
+  /** V20.4: loads never overlap, so the newest answer always wins. */
+  private readonly _serial_load = serial(this, 'load' as any);
   private api = inject(DataApi);
   private ui = inject(Ui);
   private session = inject(Session);

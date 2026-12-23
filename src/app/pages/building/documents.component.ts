@@ -1,3 +1,4 @@
+import { concerns, serial } from '../../shared/fresh';
 import { Component, computed, effect, inject, input, OnDestroy, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { IonButton, IonInput, IonItem, IonLabel, IonList, IonSelect, IonSelectOption, IonTextarea, ModalController } from '@ionic/angular';
@@ -63,6 +64,8 @@ const REPORTS = ['Fire risk assessment', 'Building survey', 'Asbestos survey', '
     .pick { border: 1px solid var(--ion-color-light-shade); border-radius: 8px; padding: 8px 12px; cursor: pointer; font-weight: 600; } .pick input { display: none; }`],
 })
 export class DocumentsComponent implements OnDestroy {
+  /** V20.4: loads never overlap, so the newest answer always wins. */
+  private readonly _serial_load = serial(this, 'load' as any);
   private api = inject(DataApi);
   private ui = inject(Ui);
   private modal = inject(ModalController);

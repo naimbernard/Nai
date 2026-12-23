@@ -102,6 +102,22 @@ begin
   return p;
 end $$;
 
+-- ===== 20261223000042_live_everywhere.sql =====
+-- JFM V20.4: every table a screen shows sends live changes, so nobody needs to refresh.
+-- Row level security still decides who receives each change. Safe to run again.
+do $$
+declare t text;
+begin
+  foreach t in array array['budget_lines','profiles','clients','complaints','contracts','legal_matters','detail_requests','demands','cx_msgs',
+    'task_files','schedules','apportionments','building_private','commercial_leases','rmc_comments','rmc_access','rmc_members',
+    'work_flats','work_comments','poll_votes','year_end_accounts','privacy_notice','accounts_versions','letters','quotes','quote_requests','resident_reports','polls','blocks'] loop
+    if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+       and not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t) then
+      execute format('alter publication supabase_realtime add table public.%I', t);
+    end if;
+  end loop;
+end $$;
+
 -- ===== seed.sql =====
 -- Demo data, the same fictional buildings and figures as V13. People are created by scripts/demo-users.mjs.
 insert into public.organisations (id, name) values ('00000000-0000-0000-0000-00000000a001', 'JFM Management') on conflict do nothing;
@@ -140,18 +156,6 @@ on conflict do nothing;
 
 update public.units set leaseholder = 'Patel', tenant = null, balance = 612
  where building_id = '00000000-0000-0000-0000-0000000b0000' and unit = '42';
-
-update public.units set leaseholder = 'Okafor', tenant = 'Reed', balance = 0
- where building_id = '00000000-0000-0000-0000-0000000b0000' and unit = '18';
-
--- service charge budget for the year ending 31 March 2027
-with heads(k, head, p) as (values (0,'Cleaning and grounds',.16),(1,'Repairs and maintenance',.22),(2,'Lifts',.09),(3,'Utilities',.14),(4,'Insurance',.18),(5,'Fire and safety',.08),(6,'Management fee',.13)),
-     b as (select id, units_count, (right(id::text,1))::int as i from public.buildings where org_id = '00000000-0000-0000-0000-00000000a001')
-insert into public.budget_lines (org_id, building_id, year_end, heading, budget, actual)
-select '00000000-0000-0000-0000-00000000a001', b.id, date '2027-03-31', heads.head,
-       round(b.units_count*(2100+b.i*90)*heads.p/100)*100,
-       round(round(b.units_count*(2100+b.i*90)*heads.p/100)*100 * (.6 + ((b.i + heads.k*3) % 6)*.1) / 10) * 10
-from b, heads on conflict do nothing;
 
 commit;
 select 'Part 37 of 40 done' as result;

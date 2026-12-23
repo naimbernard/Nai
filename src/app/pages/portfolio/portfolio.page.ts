@@ -1,3 +1,4 @@
+import { concerns, serial } from '../../shared/fresh';
 import { TopComponent } from '../../shared/top.component';
 import { isMine } from '../../shared/mine';
 import { Component, computed, inject, OnDestroy, OnInit, signal } from '@angular/core';
@@ -83,6 +84,8 @@ const monthEnd = () => { const p = new Date(today().slice(0, 8) + '01T00:00:00Z'
   </ion-content>`,
 })
 export class PortfolioPage implements OnInit, OnDestroy {
+  /** V20.4: loads never overlap, so the newest answer always wins. */
+  private readonly _serial_load = serial(this, 'load' as any);
   private api = inject(DataApi);
   private modal = inject(ModalController);
   private router = inject(Router);
@@ -127,7 +130,7 @@ export class PortfolioPage implements OnInit, OnDestroy {
   async ngOnInit() {
     const me = await this.session.restore();
     if (me && !this.session.staff() && me.building_id) { this.router.navigate(['/buildings', me.building_id], { replaceUrl: true }); return; }
-    await this.load(); this.off = this.api.onChange(() => this.load());
+    await this.load(); this.off = this.api.onChange(t => { if (['all', 'buildings', 'tasks', 'units', 'budget_lines', 'compliance', 'key_dates', 'inspections', 'building_staff', 'clients', 'bank_accounts', 'demands', 'bank_tx', 'manual_payments'].includes(t)) this.load(); });
   }
   ngOnDestroy() { this.off?.(); }
   async load() {

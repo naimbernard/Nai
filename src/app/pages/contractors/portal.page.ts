@@ -1,3 +1,4 @@
+import { concerns, serial } from '../../shared/fresh';
 import { Component, computed, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { IonButton, IonContent, IonInput, IonTextarea } from '@ionic/angular';
@@ -400,6 +401,8 @@ type Tab = 'jobs' | 'quotes' | 'done' | 'invoices' | 'messages' | 'company';
   `],
 })
 export class CxPortalPage implements OnInit, OnDestroy {
+  /** V20.4: loads never overlap, so the newest answer always wins. */
+  private readonly _serial_load = serial(this, 'load' as any);
   private api = inject(DataApi); private ui = inject(Ui); readonly session = inject(Session);
   readonly gbp = gbp; readonly cover = cover; readonly fd = fd; readonly ft = ft; readonly exp = exp; readonly STEPS = STEPS; readonly KINDS = KINDS; readonly today = todayIso(); readonly daysTo = daysTo;
   readonly PROG = ['On site', 'In progress', 'Waiting for parts']; readonly DOCS = ['Insurance certificate', 'Accreditation', 'RAMS', 'Health and safety policy', 'Other'];

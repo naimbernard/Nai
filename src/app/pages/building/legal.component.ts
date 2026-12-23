@@ -1,3 +1,4 @@
+import { concerns, serial } from '../../shared/fresh';
 import { Component, computed, effect, inject, input, OnDestroy, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { IonButton, IonInput, IonSelect, IonSelectOption } from '@ionic/angular';
@@ -44,6 +45,8 @@ import { Ui } from '../../shared/ui';
   styles: [`.lm { border-top: 1px solid var(--ion-color-light-shade); padding: 10px 0; } .lm.closed { opacity: .7; } .lm p { margin: 4px 0; } details summary { cursor: pointer; font-size: 13px; color: var(--ion-color-primary-shade); }`],
 })
 export class LegalComponent implements OnDestroy {
+  /** V20.4: loads never overlap, so the newest answer always wins. */
+  private readonly _serial_load = serial(this, 'load' as any);
   private api = inject(DataApi);
   private ui = inject(Ui);
   private bus = inject(ComposeBus);

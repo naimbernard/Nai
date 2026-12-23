@@ -1,3 +1,4 @@
+import { concerns, serial } from '../../shared/fresh';
 import { Component, computed, effect, inject, input, OnDestroy, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { IonButton, IonInput } from '@ionic/angular';
@@ -29,6 +30,8 @@ import { Ui } from '../../shared/ui';
     .fact span, .fact small { color: var(--ion-color-medium); font-size: 12px; } .fact b { font-size: 16px; } .fact ion-input { margin-top: 6px; }`],
 })
 export class FactsComponent implements OnDestroy {
+  /** V20.4: loads never overlap, so the newest answer always wins. */
+  private readonly _serial_load = serial(this, 'load' as any);
   private api = inject(DataApi);
   private ui = inject(Ui);
   private session = inject(Session);

@@ -367,17 +367,40 @@ export class SupabaseApi extends DataApi {
   async verifyLedger() { const r = await this.must<LedgerCheck[]>(this.sb.rpc('verify_ledger')); return r[0] ?? { entries: 0, intact: true, broken_at: null, last_at: null }; }
   /** One live channel for the whole app. Supabase returns the same channel for the same name, and a channel
    * cannot take new listeners once it has started, so every page shares this one and gets told which table changed. */
-  private liveCbs = new Set<(table: string) => void>();
+  private liveCbs = new Set<(table: string, info?: { b: string[] | null; ids: string[] }) => void>();
   private live: ReturnType<SupabaseClient['channel']> | null = null;
-  onChange(cb: (table: string) => void) {
+  /** Changes arriving together (one save can touch several rows and tables) are sent on once per table, about 120 ms later. */
+  private pend = new Map<string, { b: Set<string> | null; ids: Set<string> }>(); private flushT: any = null;
+  private static readonly LIVE = ['tasks', 'task_steps', 'task_notes', 'task_files', 'buildings', 'building_staff', 'building_private', 'units', 'blocks', 'assets', 'key_dates',
+    'compliance', 'inspections', 'documents', 'letters', 'invoices', 'purchase_orders', 'contractors', 'contracts', 'budget_lines', 'schedules', 'apportionments',
+    'accounts_versions', 'bank_accounts', 'bank_tx', 'manual_payments', 'reconciliations', 'demands', 'commercial_leases', 'year_end_accounts', 'notifications',
+    'profiles', 'clients', 'emails', 'notices', 'notice_reads', 'complaints', 'legal_matters', 'detail_requests', 'quotes', 'quote_requests', 'resident_reports',
+    'polls', 'poll_votes', 'cx_msgs', 'rmc_access', 'rmc_members', 'rmc_comments', 'work_flats', 'work_comments', 'privacy_notice'];
+  onChange(cb: (table: string, info?: { b: string[] | null; ids: string[] }) => void) {
     this.liveCbs.add(cb);
     if (!this.live) {
       const ch = this.sb.channel('jfm-live');
-      for (const table of ['tasks', 'task_steps', 'task_notes', 'buildings', 'building_staff', 'units', 'assets', 'key_dates', 'compliance', 'inspections', 'documents', 'letters', 'invoices', 'purchase_orders', 'contractors', 'budget_lines', 'accounts_versions', 'bank_accounts', 'bank_tx', 'manual_payments', 'reconciliations', 'notifications', 'profiles', 'clients', 'emails', 'notices', 'notice_reads', 'quotes', 'quote_requests', 'resident_reports', 'polls', 'blocks']) {
-        ch.on('postgres_changes', { event: '*', schema: 'public', table }, () => this.liveCbs.forEach(f => f(table)));
+      for (const table of SupabaseApi.LIVE) {
+        ch.on('postgres_changes', { event: '*', schema: 'public', table }, (p: any) => {
+          const row = { ...(p.old ?? {}), ...(p.new ?? {}) } as any;
+          const e = this.pend.get(table) ?? { b: new Set<string>(), ids: new Set<string>() };
+          if (e.b) { if (row.building_id) e.b.add(row.building_id); else if (table !== 'buildings' || !row.id) e.b = null; else e.b.add(row.id); }
+          for (const k of ['id', 'task_id', 'po_id', 'poll_id', 'unit_id']) if (row[k]) e.ids.add(String(row[k]));
+          this.pend.set(table, e);
+          this.flushT ??= setTimeout(() => this.flush(), 120);
+        });
       }
-      ch.subscribe(); this.live = ch;
+      ch.subscribe(st => { if (st === 'SUBSCRIBED' && this.wasLive) this.liveCbs.forEach(f => f('all')); if (st === 'SUBSCRIBED') this.wasLive = true; });
+      this.live = ch;
+      // Back from sleep or a dropped connection: catch up on anything missed.
+      addEventListener('online', () => this.liveCbs.forEach(f => f('all')));
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Date.now() - this.hiddenAt > 30_000) this.liveCbs.forEach(f => f('all')); if (document.visibilityState === 'hidden') this.hiddenAt = Date.now(); });
     }
     return () => { this.liveCbs.delete(cb); };
+  }
+  private wasLive = false; private hiddenAt = Date.now();
+  private flush() {
+    this.flushT = null; const all = [...this.pend]; this.pend.clear();
+    for (const [table, e] of all) { const info = { b: e.b ? [...e.b] : null, ids: [...e.ids] }; this.liveCbs.forEach(f => { try { f(table, info); } catch { /* one screen never stops the others */ } }); }
   }
 }

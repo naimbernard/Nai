@@ -1,3 +1,4 @@
+import { concerns, serial } from '../../shared/fresh';
 import { WorkFlatsComponent } from '../../shared/work-flats.component';
 import { Component, computed, effect, inject, input, OnDestroy, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -136,6 +137,8 @@ import { Ui } from '../../shared/ui';
   `],
 })
 export class ReportsComponent implements OnDestroy {
+  /** V20.4: loads never overlap, so the newest answer always wins. */
+  private readonly _serial_load = serial(this, 'load' as any);
   private api = inject(DataApi); private ui = inject(Ui); private session = inject(Session); private modal = inject(ModalController); private router = inject(Router);
   readonly b = input.required<Building>();
   readonly units = input<Unit[]>([]);

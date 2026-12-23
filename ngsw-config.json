@@ -49,5 +49,6 @@
     "!/**/*__*/**",
     "!/v13",
     "!/v13/**"
-  ]
+  ],
+  "navigationRequestStrategy": "freshness"
 }

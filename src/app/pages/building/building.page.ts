@@ -1,3 +1,4 @@
+import { concerns, serial } from '../../shared/fresh';
 import { QuotesComponent } from './quotes.component';
 import { BlocksComponent } from './blocks.component';
 import { ResidentCalendarComponent } from './resident-calendar.component';
@@ -204,6 +205,8 @@ type Tab = 'info' | 'mydetails' | 'overview' | 'works' | 'inspection' | 'site' |
     .cbadge { display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 4px; border-radius: 9px; background: var(--crit); color: #fff; font-size: 11px; line-height: 18px; text-align: center; }`],
 })
 export class BuildingPage implements OnInit, OnDestroy {
+  /** V20.4: loads never overlap, so the newest answer always wins. */
+  private readonly _serial_load = serial(this, 'load' as any);
   private api = inject(DataApi);
   private modal = inject(ModalController);
   private alert = inject(AlertController);
@@ -287,12 +290,19 @@ export class BuildingPage implements OnInit, OnDestroy {
     addIcons({ add });
     effect(() => { this.id(); this.tab.set((this.qtab() as Tab) ?? 'overview'); this.q.set(''); this.load(); });
   }
-  async ngOnInit() { this.off = this.api.onChange(() => this.load()); }
+  async ngOnInit() { this.off = this.api.onChange((t, i) => { if (['all', 'buildings', 'tasks', 'units', 'budget_lines', 'profiles', 'notices', 'notice_reads', 'complaints', 'resident_reports', 'bank_accounts', 'demands', 'apportionments'].includes(t) && concerns(i, this.id())) this.load(); }); }
   ngOnDestroy() { this.off?.(); }
+  /** V20.4: only the newest load is shown, so a slower earlier answer can never overwrite it. A building that comes back
+      missing (account still loading) is asked for again before the page says so. */
+  private seq = 0; private miss = 0;
   async load() {
-    const id = this.id();
+    const id = this.id(), n = ++this.seq;
     const [bs, t, u, bud, p] = await Promise.all([this.api.buildings(), this.api.tasks({ buildingId: id }), this.api.units(id), this.api.budget(id), this.api.people()]);
-    this.b.set(bs.find(x => x.id === id) ?? null); this.loaded.set(true); this.tasks.set(t); this.units.set(u); this.budget.set(bud); this.people.set(p);
+    if (n !== this.seq) return;
+    const found = bs.find(x => x.id === id) ?? null;
+    if (!found && this.miss < 3) { this.miss++; setTimeout(() => { if (n === this.seq) this.load(); }, 600 * this.miss); return; }
+    this.miss = 0;
+    this.b.set(found); this.loaded.set(true); this.tasks.set(t); this.units.set(u); this.budget.set(bud); this.people.set(p);
     if (!this.session.staff()) this.myNotes.set((await this.api.notices().catch(() => [])).filter(n => !n.read_at).slice(0, 5));
     if (this.session.me()?.role === 'leaseholder') { this.bank.set(await this.api.bankAccount(id)); this.spend.set(await this.api.buildingSpend(id)); this.myShares.set(await this.api.apportionments(id).catch(() => [])); this.myDemands.set(await this.api.demands(id).catch(() => [])); }
     if (this.staff()) { this.complaints.set(await this.api.list<Complaint>('complaints', id).catch(() => [])); this.reportsList.set(await this.api.reports(id).catch(() => [])); }

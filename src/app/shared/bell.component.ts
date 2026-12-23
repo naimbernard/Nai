@@ -1,3 +1,4 @@
+import { concerns, serial } from './fresh';
 import { Component, computed, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -56,6 +57,8 @@ import { buzz, chime } from './feel';
     @keyframes up { from { transform: translateY(12px); opacity: 0; } } @media (prefers-reduced-motion: reduce) { .pop { animation: none; } }`],
 })
 export class BellComponent implements OnInit, OnDestroy {
+  /** V20.4: loads never overlap, so the newest answer always wins. */
+  private readonly _serial_load = serial(this, 'load' as any);
   private api = inject(DataApi); private router = inject(Router);
   private session = inject(Session);
   private asg = inject(Assigner);

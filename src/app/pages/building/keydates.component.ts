@@ -1,3 +1,4 @@
+import { concerns, serial } from '../../shared/fresh';
 import { Component, computed, effect, inject, input, OnDestroy, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { IonButton, IonCheckbox, IonInput } from '@ionic/angular';
@@ -41,6 +42,8 @@ import { Ui } from '../../shared/ui';
     .kd.soon { border-left: 4px solid #e2a23b; padding-left: 10px; } .kd.past:not(p) { border-left-color: var(--ion-color-danger); } p.kd { display: block; margin: 0; }`],
 })
 export class KeyDatesComponent implements OnDestroy {
+  /** V20.4: loads never overlap, so the newest answer always wins. */
+  private readonly _serial_load = serial(this, 'load' as any);
   private api = inject(DataApi);
   private ui = inject(Ui);
   readonly b = input.required<Building>();

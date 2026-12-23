@@ -2,6 +2,15 @@
 -- When it works, the result shows: Part 39 of 40 done
 begin;
 
+-- Legal matters (alpha 13)
+insert into public.legal_matters (org_id, building_id, type, title, stage, next_action, note, created_by)
+select '00000000-0000-0000-0000-00000000a001', b.id, x.type, x.title, x.stage, current_date + x.plus, x.note, null
+from public.buildings b join (values
+  ('Saffron Square','Section 20','Lift replacement major works',1,21,'Two estimates received. Observation period running.'),
+  ('Saffron Square','Arrears recovery','Flat 12 service charge arrears',1,10,'Letter before action sent. Solicitor instructed.'),
+  ('Spline Place','Insurance claim','Escape of water, flat 7 leaking to flat 3',2,7,'Loss adjuster visited. Waiting for the report.')
+) as x(bname, type, title, stage, plus, note) on b.name = x.bname;
+
 -- V14.1: live contracts for every building, linked to compliance, and this year's invoices with numbers (all fictional)
 with b as (select id, org_id, name, (right(id::text,1))::int as i from public.buildings where org_id = '00000000-0000-0000-0000-00000000a001'),
      c(k, con, service, heading, value, renewal, starts, ends, notice) as (values

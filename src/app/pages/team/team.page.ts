@@ -1,3 +1,4 @@
+import { concerns, serial } from '../../shared/fresh';
 import { TopComponent } from '../../shared/top.component';
 import { Component, computed, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -82,6 +83,8 @@ import { TaOption, TypeaheadComponent } from '../../shared/typeahead.component';
     .chip button { border: 0; background: none; font-size: 18px; cursor: pointer; color: var(--muted); min-width: 32px; min-height: 32px; margin: -6px -8px -6px 0; border-radius: 50%; } .chip button:hover, .chip button:focus-visible { background: var(--accent-soft); color: var(--ink); } .addp { max-width: 220px; font-size: 13px; }`],
 })
 export class TeamPage implements OnInit, OnDestroy {
+  /** V20.4: loads never overlap, so the newest answer always wins. */
+  private readonly _serial_load = serial(this, 'load' as any);
   private api = inject(DataApi);
   private ui = inject(Ui);
   private session = inject(Session);

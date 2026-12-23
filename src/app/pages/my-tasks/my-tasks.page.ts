@@ -1,3 +1,4 @@
+import { concerns, serial } from '../../shared/fresh';
 import { TopComponent } from '../../shared/top.component';
 import { confirmFx } from '../../shared/feel';
 import { Component, computed, inject, OnDestroy, OnInit, signal } from '@angular/core';
@@ -42,6 +43,8 @@ import { TaskCardComponent } from '../../shared/task-card.component';
   </ion-content>`,
 })
 export class MyTasksPage implements OnInit, OnDestroy {
+  /** V20.4: loads never overlap, so the newest answer always wins. */
+  private readonly _serial_load = serial(this, 'load' as any);
   private api = inject(DataApi);
   private modal = inject(ModalController);
   private toast = inject(ToastController);
@@ -60,7 +63,7 @@ export class MyTasksPage implements OnInit, OnDestroy {
   });
   private off?: () => void;
   constructor() { addIcons({ add }); }
-  async ngOnInit() { await this.load(); this.off = this.api.onChange(() => this.load()); }
+  async ngOnInit() { await this.load(); this.off = this.api.onChange(t => { if (['all', 'tasks', 'task_steps', 'task_notes', 'profiles'].includes(t)) this.load(); }); }
   ngOnDestroy() { this.off?.(); }
   async load() {
     const [m, p, a, all] = await Promise.all([this.api.tasks({ personal: true }), this.api.people(), this.api.tasks({ assigned: true }), this.api.tasks({})]);

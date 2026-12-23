@@ -1,3 +1,4 @@
+import { concerns, serial } from '../../shared/fresh';
 import { Component, effect, inject, input, OnDestroy, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { IonButton, IonInput, IonSelect, IonSelectOption, IonTextarea } from '@ionic/angular';
@@ -78,6 +79,8 @@ const plus = (n: number) => new Date(Date.now() + n * 864e5).toISOString().slice
   `],
 })
 export class PollsComponent implements OnDestroy {
+  /** V20.4: loads never overlap, so the newest answer always wins. */
+  private readonly _serial_load = serial(this, 'load' as any);
   private api = inject(DataApi); private ui = inject(Ui); private session = inject(Session);
   readonly b = input.required<Building>();
   readonly staff = this.session.staff;

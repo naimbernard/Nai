@@ -98,7 +98,8 @@ export abstract class DataApi {
   abstract wantDirectDebit(yes: boolean): Promise<void>;
   abstract activity(opts: { buildingId?: string; rowId?: string; limit?: number }): Promise<Activity[]>;
   /** Calls back whenever anything changes, from this device or anyone else's. Returns an unsubscribe function. */
-  abstract onChange(cb: (table: string) => void): () => void;
+  /** Live changes, batched: the table and, when known, the buildings and row ids it touched (null = could be any). */
+  abstract onChange(cb: (table: string, info?: { b: string[] | null; ids: string[] }) => void): () => void;
   /** The database confirming back each change you make, with its exact time. */
   abstract onMyActivity(cb: (a: Activity) => void): () => void;
   /** Checks the sealed change record for your company (CEO and senior managers). */

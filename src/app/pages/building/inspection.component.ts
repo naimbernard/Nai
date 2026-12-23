@@ -1,3 +1,4 @@
+import { concerns, serial } from '../../shared/fresh';
 import { Component, computed, effect, inject, input, OnDestroy, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { IonButton, IonInput, IonItem, IonLabel, IonList, IonProgressBar, IonSegment, IonSegmentButton, IonSelect, IonSelectOption, ModalController } from '@ionic/angular';
@@ -126,6 +127,8 @@ import { raiseOrder } from '../../shared/raise-order.component';
     details summary { cursor: pointer; font-weight: 600; margin-top: 8px; color: var(--ion-color-primary-shade); }`],
 })
 export class InspectionComponent implements OnDestroy {
+  /** V20.4: loads never overlap, so the newest answer always wins. */
+  private readonly _serial_load = serial(this, 'load' as any);
   private api = inject(DataApi);
   private ui = inject(Ui);
   private modal = inject(ModalController);

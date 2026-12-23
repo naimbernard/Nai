@@ -1,3 +1,4 @@
+import { concerns, serial } from '../../shared/fresh';
 import { Component, computed, effect, inject, input, OnDestroy, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { IonButton, IonCheckbox, IonInput, IonSearchbar, IonSelect, IonSelectOption, IonTextarea, ModalController } from '@ionic/angular';
@@ -103,6 +104,8 @@ interface Target { u: Unit; kind: 'leaseholder' | 'tenant'; name: string; addres
     .warn { background: var(--crit-bg); color: var(--crit); border-radius: 10px; padding: 8px 12px; margin: 8px 0; } .preview { background: var(--ion-color-light); border-radius: 10px; padding: 10px 12px; margin-top: 10px; }`],
 })
 export class PeopleComponent {
+  /** V20.4: loads never overlap, so the newest answer always wins. */
+  private readonly _serial_loadReqs = serial(this, 'loadReqs' as any);
   private api = inject(DataApi);
   /* V20: residents' requests to change their details */
   readonly reqs = signal<DetailRequest[]>([]); readonly fdt = fmtDate;

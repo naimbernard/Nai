@@ -1,3 +1,4 @@
+import { concerns, serial } from '../../shared/fresh';
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, effect, inject, input, OnDestroy, signal } from '@angular/core';
 import { DataApi } from '../../core/api';
@@ -44,6 +45,8 @@ interface REv { id: string; kind: string; title: string; details: string | null;
     .bar { height: 6px; border-radius: 99px; background: var(--line); overflow: hidden; margin: 6px 0 0; } .bar span { display: block; height: 100%; background: var(--accent); }`],
 })
 export class ResidentCalendarComponent implements OnDestroy {
+  /** V20.4: loads never overlap, so the newest answer always wins. */
+  private readonly _serial_load = serial(this, 'load' as any);
   private api = inject(DataApi);
   readonly b = input.required<Building>();
   readonly list = signal<REv[]>([]); readonly fmtDate = fmtDate;

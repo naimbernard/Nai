@@ -1,6 +1,6 @@
 # JFM Property Platform: version history
 
-**Current version: V20.3** (22 Dec 2026, not yet live). V20.2 is live at nai-jet.vercel.app (pushed 22 Dec 2026, 16:15, Nai commit 405173c, Vercel success). V13.13 is the last V13 version: it stays available at nai-jet.vercel.app/v13/.
+**Current version: V20.4** (23 Dec 2026, not yet live). V20.3 is live at nai-jet.vercel.app (pushed 22 Dec 2026, 16:48, Nai commit 4ce602d, Vercel success). V13.13 is the last V13 version: it stays available at nai-jet.vercel.app/v13/.
 
 ## How versions are numbered
 
@@ -624,11 +624,35 @@ From Kadri's MyBlockman screenshot (unit P11CEF/023).
 * Unit codes in the MyBlockman style (P11CEF/023) work as they are.
 * 222 automatic database checks pass.
 
+### V20.4: everything live, no refresh needed (23 Dec 2026)
+Reported: All buildings in the side menu, and some options elsewhere, only appeared after a refresh. Then a full check of how every screen loads and updates, for 100 people working at once.
+
+**What was wrong**
+* Some screens listened for changes that never arrived: maintenance issues, contracts, legal matters, detail changes from residents, budget figures, people's details and clients were not sent live, so those screens only caught up on a refresh.
+* A screen asked twice in quick succession could show the older answer if it arrived last, dropping items or tabs.
+* The side menu loaded once and did not reload if the account had not finished loading.
+* Every change anywhere made every open building page reload in full, and the side menu recount (about 60 requests) ran on almost any change. With many people working this slows everyone down.
+* An open tab could keep the previous version until the new version prompt.
+
+**What changed**
+* Every table a screen shows now sends live changes (57 tables), still limited by who may see each row.
+* Changes are gathered for about 0.1 second and sent once per table with the buildings they touched. A building page reloads only for its own building and the tables it shows; a work's detail only for that work; the side menu recounts only for the tables its red counts use.
+* No screen can overlap its own loading: asked again while loading, it loads once more when done, so the newest answer always wins.
+* The side menu follows the signed in account and retries an empty answer. A building that comes back missing is asked for again before the page says so.
+* After sleep, a lost connection or 30 seconds away, every open screen catches up by itself.
+* Opening or refreshing JFM always fetches the newest version; a new version found in the first 20 seconds is taken straight away without asking.
+* Demo (Plan C): changes in another tab now show within about 15 ms of arriving.
+
+**Checked**
+* All database checks pass. A change made in one tab showed on the other tab's building page 14 ms after the change arrived. A sweep of 31 screens as staff, the CEO, a leaseholder and a contractor found no errors.
+* Database: migration 0042 `live_everywhere`. SQL: `JFM_V20.4_update.sql`, for a database on V20.3. Safe to run again.
+
 ### V20.3: open any works order, and polls for leaseholders only (22 Dec 2026)
 From JFM's feedback.
 * **Any works order opens, closed ones too.** On a building's Accounts tab every order now has **Details and files** (with a count of files), and its title can be tapped. The same from the Works orders list on a work. It opens the full order: details, line items and totals, the contractor's progress, visit, sign off on site and when the job was done, the contractor's photos and certificates (tap to open), every invoice against the order with its status and file, and the progress updates. PDF and Excel as before.
 * **Polls are for leaseholders only.** Tenants no longer see polls, are not told about them and cannot vote. Every poll, including earlier ones, is now leaseholders only. The Who can vote choice is gone; the form says leaseholders only, one vote each. Because only leaseholders see polls, a poll can now mention money.
 * Database: migration 0041 `polls_leaseholders`. SQL: `JFM_V20.3_update.sql`, for a database on V19.7 or later (it includes V19.8 to V20.2, and is safe after the V20.1 or V20.2 file).
+* Pushed live 22 Dec 2026, 16:48 (Nai commit 4ce602d, Vercel success). Live database updated to V20.3 (with V19.8 to V20.2), 22 Dec 2026, 16:50.
 
 ### V20.2: budget alerts when an invoice is approved (22 Dec 2026)
 * Approving an invoice now tells the building team what it did to the budget, in one line: for example "Invoice BRI-3223 (Brightside Cleaning) approved at Blue Lion Place. £1,260.00 added to Cleaning and grounds: £8,400.00 of £12,000.00 used (70%)." A split invoice lists each heading.
@@ -1044,7 +1068,7 @@ Kadri confirmed the year end varies by building, set by the terms of the lease.
 
 ## Where we are (16 Dec 2026)
 
-* V20.2 is live at nai-jet.vercel.app (pushed 22 Dec 2026), with its own live database. It is the task manager (instead of Asana) and the finance system (instead of Blockman), with every change confirmed live and sealed with its exact time.
+* V20.3 is live at nai-jet.vercel.app (pushed 22 Dec 2026), with its own live database. It is the task manager (instead of Asana) and the finance system (instead of Blockman), with every change confirmed live and sealed with its exact time.
 * V13.13 is at nai-jet.vercel.app/v13/.
 * Asana and Blockman: replaced in the platform (V15 added issuing demands and year end accounts; V16 the double entry ledger with separate funds and ground rent). Cortile: replaced, including alerts when the app is closed (V15). Re-Leased: replaced for flats and commercial leases (V15). Still to do: the Xero sync, real JFM data and the pilot.
 * All people, buildings and figures are still fictional demo data. Change the demo passwords before any real data.

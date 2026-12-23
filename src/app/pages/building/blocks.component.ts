@@ -1,3 +1,4 @@
+import { concerns, serial } from '../../shared/fresh';
 import { Component, computed, effect, inject, input, OnDestroy, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { IonButton, IonCheckbox, IonInput, IonSelect, IonSelectOption } from '@ionic/angular';
@@ -55,6 +56,8 @@ import { Ui } from '../../shared/ui';
     .tiny { font-size: 11px; margin-left: auto; }`],
 })
 export class BlocksComponent implements OnDestroy {
+  /** V20.4: loads never overlap, so the newest answer always wins. */
+  private readonly _serial_load = serial(this, 'load' as any);
   private api = inject(DataApi); private ui = inject(Ui);
   readonly b = input.required<Building>();
   readonly changed = output<void>();

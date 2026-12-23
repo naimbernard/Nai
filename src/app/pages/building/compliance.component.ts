@@ -1,3 +1,4 @@
+import { concerns, serial } from '../../shared/fresh';
 import { styledExcel } from '../../shared/excel';
 import { Component, computed, effect, inject, input, OnDestroy, output, signal } from '@angular/core';
 import { IonButton, IonItem, IonLabel, IonList } from '@ionic/angular';
@@ -47,6 +48,8 @@ export function compStatus(c: ComplianceItem): [string, '' | 'danger' | 'warning
   styles: [`.ct { margin-top: 4px !important; font-size: 13px !important; } .ct a { color: var(--accent); font-weight: 600; cursor: pointer; margin-left: 6px; text-decoration: underline; }`],
 })
 export class ComplianceComponent implements OnDestroy {
+  /** V20.4: loads never overlap, so the newest answer always wins. */
+  private readonly _serial_load = serial(this, 'load' as any);
   private api = inject(DataApi);
   private ui = inject(Ui);
   private session = inject(Session);
