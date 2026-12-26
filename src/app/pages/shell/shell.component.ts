@@ -2,7 +2,6 @@ import { concerns, serial } from '../../shared/fresh';
 import { untracked } from '@angular/core';
 import { isMine } from '../../shared/mine';
 import { Component, computed, effect, inject, OnDestroy, OnInit, signal } from '@angular/core';
-import { SwUpdate } from '@angular/service-worker';
 import { live, LiveComponent } from '../../shared/live';
 import { Decisions } from '../../shared/decisions';
 import { RouterLink, RouterLinkActive } from '@angular/router';
@@ -161,20 +160,7 @@ export class ShellComponent implements OnInit, OnDestroy {
   readonly noLead = computed(() => this.buildings().filter(b => !b.lead_id).length);
   private off?: () => void;
   /** V19.3: when a new version is pushed, offer to reload instead of keeping the old one until a second reload. */
-  private sw = inject(SwUpdate, { optional: true });
-  private watchUpdates() {
-    const sw = this.sw; if (!sw?.isEnabled) return;
-    sw.versionUpdates.subscribe(async e => {
-      if (e.type !== 'VERSION_READY') return;
-      // Just opened: take the newest version straight away, before anyone has typed anything.
-      if (performance.now() < 20_000) { await sw.activateUpdate().catch(() => 0); location.reload(); return; }
-      if (await this.ui.sure('A new version of JFM is ready', [['What', 'New features and fixes have just gone live.'], ['Then', 'JFM reloads in a second. Anything you have saved stays.']], 'Reload now')) { await sw.activateUpdate().catch(() => 0); location.reload(); }
-    });
-    const check = () => sw.checkForUpdate().catch(() => false);
-    check(); setInterval(check, 5 * 60e3); addEventListener('focus', check);
-  }
   async ngOnInit() {
-    this.watchUpdates();
     if (this.session.staff()) { this.api.setupCheck().catch(() => 0); this.api.inspectionCheck().catch(() => 0); this.api.cxChecks().catch(() => 0); } // V15.2 CEO set up reminders; V15.3 monthly inspection work
     addEventListener('online', () => this.offline.set(false)); addEventListener('offline', () => this.offline.set(true));
     if (this.isAdmin() || this.from()) this.people.set(await this.api.people());

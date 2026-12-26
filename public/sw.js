@@ -1,9 +1,10 @@
-/* JFM service worker (V15.2): shows alerts when JFM is closed, and opens JFM when one is tapped.
-   It also clears the old V13 caches that used to live at this address; V13 now lives at /v13/. Nothing is cached. */
-self.addEventListener('install', () => self.skipWaiting());
+/* JFM service worker (V20.5): the one worker for the whole site.
+   Until V20.4 two workers took turns at the same address (Angular's for updates and offline start, this one for alerts),
+   each replacing the other, which could leave an older version showing. Now this file loads Angular's worker and adds
+   the alerts, so there is only ever one. It also clears the old V13 caches; V13 lives at /v13/. */
+importScripts('./ngsw-worker.js');
 self.addEventListener('activate', e => e.waitUntil((async () => {
   for (const k of await caches.keys()) if (k.startsWith('jfm-')) await caches.delete(k);
-  await self.clients.claim();
 })()));
 self.addEventListener('push', e => {
   let d = {}; try { d = e.data ? e.data.json() : {}; } catch { d = { body: e.data && e.data.text() }; }

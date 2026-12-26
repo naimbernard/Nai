@@ -25,6 +25,6 @@ export const appConfig: ApplicationConfig = {
     preview ? provideRouter(routes, withComponentInputBinding(), withHashLocation()) : provideRouter(routes, withComponentInputBinding()),
     { provide: DataApi, useFactory: api },
     // Installable phone app and offline start: the last version opens even with no signal (not in the native apps, which bundle everything).
-    provideServiceWorker('ngsw-worker.js', { enabled: !preview && !isDevMode() && !(window as any).Capacitor?.isNativePlatform?.(), registrationStrategy: 'registerWhenStable:30000' }),
+    provideServiceWorker('sw.js', { enabled: !preview && !isDevMode() && !(window as any).Capacitor?.isNativePlatform?.(), registrationStrategy: 'registerWhenStable:30000' }),
   ],
 };

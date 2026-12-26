@@ -1,4 +1,4 @@
-# JFM Platform (V20.4, Ionic, Angular and Supabase)
+# JFM Platform (V20.5, Ionic, Angular and Supabase)
 
 The scalable rebuild of the JFM Property Platform. Standard for every project: **Ionic, Angular, Supabase, TypeScript**.
 
@@ -216,6 +216,13 @@ Before any real resident data: change the demo passwords, and tighten V13's open
 9. Every smaller V13 detail (alphas 9 to 13) ✓
 10. Replace Asana and Blockman: live confirmation and the sealed record (alpha 15) ✓
 11. Switch off V13
+
+## Added in V20.5: one service worker, uncacheable version check
+
+* `public/sw.js` now `importScripts('./ngsw-worker.js')` and adds the push handlers; `provideServiceWorker('sw.js')`; `subscribeClosedAlerts` reuses the existing registration. Never register a second worker at `/`.
+* `scripts/write-version.mjs` (npm `prebuild`) writes `public/version.json`. `shared/updates.ts` (`Updates`, started in `app.ts`) checks it with `cache: 'no-store'` every 60 s, on focus, visibility and online, plus `SwUpdate` events; reloads at once when idle, otherwise shows a bar and reloads when typing stops.
+* `vercel.json`: `no-cache, no-store, must-revalidate` on every page address, index.html, sw.js, ngsw-worker.js, ngsw.json and version.json.
+* `SupabaseApi.onChange`: if the channel errors, times out or never subscribes within 15 s, every screen refreshes every 20 s until it is back.
 
 ## Added in V20.4: everything live
 

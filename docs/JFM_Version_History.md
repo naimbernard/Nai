@@ -1,6 +1,6 @@
 # JFM Property Platform: version history
 
-**Current version: V20.4** (23 Dec 2026, not yet live). V20.3 is live at nai-jet.vercel.app (pushed 22 Dec 2026, 16:48, Nai commit 4ce602d, Vercel success). V13.13 is the last V13 version: it stays available at nai-jet.vercel.app/v13/.
+**Current version: V20.5** (26 Dec 2026, not yet live). V20.4 is live at nai-jet.vercel.app (pushed 23 Dec 2026, 17:45, Nai commit 198baa7, Vercel success). V13.13 is the last V13 version: it stays available at nai-jet.vercel.app/v13/.
 
 ## How versions are numbered
 
@@ -624,6 +624,15 @@ From Kadri's MyBlockman screenshot (unit P11CEF/023).
 * Unit codes in the MyBlockman style (P11CEF/023) work as they are.
 * 222 automatic database checks pass.
 
+### V20.5: no more old versions or missed updates (26 Dec 2026)
+Reported: sometimes the site showed an older version or did not update until refreshed. Cookies were not the cause; caching and the service worker were.
+
+* **Two service workers were fighting.** Angular's worker (updates and offline start) and the alerts worker (sw.js) both claimed the whole site, so each replaced the other in turn; whoever had turned on alerts could be left on an older version, and alerts could stop. Now there is one: sw.js loads Angular's worker and adds the alerts.
+* **A version check nothing can cache.** Every build writes version.json, which the browser, Vercel and the service worker never keep. Every screen, sign in included, checks it every minute, when you come back to the tab and when the signal returns. A newer version loads at once if nobody is typing or in a window; otherwise a green bar says a new version is live and it loads the moment you finish. Anything saved stays.
+* **No caching of the page itself.** Every page address, index.html, the workers, ngsw.json and version.json are sent with no-store. Versioned script files keep their normal caching, so the site stays fast.
+* **If the live connection drops or cannot start,** every open screen refreshes itself every 20 seconds until it is back, and once more when it returns.
+* No database change. Tested on the production build: one worker active with Angular's update engine running normally; a new version loaded within seconds; while typing it waited, showed the bar, and loaded when typing stopped.
+
 ### V20.4: everything live, no refresh needed (23 Dec 2026)
 Reported: All buildings in the side menu, and some options elsewhere, only appeared after a refresh. Then a full check of how every screen loads and updates, for 100 people working at once.
 
@@ -646,6 +655,7 @@ Reported: All buildings in the side menu, and some options elsewhere, only appea
 **Checked**
 * All database checks pass. A change made in one tab showed on the other tab's building page 14 ms after the change arrived. A sweep of 31 screens as staff, the CEO, a leaseholder and a contractor found no errors.
 * Database: migration 0042 `live_everywhere`. SQL: `JFM_V20.4_update.sql`, for a database on V20.3. Safe to run again.
+* Pushed live 23 Dec 2026, 17:45 (Nai commit 198baa7, Vercel success). Live database updated to V20.4, 23 Dec 2026, 18:27.
 
 ### V20.3: open any works order, and polls for leaseholders only (22 Dec 2026)
 From JFM's feedback.
@@ -1068,10 +1078,22 @@ Kadri confirmed the year end varies by building, set by the terms of the lease.
 
 ## Where we are (16 Dec 2026)
 
-* V20.3 is live at nai-jet.vercel.app (pushed 22 Dec 2026), with its own live database. It is the task manager (instead of Asana) and the finance system (instead of Blockman), with every change confirmed live and sealed with its exact time.
+* V20.4 is live at nai-jet.vercel.app (pushed 23 Dec 2026), with its own live database. It is the task manager (instead of Asana) and the finance system (instead of Blockman), with every change confirmed live and sealed with its exact time.
 * V13.13 is at nai-jet.vercel.app/v13/.
 * Asana and Blockman: replaced in the platform (V15 added issuing demands and year end accounts; V16 the double entry ledger with separate funds and ground rent). Cortile: replaced, including alerts when the app is closed (V15). Re-Leased: replaced for flats and commercial leases (V15). Still to do: the Xero sync, real JFM data and the pilot.
 * All people, buildings and figures are still fictional demo data. Change the demo passwords before any real data.
+
+## Features to come (agreed 25 Dec 2026, not yet scheduled)
+
+Gaps left against the competition, in the order to build them once JFM is live:
+
+1. **Xero sync**: two way link between each building's ledger and Xero. Until then, export the ledger to Xero as a file.
+2. **Online payments**: leaseholders pay demands by card or Direct Debit from the app or the demand email. Quick route first: a hosted payment page (for example GoCardless or Stripe) linked from each demand, matched back to the flat automatically.
+3. **Live bank feeds (Open Banking)**: transactions come in by themselves instead of uploading a statement file; matching stays the same.
+4. **Parcels and amenity booking**: concierge logs a parcel and the resident is told; residents book shared rooms or spaces.
+5. **App store apps**: publish the iPhone and Android versions (the projects already exist).
+
+Before any of these, the go live steps: email connected on JFM's domain, demo passwords changed, real data imported from Blockman, the repository made private, and a pilot on one building.
 
 ## Where to go next
 

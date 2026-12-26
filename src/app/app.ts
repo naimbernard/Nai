@@ -1,4 +1,5 @@
-import { Component } from '@angular/core';
+import { Component, inject } from '@angular/core';
+import { Updates } from './shared/updates';
 import { applyPrefs } from './shared/prefs';
 import { IonApp, IonRouterOutlet } from '@ionic/angular';
 import { PrivacyGateComponent } from './shared/privacy-gate.component';
@@ -6,6 +7,7 @@ import { PrivacyGateComponent } from './shared/privacy-gate.component';
 @Component({
   selector: 'app-root',
   imports: [IonApp, IonRouterOutlet, PrivacyGateComponent],
-  template: `<ion-app><ion-router-outlet /><app-privacy-gate /></ion-app>`,
+  template: `<ion-app>@if (up.updating()) { <div class="updbar">A new version of JFM is live. It loads as soon as you finish what you are typing; anything saved stays.</div> }<ion-router-outlet /><app-privacy-gate /></ion-app>`,
+  styles: [`.updbar { position: fixed; top: 0; left: 0; right: 0; z-index: 99999; background: #2f7d1e; color: #fff; padding: 8px 14px; font-size: 14px; text-align: center; }`],
 })
-export class App { constructor() { applyPrefs(); } }
+export class App { readonly up = inject(Updates); constructor() { applyPrefs(); this.up.start(); } }

@@ -390,7 +390,13 @@ export class SupabaseApi extends DataApi {
           this.flushT ??= setTimeout(() => this.flush(), 120);
         });
       }
-      ch.subscribe(st => { if (st === 'SUBSCRIBED' && this.wasLive) this.liveCbs.forEach(f => f('all')); if (st === 'SUBSCRIBED') this.wasLive = true; });
+      /* V20.5: if the live connection drops or cannot start (firewall, sleep, token change), every screen is refreshed
+         every 20 seconds until it is back, and once more the moment it returns, so nothing is ever left out of date. */
+      ch.subscribe(st => {
+        if (st === 'SUBSCRIBED') { if (this.wasLive || this.pollT) this.liveCbs.forEach(f => f('all')); this.wasLive = true; clearInterval(this.pollT); this.pollT = null; this.liveOk = true; }
+        else if (st === 'CHANNEL_ERROR' || st === 'TIMED_OUT' || st === 'CLOSED') { this.liveOk = false; this.pollT ??= setInterval(() => this.liveCbs.forEach(f => f('all')), 20_000); }
+      });
+      setTimeout(() => { if (!this.liveOk) this.pollT ??= setInterval(() => this.liveCbs.forEach(f => f('all')), 20_000); }, 15_000);
       this.live = ch;
       // Back from sleep or a dropped connection: catch up on anything missed.
       addEventListener('online', () => this.liveCbs.forEach(f => f('all')));
@@ -398,7 +404,7 @@ export class SupabaseApi extends DataApi {
     }
     return () => { this.liveCbs.delete(cb); };
   }
-  private wasLive = false; private hiddenAt = Date.now();
+  private wasLive = false; private hiddenAt = Date.now(); private liveOk = false; private pollT: any = null;
   private flush() {
     this.flushT = null; const all = [...this.pend]; this.pend.clear();
     for (const [table, e] of all) { const info = { b: e.b ? [...e.b] : null, ids: [...e.ids] }; this.liveCbs.forEach(f => { try { f(table, info); } catch { /* one screen never stops the others */ } }); }
