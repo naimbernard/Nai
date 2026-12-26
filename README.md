@@ -1,4 +1,4 @@
-# JFM Platform (V20.6, Ionic, Angular and Supabase)
+# JFM Platform (V20.7, Ionic, Angular and Supabase)
 
 The scalable rebuild of the JFM Property Platform. Standard for every project: **Ionic, Angular, Supabase, TypeScript**.
 
@@ -216,6 +216,10 @@ Before any real resident data: change the demo passwords, and tighten V13's open
 9. Every smaller V13 detail (alphas 9 to 13) ✓
 10. Replace Asana and Blockman: live confirmation and the sealed record (alpha 15) ✓
 11. Switch off V13
+
+## Added in V20.7: no reload loops
+
+* `Updates`: no reload on `VERSION_INSTALLATION_FAILED`; `guard()` (sessionStorage `jfm_upd`) allows one reload per target version, then unregisters workers and clears caches, then stops with the `stuck` bar. `ngsw-config.json` excludes `/sw.js` and `/version.json`.
 
 ## Added in V20.6: instant own actions, rows from the live feed, release broadcast
 

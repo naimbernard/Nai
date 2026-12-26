@@ -12,7 +12,8 @@
           "/manifest.webmanifest",
           "/*.css",
           "/*.js",
-          "!/sw.js"
+          "!/sw.js",
+          "!/version.json"
         ]
       }
     },
