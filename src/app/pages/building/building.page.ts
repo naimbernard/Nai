@@ -290,8 +290,19 @@ export class BuildingPage implements OnInit, OnDestroy {
     addIcons({ add });
     effect(() => { this.id(); this.tab.set((this.qtab() as Tab) ?? 'overview'); this.q.set(''); this.load(); });
   }
-  async ngOnInit() { this.off = this.api.onChange((t, i) => { if (['all', 'buildings', 'tasks', 'units', 'budget_lines', 'profiles', 'notices', 'notice_reads', 'complaints', 'resident_reports', 'bank_accounts', 'demands', 'apportionments'].includes(t) && concerns(i, this.id())) this.load(); }); }
+  async ngOnInit() { this.off = this.api.onChange((t, i) => { if (t === 'tasks' && i?.rows?.length) this.applyTasks(i.rows); if (['all', 'buildings', 'tasks', 'units', 'budget_lines', 'profiles', 'notices', 'notice_reads', 'complaints', 'resident_reports', 'bank_accounts', 'demands', 'apportionments'].includes(t) && concerns(i, this.id())) this.load(); }); }
   ngOnDestroy() { this.off?.(); }
+  /** V20.6: changed works from the live feed show straight away; the full reload that follows only confirms them. */
+  private applyTasks(rows: any[]) {
+    const id = this.id(); let l = this.tasks();
+    for (const r of rows) {
+      if (!r?.id) continue;
+      if (r._deleted || r.building_id !== id) { l = l.filter(x => x.id !== r.id); continue; }
+      const i = l.findIndex(x => x.id === r.id);
+      l = i >= 0 ? l.map(x => x.id === r.id ? { ...x, ...r } : x) : [r as Task, ...l];
+    }
+    this.tasks.set(l);
+  }
   /** V20.4: only the newest load is shown, so a slower earlier answer can never overwrite it. A building that comes back
       missing (account still loading) is asked for again before the page says so. */
   private seq = 0; private miss = 0;
@@ -323,10 +334,15 @@ export class BuildingPage implements OnInit, OnDestroy {
   async add() { const t = await newTask(this.modal, this.id()); if (t) { await this.load(); confirmFx('created'); } }
   async tick(t: Task) {
     const to = t.stage === 4 ? 0 : 4;
-    const a = await this.alert.create({ header: 'Check your work', message: to === 4 ? `Mark "${t.title}" as completed?` : `Reopen "${t.title}"?`, buttons: [{ text: 'Go back', role: 'cancel' }, { text: to === 4 ? 'Yes, completed' : 'Yes, reopen', role: 'confirm' }] });
-    await a.present(); if ((await a.onDidDismiss()).role !== 'confirm') return;
-    try { await this.api.updateTask(t.id, { stage: to }); await this.load(); if (to === 4) confirmFx('done'); else (await this.toast.create({ message: 'Reopened', duration: 2000 })).present(); }
-    catch (e: any) { (await this.toast.create({ message: e.message, duration: 3000, color: 'danger' })).present(); }
+    /* V20.6: the work moves the instant "Yes" is tapped (not after the window closes); the server confirms in the
+       background and the change is undone, with the reason, if it refuses. */
+    const go = () => {
+      const before = this.tasks(); this.tasks.update(l => l.map(x => x.id === t.id ? { ...x, stage: to, updated_at: new Date().toISOString() } : x));
+      if (to === 4) confirmFx('done'); else this.toast.create({ message: 'Reopened', duration: 2000 }).then(x => x.present());
+      this.api.updateTask(t.id, { stage: to }).then(() => this.load()).catch(async (e: any) => { this.tasks.set(before); (await this.toast.create({ message: 'Not saved: ' + e.message, duration: 4000, color: 'danger' })).present(); });
+    };
+    const a = await this.alert.create({ header: 'Check your work', message: to === 4 ? `Mark "${t.title}" as completed?` : `Reopen "${t.title}"?`, buttons: [{ text: 'Go back', role: 'cancel' }, { text: to === 4 ? 'Yes, completed' : 'Yes, reopen', role: 'confirm', handler: () => { go(); } }] });
+    await a.present();
   }
   describe(a: Activity) {
     const title = a.after?.title ?? a.before?.title ?? this.tasks().find(t => t.id === a.row_id)?.title ?? '';

@@ -194,6 +194,15 @@ export class TaskDetailComponent implements OnInit, OnDestroy {
   /** V19.5: works orders raised for this work (by hand or from an accepted quote). */
   readonly orders = signal<any[]>([]);
   private cons: any[] = [];
+  /** V20.6: this work's own changes from the live feed show straight away; the reload that follows only confirms them. */
+  private applyRows(table: string, rows: any[]) {
+    const id = this.t().id;
+    if (table === 'tasks') { const r = rows.find(x => x.id === id && !x._deleted); if (r) this.t.set({ ...this.t(), ...r }); return; }
+    const mine = rows.filter(r => r.task_id === id || r._deleted);
+    if (!mine.length) return;
+    if (table === 'task_steps') { let l = this.steps(); for (const r of mine) { if (r._deleted) l = l.filter(x => x.id !== r.id); else if (r.task_id === id) l = l.some(x => x.id === r.id) ? l.map(x => x.id === r.id ? { ...x, ...r } : x) : [...l, r]; } this.steps.set(l); }
+    if (table === 'task_notes') { let l = this.notes(); for (const r of mine) { if (r._deleted) { l = l.filter(x => x.id !== r.id); continue; } if (r.task_id !== id || l.some(x => x.id === r.id)) continue; l = l.filter(x => !(String(x.id).startsWith('temp-') && x.body === r.body)); l = [...l, r]; } this.notes.set(l); }
+  }
   /** Any works order, open or closed, opens its full detail with the contractor's photos, files and invoices. */
   async openPo(o: any) {
     const b = this.t().building_id!; const [bs, inv, po] = await Promise.all([this.api.buildings().catch(() => []), this.api.list<any>('invoices', b).catch(() => []), this.api.list<any>('purchase_orders', b).catch(() => [])]);
@@ -248,7 +257,7 @@ export class TaskDetailComponent implements OnInit, OnDestroy {
   private off?: () => void;
   constructor() { addIcons({ closeOutline }); }
 
-  async ngOnInit() { this.t.set(this.task); this.u = { stage: this.task.stage, msg: this.task.description ?? '', vis: this.task.visibility, mail: false }; await this.load(); this.off = this.api.onChange((t, i) => { if (t === 'all' || (['tasks', 'task_steps', 'task_notes', 'task_files', 'purchase_orders', 'work_flats', 'work_comments', 'rmc_comments'].includes(t) && (!i || !i.ids.length || i.ids.includes(this.t().id) || t === 'purchase_orders'))) this.load(); }); }
+  async ngOnInit() { this.t.set(this.task); this.u = { stage: this.task.stage, msg: this.task.description ?? '', vis: this.task.visibility, mail: false }; await this.load(); this.off = this.api.onChange((t, i) => { if (i?.rows?.length) this.applyRows(t, i.rows); if (t === 'all' || (['tasks', 'task_steps', 'task_notes', 'task_files', 'purchase_orders', 'work_flats', 'work_comments', 'rmc_comments'].includes(t) && (!i || !i.ids.length || i.ids.includes(this.t().id) || t === 'purchase_orders'))) this.load(); }); }
   ngOnDestroy() { this.off?.(); }
   private async load() {
     const all = await this.api.tasks({ buildingId: this.t().building_id ?? undefined, personal: !this.t().building_id });
@@ -297,15 +306,18 @@ export class TaskDetailComponent implements OnInit, OnDestroy {
   }
   async setStage(v: any) {
     const stage = Number(v); if (stage === this.t().stage) return;
+    let done = false;
+    /* V20.6: the stage changes the instant "Yes" is tapped; undone with the reason if the server refuses. */
+    const go = () => {
+      done = true; const before = this.t(); this.t.set({ ...before, stage }); if (stage === 4) confirmFx('done'); else this.say(`Updated to ${STAGES[stage]}`);
+      this.api.updateTask(before.id, { stage }).then(r => { this.t.set(r); this.load(); }).catch((e: any) => { this.t.set(before); this.say('Not saved: ' + e.message); });
+    };
     const a = await this.alert.create({
       header: 'Check your work', message: `Move "${this.t().title}" from ${STAGES[this.t().stage]} to ${STAGES[stage]}?`,
-      buttons: [{ text: 'Go back', role: 'cancel' }, { text: 'Yes, update', role: 'confirm' }],
+      buttons: [{ text: 'Go back', role: 'cancel' }, { text: 'Yes, update', role: 'confirm', handler: () => { go(); } }],
     });
     await a.present();
-    const { role } = await a.onDidDismiss();
-    if (role !== 'confirm') { this.t.set({ ...this.t() }); return; }
-    try { this.t.set(await this.api.updateTask(this.t().id, { stage })); if (stage === 4) confirmFx('done'); else this.say(`Updated to ${STAGES[stage]}`); await this.load(); }
-    catch (e: any) { this.say(e.message); }
+    await a.onDidDismiss(); if (!done) this.t.set({ ...this.t() });
   }
   async addStep() {
     const body = this.newStep.trim(); if (!body) return;
@@ -317,15 +329,20 @@ export class TaskDetailComponent implements OnInit, OnDestroy {
     } catch (e: any) { this.say(e.message); }
   }
   async tickStep(s: TaskStep, done: boolean) {
-    try { await this.api.setStep(s.id, done); await this.load(); if (done && this.steps().every(x => x.done) && this.t().stage < 4) this.say('All steps done. Move it to Completed when ready.'); }
-    catch (e: any) { this.say(e.message); }
+    const before = this.steps(); this.steps.update(l => l.map(x => x.id === s.id ? { ...x, done } : x));
+    if (done && this.steps().every(x => x.done) && this.t().stage < 4) this.say('All steps done. Move it to Completed when ready.');
+    try { await this.api.setStep(s.id, done); this.load(); }
+    catch (e: any) { this.steps.set(before); this.say('Not saved: ' + e.message); }
   }
   async removeStep(s: TaskStep) { try { await this.api.deleteStep(s.id); await this.load(); } catch (e: any) { this.say(e.message); } }
   async addNote() {
     const file = this.noteFile(), body = this.newNote.trim() || (file ? ('Attached ' + file.name).slice(0, 140) : ''); if (!body) return;
     try {
+      /* V20.6: a note without a file shows at once, before the server confirms. */
+      const temp: any = { id: 'temp-' + Date.now(), task_id: this.t().id, author_id: this.session.me()?.id ?? '', body, created_at: new Date().toISOString(), file_id: null };
+      if (!file) { this.notes.update(l => [...l, temp]); this.newNote = ''; }
       const f = file ? await this.api.addFile(this.t().id, file) : null;
-      await this.api.addNote(this.t().id, body, f?.id ?? null);
+      try { await this.api.addNote(this.t().id, body, f?.id ?? null); } catch (e) { this.notes.update(l => l.filter(x => x.id !== temp.id)); this.newNote = body; throw e; }
       for (const p of this.mentioned(body)) await this.api.notify(p.id, `${this.session.label()} mentioned you on ${this.t().title}: ${body}`, this.t().id).catch(() => undefined);
       this.newNote = ''; this.noteFile.set(null); this.msugg.set([]); await this.load();
     } catch (e: any) { this.say(e.message); }

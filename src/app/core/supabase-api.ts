@@ -1,3 +1,4 @@
+import { VERSION } from '../version';
 import { emailDraft } from '../shared/email-draft';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { DataApi } from './api';
@@ -367,27 +368,28 @@ export class SupabaseApi extends DataApi {
   async verifyLedger() { const r = await this.must<LedgerCheck[]>(this.sb.rpc('verify_ledger')); return r[0] ?? { entries: 0, intact: true, broken_at: null, last_at: null }; }
   /** One live channel for the whole app. Supabase returns the same channel for the same name, and a channel
    * cannot take new listeners once it has started, so every page shares this one and gets told which table changed. */
-  private liveCbs = new Set<(table: string, info?: { b: string[] | null; ids: string[] }) => void>();
+  private liveCbs = new Set<(table: string, info?: { b: string[] | null; ids: string[]; rows?: any[] }) => void>();
   private live: ReturnType<SupabaseClient['channel']> | null = null;
-  /** Changes arriving together (one save can touch several rows and tables) are sent on once per table, about 120 ms later. */
-  private pend = new Map<string, { b: Set<string> | null; ids: Set<string> }>(); private flushT: any = null;
+  /** Changes arriving together (one save can touch several rows and tables) are sent on once per table, about 30 ms later. */
+  private pend = new Map<string, { b: Set<string> | null; ids: Set<string>; rows: any[] }>(); private flushT: any = null;
   private static readonly LIVE = ['tasks', 'task_steps', 'task_notes', 'task_files', 'buildings', 'building_staff', 'building_private', 'units', 'blocks', 'assets', 'key_dates',
     'compliance', 'inspections', 'documents', 'letters', 'invoices', 'purchase_orders', 'contractors', 'contracts', 'budget_lines', 'schedules', 'apportionments',
     'accounts_versions', 'bank_accounts', 'bank_tx', 'manual_payments', 'reconciliations', 'demands', 'commercial_leases', 'year_end_accounts', 'notifications',
     'profiles', 'clients', 'emails', 'notices', 'notice_reads', 'complaints', 'legal_matters', 'detail_requests', 'quotes', 'quote_requests', 'resident_reports',
     'polls', 'poll_votes', 'cx_msgs', 'rmc_access', 'rmc_members', 'rmc_comments', 'work_flats', 'work_comments', 'privacy_notice'];
-  onChange(cb: (table: string, info?: { b: string[] | null; ids: string[] }) => void) {
+  onChange(cb: (table: string, info?: { b: string[] | null; ids: string[]; rows?: any[] }) => void) {
     this.liveCbs.add(cb);
     if (!this.live) {
       const ch = this.sb.channel('jfm-live');
       for (const table of SupabaseApi.LIVE) {
         ch.on('postgres_changes', { event: '*', schema: 'public', table }, (p: any) => {
           const row = { ...(p.old ?? {}), ...(p.new ?? {}) } as any;
-          const e = this.pend.get(table) ?? { b: new Set<string>(), ids: new Set<string>() };
+          const e = this.pend.get(table) ?? { b: new Set<string>(), ids: new Set<string>(), rows: [] as any[] };
+          if (e.rows.length < 200) e.rows.push(p.eventType === 'DELETE' ? { ...(p.old ?? {}), _deleted: true } : { ...(p.new ?? {}) });
           if (e.b) { if (row.building_id) e.b.add(row.building_id); else if (table !== 'buildings' || !row.id) e.b = null; else e.b.add(row.id); }
           for (const k of ['id', 'task_id', 'po_id', 'poll_id', 'unit_id']) if (row[k]) e.ids.add(String(row[k]));
           this.pend.set(table, e);
-          this.flushT ??= setTimeout(() => this.flush(), 120);
+          this.flushT ??= setTimeout(() => this.flush(), 30);
         });
       }
       /* V20.5: if the live connection drops or cannot start (firewall, sleep, token change), every screen is refreshed
@@ -404,9 +406,16 @@ export class SupabaseApi extends DataApi {
     }
     return () => { this.liveCbs.delete(cb); };
   }
+  override onRelease(cb: (version: string) => void) {
+    try {
+      const ch = this.sb.channel('jfm-release', { config: { broadcast: { self: false } } });
+      ch.on('broadcast', { event: 'version' }, (m: any) => { const v = m?.payload?.v; if (typeof v === 'string' && v.length < 20) cb(v); });
+      ch.subscribe(st => { if (st === 'SUBSCRIBED') ch.send({ type: 'broadcast', event: 'version', payload: { v: VERSION } }).catch(() => 0); });
+    } catch { /* version.json checks still run */ }
+  }
   private wasLive = false; private hiddenAt = Date.now(); private liveOk = false; private pollT: any = null;
   private flush() {
     this.flushT = null; const all = [...this.pend]; this.pend.clear();
-    for (const [table, e] of all) { const info = { b: e.b ? [...e.b] : null, ids: [...e.ids] }; this.liveCbs.forEach(f => { try { f(table, info); } catch { /* one screen never stops the others */ } }); }
+    for (const [table, e] of all) { const info = { b: e.b ? [...e.b] : null, ids: [...e.ids], rows: e.rows }; this.liveCbs.forEach(f => { try { f(table, info); } catch { /* one screen never stops the others */ } }); }
   }
 }

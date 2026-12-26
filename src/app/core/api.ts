@@ -4,6 +4,10 @@ import { LedgerEntry, LedgerStatus, TrialRow, GroundRentRow, UnitFunds, Fund, Co
 
 /** Everything the app reads or writes goes through this. Two versions: the real Supabase one and an in memory demo. */
 export abstract class DataApi {
+  /** V20.6: the newest version is announced to every open screen the moment anyone opens it, so all update within
+   *  seconds of a release. Each screen still confirms against version.json before reloading. */
+  onRelease(_cb: (version: string) => void): void { /* demo: version.json checks only */ }
+
   abstract readonly demo: boolean;
   abstract signIn(email: string, password: string, keep?: boolean): Promise<Profile>;
   abstract resetPassword(email: string): Promise<void>;
@@ -99,7 +103,7 @@ export abstract class DataApi {
   abstract activity(opts: { buildingId?: string; rowId?: string; limit?: number }): Promise<Activity[]>;
   /** Calls back whenever anything changes, from this device or anyone else's. Returns an unsubscribe function. */
   /** Live changes, batched: the table and, when known, the buildings and row ids it touched (null = could be any). */
-  abstract onChange(cb: (table: string, info?: { b: string[] | null; ids: string[] }) => void): () => void;
+  abstract onChange(cb: (table: string, info?: { b: string[] | null; ids: string[]; rows?: any[] }) => void): () => void;
   /** The database confirming back each change you make, with its exact time. */
   abstract onMyActivity(cb: (a: Activity) => void): () => void;
   /** Checks the sealed change record for your company (CEO and senior managers). */

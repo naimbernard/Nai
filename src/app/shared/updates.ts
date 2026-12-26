@@ -1,13 +1,14 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { SwUpdate } from '@angular/service-worker';
 import { VERSION } from '../version';
+import { DataApi } from '../core/api';
 
 /** V20.5: always the newest version, on every screen including sign in. version.json is never cached by the browser,
  *  Vercel or the service worker, so it tells the truth within a minute of a release. When it differs: reload at once if
  *  nobody is typing or in a window; otherwise as soon as they finish, with a short banner so it is never a surprise. */
 @Injectable({ providedIn: 'root' })
 export class Updates {
-  private sw = inject(SwUpdate, { optional: true });
+  private sw = inject(SwUpdate, { optional: true }); private api = inject(DataApi);
   readonly updating = signal(false);
   private started = false; private waiting: any = null;
   private busy() {
@@ -32,7 +33,8 @@ export class Updates {
   start() {
     if (this.started || !location.protocol.startsWith('http') || (window as any).JFM_HASH) return; this.started = true;
     const go = () => { this.check(); this.sw?.isEnabled && this.sw.checkForUpdate().catch(() => false); };
-    go(); setInterval(go, 60e3); addEventListener('focus', go); addEventListener('online', go);
+    go(); setInterval(go, 30e3);
+    this.api.onRelease(v => { if (v !== VERSION) this.check(); }); addEventListener('focus', go); addEventListener('online', go);
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') go(); });
     if (!this.sw?.isEnabled) return;
     this.sw.versionUpdates.subscribe(e => { if (e.type === 'VERSION_READY' || e.type === 'VERSION_INSTALLATION_FAILED') this.soon(); });

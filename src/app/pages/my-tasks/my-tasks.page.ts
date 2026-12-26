@@ -74,8 +74,13 @@ export class MyTasksPage implements OnInit, OnDestroy {
   async add() { const t = await newTask(this.modal, null); if (t) { await this.load(); confirmFx('created'); } }
   open1(t: Task) { openTask(this.modal, t, this.people()); }
   async tick(t: Task) {
-    await this.api.updateTask(t.id, { stage: t.stage === 4 ? 0 : 4 }); if (t.stage !== 4) confirmFx('done');
-    if (t.assign?.status === 'Accepted' && t.assign.from && t.stage !== 4) await this.api.notify(t.assign.from, `${this.session.label()} finished ${t.title}`, t.id).catch(() => undefined);
-    await this.load();
+    /* V20.6: shown at once; undone with the reason if the server refuses. */
+    const to = t.stage === 4 ? 0 : 4, flip = (l: Task[]) => l.map(x => x.id === t.id ? { ...x, stage: to } : x);
+    const b1 = this.mine(), b2 = this.assigned(); this.mine.update(flip); this.assigned.update(flip); if (to === 4) confirmFx('done');
+    try {
+      await this.api.updateTask(t.id, { stage: to });
+      if (t.assign?.status === 'Accepted' && t.assign.from && to === 4) this.api.notify(t.assign.from, `${this.session.label()} finished ${t.title}`, t.id).catch(() => undefined);
+      this.load();
+    } catch (e: any) { this.mine.set(b1); this.assigned.set(b2); alert('Not saved: ' + e.message); }
   }
 }

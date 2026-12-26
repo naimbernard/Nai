@@ -1,4 +1,4 @@
-# JFM Platform (V20.5, Ionic, Angular and Supabase)
+# JFM Platform (V20.6, Ionic, Angular and Supabase)
 
 The scalable rebuild of the JFM Property Platform. Standard for every project: **Ionic, Angular, Supabase, TypeScript**.
 
@@ -216,6 +216,12 @@ Before any real resident data: change the demo passwords, and tighten V13's open
 9. Every smaller V13 detail (alphas 9 to 13) ✓
 10. Replace Asana and Blockman: live confirmation and the sealed record (alpha 15) ✓
 11. Switch off V13
+
+## Added in V20.6: instant own actions, rows from the live feed, release broadcast
+
+* Optimistic updates with rollback: building page `tick` (applied in the alert button handler), my tasks `tick`, task detail `setStage` (handler), `tickStep`, `addNote` (temp note replaced when the real one arrives).
+* `onChange` info now carries `rows` (new records, or old ones with `_deleted`); batching 30 ms. Building page `applyTasks`, task detail `applyRows` (tasks, task_steps, task_notes) before the confirming reload.
+* `DataApi.onRelease` (Supabase broadcast channel `jfm-release`): each client announces its version on joining; others check version.json at once. `Updates` polls every 30 s.
 
 ## Added in V20.5: one service worker, uncacheable version check
 

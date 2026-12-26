@@ -752,7 +752,7 @@ export class DemoApi extends DataApi {
     const before = this.clone(b); if (site) b.site = site; if (facts) b.facts = facts;
     this.log('buildings', b, 'update', before, this.clone(b), b.id); this.save('buildings'); return this.clone(b);
   }
-  onChange(cb: (t: string, info?: { b: string[] | null; ids: string[] }) => void) { this.subs.add(cb); return () => { this.subs.delete(cb); }; }
+  onChange(cb: (t: string, info?: { b: string[] | null; ids: string[]; rows?: any[] }) => void) { this.subs.add(cb); return () => { this.subs.delete(cb); }; }
   onMyActivity(cb: (a: Activity) => void) { this.mine.add(cb); return () => { this.mine.delete(cb); }; }
   async raiseComplaint(c: Pick<Complaint, 'category' | 'subject' | 'details'>) {
     const me = this.me; if (!me || isStaff(me) || !me.building_id) throw new Error('Only residents raise maintenance issues here.');
