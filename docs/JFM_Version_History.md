@@ -1,6 +1,6 @@
 # JFM Property Platform: version history
 
-**Current version: V20.7** (26 Dec 2026, not yet live). V20.6 is live at nai-jet.vercel.app (pushed 26 Dec 2026, 18:27, Nai commit d66fb5e, Vercel success). V13.13 is the last V13 version: it stays available at nai-jet.vercel.app/v13/.
+**Current version: V20.8** (26 Dec 2026, not yet live). V20.7 is live at nai-jet.vercel.app (pushed 26 Dec 2026, 18:36, Nai commit 84791e2, Vercel success). V13.13 is the last V13 version: it stays available at nai-jet.vercel.app/v13/.
 
 ## How versions are numbered
 
@@ -624,12 +624,17 @@ From Kadri's MyBlockman screenshot (unit P11CEF/023).
 * Unit codes in the MyBlockman style (P11CEF/023) work as they are.
 * 222 automatic database checks pass.
 
+### V20.8: no grey saving message (26 Dec 2026)
+* The grey "Saving… Waiting for the database to confirm" strip no longer appears when something is changed (for example in Works). Changes show at once; the green "Confirmed live" strip still follows, and the amber warning still appears if a save is not confirmed within 8 seconds.
+* No database change.
+
 ### V20.7: fix for the page reloading over and over (26 Dec 2026)
 * Reported with a video: after V20.6 the site kept reloading between "JFM Platform is loading" and the sign in page.
 * Cause: since V20.5, when the browser's background worker failed to download a new version, the app reloaded the page to fetch it; if the download kept failing, it reloaded again and again. A version that could not be fetched could also loop.
 * Fix: a failed download no longer reloads the page; only the version check decides. A reload for the same new version happens at most once; the second time the old worker and its stored copies are cleared first; after that it stops and shows "Close this browser window and open JFM again". Tested: with a version that never arrives, the page loaded three times in total and then stopped with the message.
 * The background worker no longer stores its own file or version.json.
 * No database change.
+* Pushed live 26 Dec 2026, 18:36 (Nai commit 84791e2, Vercel success).
 
 ### V20.6: as close to instant as the network allows (26 Dec 2026)
 * **Your own actions show at once.** Ticking a work done or reopening it, moving its stage, ticking a checklist step and adding a note appear the moment you tap, before the server answers. The server confirms in the background; if it refuses, the change is undone with "Not saved" and the reason. The work moves when Yes is tapped, not after the window has closed. Measured: about 25 ms from tapping Yes to the work moving (previously about 185 ms plus the server round trip).
@@ -1094,7 +1099,7 @@ Kadri confirmed the year end varies by building, set by the terms of the lease.
 
 ## Where we are (16 Dec 2026)
 
-* V20.6 is live at nai-jet.vercel.app (pushed 26 Dec 2026), with its own live database. It is the task manager (instead of Asana) and the finance system (instead of Blockman), with every change confirmed live and sealed with its exact time.
+* V20.7 is live at nai-jet.vercel.app (pushed 26 Dec 2026), with its own live database. It is the task manager (instead of Asana) and the finance system (instead of Blockman), with every change confirmed live and sealed with its exact time.
 * V13.13 is at nai-jet.vercel.app/v13/.
 * Asana and Blockman: replaced in the platform (V15 added issuing demands and year end accounts; V16 the double entry ledger with separate funds and ground rent). Cortile: replaced, including alerts when the app is closed (V15). Re-Leased: replaced for flats and commercial leases (V15). Still to do: the Xero sync, real JFM data and the pilot.
 * All people, buildings and figures are still fictional demo data. Change the demo passwords before any real data.

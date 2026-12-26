@@ -90,9 +90,9 @@ export const live = new LiveHub();
         <span>{{ c.text }}{{ c.more ? ' and ' + c.more + ' more' : '' }}</span>
         <small>{{ stamp(c.at) }}{{ c.seq ? ' · record ' + c.seq : '' }}</small>
       </button>
-    } @else if (live.waiting()) {
-      <div class="live wait" role="status"><b>Saving…</b><span>Waiting for the database to confirm</span></div>
     }`,
+  /* V20.8: no grey "Saving… waiting for the database" strip. Changes show at once; the green confirmation follows,
+     and the amber warning still appears if the database has not confirmed a save within 8 seconds. */
   styles: [`
     :host { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 30000; width: min(560px, calc(100vw - 24px)); pointer-events: none; }
     .live { pointer-events: auto; width: 100%; display: flex; flex-direction: column; gap: 2px; text-align: left; border: 0; border-radius: 12px; padding: 10px 14px; font: 13px var(--body); box-shadow: 0 8px 24px rgba(0,0,0,.18); cursor: pointer; animation: up .25s ease-out; }
