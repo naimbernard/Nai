@@ -18,12 +18,12 @@ import { TaOption, TypeaheadComponent } from '../../shared/typeahead.component';
   <ion-content class="ion-padding">
     <div class="page">
       @if (!top()) { <p>Only the CEO and senior managers manage the team.</p> } @else {
-      <div class="actions">
+      <div class="actions sumrow">
         <span class="pill">{{ staff().length }} employees</span><span class="pill">{{ buildings().length }} buildings</span>
         @if (noLead().length) { <span class="pill danger">{{ noLead().length }} buildings with no lead</span> }
         @if (idle().length) { <span class="pill warning">{{ idle().length }} people with no buildings</span> }
       </div>
-      <div class="row-head">
+      <div class="row-head viewrow">
         <ion-segment [value]="view()" (ionChange)="view.set($any($event.detail.value))" style="max-width:360px"><ion-segment-button value="b"><ion-label>By building</ion-label></ion-segment-button><ion-segment-button value="p"><ion-label>By employee</ion-label></ion-segment-button></ion-segment>
         <ion-button size="small" (click)="adding.set(!adding())">{{ adding() ? 'Cancel' : 'Add employee' }}</ion-button>
       </div>
@@ -78,7 +78,9 @@ import { TaOption, TypeaheadComponent } from '../../shared/typeahead.component';
       }
     </div>
   </ion-content>`,
-  styles: [`.page { max-width: 1000px; margin: 0 auto; } .gap { border-color: var(--ion-color-warning); background: var(--warn-bg); }
+  styles: [`.page { max-width: 1000px; margin: 0 auto; }
+    .sumrow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 4px 0 16px; } .sumrow .pill { margin: 0; }
+    .viewrow { margin: 0 0 16px; } .viewrow ion-segment { flex: 1 1 280px; } ion-searchbar { padding: 0; margin: 0 0 16px; } .gap { border-color: var(--ion-color-warning); background: var(--warn-bg); }
     .chips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 8px; } .chip { background: var(--ion-color-light); border-radius: 999px; padding: 4px 6px 4px 12px; font-size: 13px; display: inline-flex; align-items: center; gap: 4px; }
     .chip button { border: 0; background: none; font-size: 18px; cursor: pointer; color: var(--muted); min-width: 32px; min-height: 32px; margin: -6px -8px -6px 0; border-radius: 50%; } .chip button:hover, .chip button:focus-visible { background: var(--accent-soft); color: var(--ink); } .addp { max-width: 220px; font-size: 13px; }`],
 })

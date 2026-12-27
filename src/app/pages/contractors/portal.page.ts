@@ -1,3 +1,4 @@
+import { applyPrefs } from '../../shared/prefs';
 import { concerns, serial } from '../../shared/fresh';
 import { Component, computed, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -34,8 +35,24 @@ type Tab = 'jobs' | 'quotes' | 'done' | 'invoices' | 'messages' | 'company';
       <div class="brand"><div>JFM <span>Contractor</span></div><small>{{ d()?.c?.name }} · {{ d()?.me?.full_name }}</small></div>
       <div class="hr">
         <button class="bell" (click)="bell.set(!bell())" [class.on]="bell()" [attr.aria-label]="unread().length + ' new notifications'"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>@if (unread().length) { <b>{{ unread().length }}</b> }</button>
-        <ion-button size="small" fill="outline" color="light" (click)="session.signOut()">Sign out</ion-button>
+        <button class="menu-btn" (click)="menu.set(!menu())" [attr.aria-expanded]="menu()" aria-haspopup="menu" aria-label="Menu: settings and sign out">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span>Menu</span>
+        </button>
       </div>
+      @if (menu()) {
+        <div class="menu-shade" (click)="menu.set(false)"></div>
+        <div class="menu" role="menu" (keydown.escape)="menu.set(false)">
+          <div class="mh"><b>{{ d()?.me?.full_name }}</b><small>{{ d()?.c?.name }}</small></div>
+          <div class="mlabel">Appearance</div>
+          <div class="mseg" role="radiogroup" aria-label="Appearance">
+            @for (o of themes; track o[0]) { <button role="radio" [attr.aria-checked]="theme() === o[0]" [class.on]="theme() === o[0]" (click)="setTheme(o[0])">{{ o[1] }}</button> }
+          </div>
+          <button role="menuitem" class="mi" (click)="menu.set(false); alertsOn()">Phone alerts</button>
+          <button role="menuitem" class="mi" (click)="menu.set(false); go('company')">Your company and insurance</button>
+          <a role="menuitem" class="mi" href="/privacy" target="_blank" rel="noopener">Privacy notice</a>
+          <button role="menuitem" class="mi out" (click)="menu.set(false); session.signOut()">Sign out</button>
+        </div>
+      }
     </header>
     <main class="wrap">
       @if (bell()) {
@@ -51,6 +68,15 @@ type Tab = 'jobs' | 'quotes' | 'done' | 'invoices' | 'messages' | 'company';
             <div><b>Get new jobs on your phone</b><p class="small">Alerts for new works orders, messages and payments, even when this page is closed. {{ alertMsg() }}</p></div>
             <ion-button size="small" (click)="alertsOn()">Turn on alerts</ion-button>
           </section>
+        }
+        @if (bList().length > 1) {
+          <div class="bpick" role="radiogroup" aria-label="Building">
+            <button role="radio" [attr.aria-checked]="!bFilter()" [class.on]="!bFilter()" (click)="bFilter.set(null)"><b>All buildings</b><small>{{ bList().length }} buildings</small></button>
+            @for (x of bList(); track x.name) {
+              <button role="radio" [attr.aria-checked]="bFilter() === x.name" [class.on]="bFilter() === x.name" (click)="bFilter.set(x.name)"><b><app-ico name="pin" [size]="13" /> {{ x.name }}</b><small>{{ x.jobs }} job{{ x.jobs === 1 ? '' : 's' }} · {{ x.quotes }} to price{{ x.unpaid ? ' · ' + x.unpaid + ' unpaid' : '' }}</small></button>
+            }
+          </div>
+          @if (bFilter()) { <p class="bnow">Showing <b>{{ bFilter() }}</b> only. <button class="linkish" (click)="bFilter.set(null)">Show all buildings</button></p> }
         }
         <div class="tiles">
           <button class="tile" [class.hot]="newJobs().length" (click)="go('jobs')"><i><app-ico name="new" /></i><span>New jobs</span><b>{{ newJobs().length }}</b><em>{{ newJobs().length ? 'Accept or decline' : 'Nothing waiting' }}</em></button>
@@ -173,7 +199,7 @@ type Tab = 'jobs' | 'quotes' | 'done' | 'invoices' | 'messages' | 'company';
             } @empty { <section class="card empty"><app-ico name="check" [size]="28" /><p>Nothing finished yet.</p></section> }
           }
           @case ('quotes') {
-            @for (q of quotes(); track q.id) {
+            @for (q of qList(); track q.id) {
               <div class="card job" [class.on]="qSel() === q.id" [class.fresh]="q.status === 'Invited' && q.req_status === 'Open'">
                 <button class="jhead" (click)="qPick(q)" [attr.aria-expanded]="qSel() === q.id">
                   <div class="jmain">
@@ -225,11 +251,12 @@ type Tab = 'jobs' | 'quotes' | 'done' | 'invoices' | 'messages' | 'company';
                           <div class="actions"><ion-button (click)="qSend(q)" [disabled]="busy()">{{ q.status === 'Submitted' ? 'Send new quote' : 'Send quote' }}</ion-button></div>
                         </section>
                       }
-                    } @else if (q.status === 'Accepted') { <p class="vstate ok"><app-ico name="check" [size]="16" /><span>JFM accepted this quote. The works order is in your jobs.</span></p> }
+                    } @else if (q.status === 'Accepted') { <p class="vstate ok"><app-ico name="check" [size]="16" /><span>JFM accepted this quote. The works order will appear in Jobs once it is issued.</span></p> }
                   </div>
                 }
               </div>
-            } @empty { <section class="card empty"><app-ico name="quote" [size]="28" /><p>No quote requests yet. When JFM asks you to price a job it appears here, with an alert.</p></section> }
+            } @empty { <section class="card empty"><app-ico name="quote" [size]="28" /><p>Nothing to price right now. When JFM asks you to price a job it appears here, with an alert.</p></section> }
+            @if (qPast().length) { <button class="linkish past" (click)="showPast.set(!showPast())">{{ showPast() ? 'Hide earlier quotes' : 'Earlier quotes not taken forward (' + qPast().length + ')' }}</button> }
           }
           @case ('invoices') {
             <section class="card">
@@ -246,7 +273,7 @@ type Tab = 'jobs' | 'quotes' | 'done' | 'invoices' | 'messages' | 'company';
                 }
                 <h3>All invoices</h3>
               }
-              @for (v of D.invoices; track v.id) {
+              @for (v of invs(); track v.id) {
                 <div class="irow"><div><b>{{ v.inv_no }}</b><div class="small muted">{{ jobRef(v.po_id) }} · sent {{ fd(v.created_at) }}</div></div><div class="amt"><b>{{ gbp(v.amount) }}</b><span class="small muted">+ VAT</span></div><span [class]="'pill ' + invTone(v)">{{ invState(v) }}</span></div>
               } @empty { <p class="muted">No invoices yet.</p> }
               <p class="small muted">You are told when JFM approves an invoice and when it is paid.</p>
@@ -300,6 +327,19 @@ type Tab = 'jobs' | 'quotes' | 'done' | 'invoices' | 'messages' | 'company';
 `,
   styles: [`
     :host { --lime: #9DC33C; --char: #3A3E42; --soft: color-mix(in srgb, var(--lime) 14%, transparent); }
+    .bpick { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 10px; margin: 0 0 6px; scrollbar-width: thin; }
+    .bpick button { flex: none; display: grid; gap: 2px; text-align: left; min-width: 150px; padding: 10px 12px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); color: inherit; font: inherit; cursor: pointer; }
+    .bpick button b { font-size: 14px; display: flex; align-items: center; gap: 4px; } .bpick button small { color: var(--muted); font-size: 12px; }
+    .bpick button.on { border: 2px solid var(--lime); background: var(--soft); } .bnow { margin: 0 0 10px; font-size: 14px; } .linkish { border: 0; background: none; color: var(--accent); text-decoration: underline; cursor: pointer; font: inherit; }
+    .past { display: block; margin: 12px auto 0; }
+    .menu-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--lime); color: #1d2410; font: 700 15px var(--body, inherit); cursor: pointer; }
+    .menu-shade { position: fixed; inset: 0; z-index: 40; }
+    .menu { position: absolute; right: 12px; top: calc(100% + 6px); z-index: 41; width: min(300px, calc(100vw - 24px)); background: var(--surface, #fff); color: var(--ink, #222); border: 1px solid var(--line); border-radius: 16px; padding: 8px; box-shadow: 0 18px 48px rgba(0,0,0,.35); display: grid; gap: 2px; }
+    .menu .mh { display: grid; padding: 8px 10px 10px; border-bottom: 1px solid var(--line); margin-bottom: 4px; } .menu .mh small { color: var(--muted); }
+    .menu .mlabel { font-size: 12px; font-weight: 700; color: var(--muted); padding: 6px 10px 2px; text-transform: uppercase; letter-spacing: .04em; }
+    .mseg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px 6px 8px; } .mseg button { min-height: 38px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: inherit; font: inherit; cursor: pointer; } .mseg button.on { background: var(--lime); color: #1d2410; border-color: var(--lime); font-weight: 700; }
+    .menu .mi { display: block; width: 100%; text-align: left; min-height: 46px; padding: 0 12px; border: 0; border-radius: 10px; background: transparent; color: inherit; font: 600 15px var(--body, inherit); text-decoration: none; line-height: 46px; cursor: pointer; } .menu .mi:hover { background: var(--soft); }
+    .menu .mi.out { color: var(--crit); border-top: 1px solid var(--line); border-radius: 0 0 10px 10px; margin-top: 4px; }
     .head { position: sticky; top: 0; z-index: 5; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 18px; background: var(--char); color: #fff; border-bottom: 4px solid var(--lime); }
     .brand { font: 700 18px var(--head, Montserrat, sans-serif); } .brand span { color: var(--lime); } .brand small { display: block; font: 400 12.5px var(--body, inherit); opacity: .8; margin-top: 2px; }
     .hr { display: flex; align-items: center; gap: 8px; }
@@ -410,7 +450,16 @@ export class CxPortalPage implements OnInit, OnDestroy {
   readonly d = signal<any | null>(null); readonly err = signal(''); readonly busy = signal(false);
   readonly tab = signal<Tab>('jobs'); readonly sel = signal<string | null>(null); readonly mode = signal<'visit' | 'progress' | 'photos' | 'done'>('visit');
   readonly bell = signal(false); readonly alertMsg = signal('');
-  readonly quotes = signal<any[]>([]); readonly qSel = signal<string | null>(null);
+  readonly quotesAll = signal<any[]>([]);
+  readonly quotes = computed(() => this.quotesAll().filter(q => this.inB(q.b_name))); readonly qSel = signal<string | null>(null);
+  /** V20.9: Quotes holds only quotes still in play. Once an accepted quote's works order arrives it lives in Jobs, then Finished once closed.
+   *  Quotes not chosen, declined or cancelled fold away under "Earlier quotes". */
+  readonly qLive = computed(() => this.quotes().filter(q => q.status === 'Accepted' ? !this.hasOrder(q) : q.req_status === 'Open'));
+  /** The works order raised from this quote has reached the contractor (one over the limit waits for JFM's approval first). */
+  hasOrder(q: any) { return this.allOrders().some(p => p.quote_ref === q.ref); }
+  readonly qPast = computed(() => this.quotes().filter(q => q.status !== 'Accepted' && q.req_status !== 'Open'));
+  readonly showPast = signal(false);
+  readonly qList = computed(() => this.showPast() ? [...this.qLive(), ...this.qPast()] : this.qLive());
   readonly toPrice = computed(() => this.quotes().filter(q => q.req_status === 'Open' && q.status === 'Invited').sort((a, z) => String(a.due_by).localeCompare(String(z.due_by))));
   qf: { amount: number | string; itemise: boolean; lines: { d: string; qty: number; price: number }[]; note: string; valid_until: string; start_by: string; takes: string; file: File | null } = { amount: '', itemise: false, lines: [], note: '', valid_until: '', start_by: '', takes: '', file: null };
   qv = { at: '', note: '' };
@@ -427,6 +476,15 @@ export class CxPortalPage implements OnInit, OnDestroy {
     const a: string[] = [], n = this.newJobs().length, q = this.toPrice().length, done = this.open().filter(p => p.cx_status === 'Completed').length;
     if (n) a.push(`${n} new job${n === 1 ? '' : 's'} to accept`); if (q) a.push(`${q} quote${q === 1 ? '' : 's'} to price`); if (done) a.push(`${done} invoice${done === 1 ? '' : 's'} to send`);
     return a.length ? 'Waiting for you: ' + a.join(', ') + '.' : 'Nothing waiting for you right now.';
+  }
+  /** V20.9: one Menu button (settings and sign out) instead of a faint Sign out link. */
+  readonly menu = signal(false);
+  readonly themes = [['system', 'Device'], ['light', 'Light'], ['dark', 'Dark']] as const;
+  readonly theme = signal<string>((() => { try { return JSON.parse(localStorage.getItem('jfm_prefs') || '{}').theme ?? 'system'; } catch { return 'system'; } })());
+  setTheme(t: string) {
+    let p: any = {}; try { p = JSON.parse(localStorage.getItem('jfm_prefs') || '{}'); } catch { p = {}; }
+    p.theme = t; applyPrefs(p); this.theme.set(t);
+    const me = this.session.me(); if (me) this.api.updateProfile(me.id, { prefs: { ...((me as any).prefs ?? {}), theme: t } } as any).catch(() => undefined);
   }
   go(t: Tab) { this.tab.set(t); if (t === 'jobs' && this.newJobs()[0] && !this.sel()) this.pick(this.newJobs()[0].id); if (t === 'quotes' && this.toPrice()[0] && !this.qSel()) this.qPick(this.toPrice()[0]); }
   /** V19.9: what is still needed to finish a job, ticked off as it is done. */
@@ -447,13 +505,26 @@ export class CxPortalPage implements OnInit, OnDestroy {
       { v: 'done' as const, i: 'flag', t: 'Job done', h: this.afterCount(p) ? 'Ready: tap to finish' : 'Needs a photo of the finished work' }];
   }
   fdt(d: string) { return new Date(d).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); }
-  readonly orders = computed<any[]>(() => this.d()?.orders ?? []);
+  /** V20.9: a contractor working across several buildings picks one, or sees all. Every list, tile and count follows. */
+  readonly allOrders = computed<any[]>(() => this.d()?.orders ?? []);
+  readonly bFilter = signal<string | null>(null);
+  inB(name: string | null | undefined) { const f = this.bFilter(); return !f || name === f; }
+  readonly bList = computed(() => {
+    const m = new Map<string, { name: string; jobs: number; quotes: number; unpaid: number }>();
+    const add = (n: string) => { if (n && !m.has(n)) m.set(n, { name: n, jobs: 0, quotes: 0, unpaid: 0 }); return m.get(n); };
+    for (const p of this.allOrders()) { const e = add(p.b_name); if (e && p.status === 'Issued') e.jobs++; }
+    for (const q of this.quotesAll()) { const e = add(q.b_name); if (e && q.req_status === 'Open' && q.status === 'Invited') e.quotes++; }
+    for (const v of this.d()?.invoices ?? []) { const p = this.allOrders().find(x => x.id === v.po_id); if (p && ['Awaiting approval', 'Approved'].includes(v.status) && !v.cx_received_on) { const e = add(p.b_name); if (e) e.unpaid++; } }
+    return [...m.values()].sort((a, z) => (z.jobs + z.quotes) - (a.jobs + a.quotes) || a.name.localeCompare(z.name));
+  });
+  readonly orders = computed<any[]>(() => this.allOrders().filter(p => this.inB(p.b_name)));
+  readonly invs = computed<any[]>(() => (this.d()?.invoices ?? []).filter((v: any) => this.inB(this.allOrders().find(x => x.id === v.po_id)?.b_name)));
   readonly open = computed(() => this.orders().filter(p => p.status === 'Issued').sort((a, z) => (a.cx_status === 'New' ? 0 : 1) - (z.cx_status === 'New' ? 0 : 1) || String(a.needed_by ?? '9').localeCompare(String(z.needed_by ?? '9'))));
   readonly done = computed(() => this.orders().filter(p => p.status !== 'Issued'));
   readonly newJobs = computed(() => this.open().filter(p => p.cx_status === 'New'));
   readonly unread = computed(() => (this.d()?.notes ?? []).filter((n: any) => !n.read_at));
   readonly nextVisit = computed(() => this.open().map(p => p.cx_visit).filter((v: string) => v && v >= new Date().toISOString()).sort()[0] ?? null);
-  readonly unpaid = computed(() => (this.d()?.invoices ?? []).filter((v: any) => ['Awaiting approval', 'Approved'].includes(v.status) && !v.cx_received_on));
+  readonly unpaid = computed(() => this.invs().filter((v: any) => ['Awaiting approval', 'Approved'].includes(v.status) && !v.cx_received_on));
   readonly owed = computed(() => this.unpaid().reduce((n: number, v: any) => n + +v.amount, 0));
   paidOn: Record<string, string> = {};
   msg = ''; visit = { at: '', note: '' }; prog = { st: 'In progress', pct: 0, note: '' }; sign = { name: '', note: '' }; photoKind = 'after';
@@ -471,7 +542,7 @@ export class CxPortalPage implements OnInit, OnDestroy {
   private editing() { const a = document.activeElement as HTMLElement | null; return !!a && /INPUT|TEXTAREA|SELECT/.test(a.tagName) || this.busy(); }
   async load(first = false) {
     try {
-      const [d, q] = await Promise.all([this.api.cxPortal(), this.api.cxQuotes().catch(() => this.quotes())]); this.d.set(d); this.quotes.set(q); this.err.set('');
+      const [d, q] = await Promise.all([this.api.cxPortal(), this.api.cxQuotes().catch(() => this.quotesAll())]); this.d.set(d); this.quotesAll.set(q); this.err.set('');
       if (first) {
         const c = d.c, x = c.details ?? {};
         this.co = { contact: x.contact ?? '', phone: c.phone ?? '', email: c.email ?? '' };
@@ -494,7 +565,7 @@ export class CxPortalPage implements OnInit, OnDestroy {
   maps(p: any) { return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(`${p.b_name}, ${p.b_addr}`); }
   nowLocal() { const d = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4); return d.toISOString().slice(0, 16); }
   invFor(p: any) { return (this.d()?.invoices ?? []).find((v: any) => v.po_id === p.id); }
-  jobRef(id: string) { const p = this.orders().find(x => x.id === id); return p ? `${p.ref}, ${p.b_name}` : ''; }
+  jobRef(id: string) { const p = this.allOrders().find(x => x.id === id); return p ? `${p.ref}, ${p.b_name}` : ''; }
   invState(v: any) { return v.cx_received_on && v.status !== 'Paid' ? `You said paid ${fd(v.cx_received_on)}. JFM to approve` : v.status === 'Awaiting approval' ? 'With JFM for approval' : v.status === 'Approved' ? `Approved ${fd(v.decided_at)}, payment follows` : v.status === 'Paid' ? `Paid ${fd(v.paid_on)}` : v.status === 'Rejected' ? `Not approved: ${v.reason ?? ''}` : v.status; }
   invTone(v: any) { return v.status === 'Paid' || v.cx_received_on ? 'ok' : v.status === 'Rejected' ? 'bad' : v.status === 'Approved' ? 'info' : 'warn'; }
   stepOf(p: any) {

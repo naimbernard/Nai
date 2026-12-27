@@ -5,6 +5,7 @@
   --brand: #9dc33c; --on-brand: #1e2326; --charcoal: #3a3e42;
   --side: #3a3e42; --side-ink: #e9ece6; --side-on: #52585d;
   --good: #13663e; --good-bg: #def4e9; --warn: #7a4e00; --warn-bg: #fff0d4; --crit: #a12835; --crit-bg: #ffe6e8;
+  --success: #13663e; --ok-bg: #def4e9; --danger: #a12835; --surface-2: rgba(127,127,127,.08); --head: 'Montserrat', system-ui, sans-serif; /* V20.9: names some screens used */
   --display: 'Montserrat', system-ui, sans-serif; --body: 'Public Sans', system-ui, Arial, sans-serif;
   --jfm-display: var(--display); --jfm-charcoal: var(--charcoal);
   --ion-font-family: var(--body);
@@ -18,6 +19,7 @@
   --accent: #b2d65a; --on-accent: #1a1d14; --accent-soft: #2c3420; --charcoal: #2a2d30;
   --side: #121314; --side-ink: #dfe2dc; --side-on: #2f3336;
   --good: #7fdcab; --good-bg: #143524; --warn: #f3c66f; --warn-bg: #3a2c0d; --crit: #ff9aa4; --crit-bg: #421a20;
+  --success: #7fdcab; --ok-bg: #143524; --danger: #ff9aa4; --surface-2: rgba(255,255,255,.07); --head: 'Montserrat', system-ui, sans-serif;
   --ion-background-color: var(--bg); --ion-text-color: var(--ink); --ion-card-background: var(--surface); --ion-item-background: var(--surface);
   --ion-toolbar-background: var(--bg); --ion-color-light-shade: var(--line); --ion-color-medium: var(--muted);
 }
@@ -136,3 +138,23 @@ ion-checkbox { min-height: 40px; }
 
 /* V18: the small "i" on the Reports (BR) tab. */
 .ibadge { display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; border-radius: 50%; border: 1.3px solid currentColor; font: italic 700 10px/1 Georgia, serif; margin-left: 3px; opacity: .7; vertical-align: 1px; }
+
+/* V20.9: every count badge (bell, menu, tabs, building counts) is a true circle with the number dead centre,
+   measured on the digit's own height, not the font's line box. Two or more digits grow into a pill. */
+.bell ion-badge, .bell > b, .badge, .cbadge, .cb, .tabs button > b {
+  display: inline-flex !important; align-items: center !important; justify-content: center !important;
+  box-sizing: border-box !important; height: 20px !important; min-width: 20px !important;
+  padding: 0 6px !important; border-radius: 999px !important;
+  line-height: 1 !important; font-size: 11px !important; font-weight: 700 !important; font-family: var(--body) !important;
+  font-variant-numeric: tabular-nums lining-nums; text-align: center; vertical-align: middle;
+  text-box: trim-both cap alphabetic;
+  --padding-top: 0; --padding-bottom: 0; --padding-start: 6px; --padding-end: 6px;
+}
+.bell ion-badge, .bell > b { height: 22px !important; min-width: 22px !important; padding: 0 4px !important; --padding-start: 4px; --padding-end: 4px; }
+
+/* V20.9: an open type to search list sits above the cards that follow it, never behind them. */
+.card-pad:has(app-typeahead:focus-within), .card:has(app-typeahead:focus-within) { position: relative; z-index: 30; }
+/* V20.9: the chosen half of a two way switch is readable in dark mode (underline style). */
+ion-segment.md:not([scrollable]) ion-segment-button { --color-checked: var(--accent); }
+/* V20.9: white number on the red bell badge. */
+.bell ion-badge.ion-color-danger { color: #fff !important; }

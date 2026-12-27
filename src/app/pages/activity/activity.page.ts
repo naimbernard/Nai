@@ -19,7 +19,7 @@ import { Ui } from '../../shared/ui';
     <div class="page">
       <div class="card-pad lead">
         <h2>The record of truth</h2>
-        <p>Works and money are run here now, instead of Asana and Blockman. Every change is written by the database itself with the old and new values, who did it and the time to the second. Entries are sealed in order, so nothing can be edited or removed afterwards without it showing.</p>
+        <p>Works and money are run here. Every change is written by the database itself with the old and new values, who did it and the time to the second. Entries are sealed in order, so nothing can be edited or removed afterwards without it showing.</p>
         @if (top()) {
           <div class="check">
             @if (check(); as c) {

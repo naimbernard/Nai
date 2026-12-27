@@ -1,4 +1,4 @@
-# JFM Platform (V20.7, Ionic, Angular and Supabase)
+# JFM Platform (V20.9, Ionic, Angular and Supabase)
 
 The scalable rebuild of the JFM Property Platform. Standard for every project: **Ionic, Angular, Supabase, TypeScript**.
 
@@ -216,6 +216,22 @@ Before any real resident data: change the demo passwords, and tighten V13's open
 9. Every smaller V13 detail (alphas 9 to 13) ✓
 10. Replace Asana and Blockman: live confirmation and the sealed record (alpha 15) ✓
 11. Switch off V13
+
+## Added in V20.9: contractors across several buildings, contractor menu, dark mode fixes
+
+* Contractor portal (`portal.page.ts`): building picker above the tiles when a contractor works on more than one building. `bFilter` signal; `bList` computed (building name, open jobs, quotes to price, unpaid invoices). `orders`, `quotes` (from `quotesAll`), `invs` and every tile, tab count and list follow the chosen building. "Showing X only. Show all buildings".
+* Contractor portal: the Sign out button is replaced by a lime "Menu" button: name and company, Appearance (Device, Light, Dark, saved to the profile), Phone alerts, Your company and insurance, Privacy notice, Sign out.
+* Site inspection monthly banner uses `--good` / `--warn` colours, so it is green or amber in dark mode, not white.
+* `v13.scss` defines `--success`, `--ok-bg`, `--danger`, `--surface-2` and `--head` in light and dark (they were used but never set).
+* `angular.json`: component style budget 20 kB warning, 32 kB error.
+* Contractor quotes: `qLive` (open requests, plus accepted quotes until `hasOrder`, matched on `purchase_orders.quote_ref`), `qPast` (not chosen or cancelled, behind `showPast`).
+* `v13.scss`: one rule for every count badge (`.bell ion-badge`, `.bell > b`, `.badge`, `.cbadge`, `.cb`, `.tabs button > b`) using flex centring and `text-box: trim-both cap alphabetic`; cards with an open `app-typeahead` get `z-index: 30`; checked segment colour in dark mode.
+* Integrations page lists only Outlook, email sending and the drafting service.
+* No database change.
+
+## Added in V20.8: no grey saving strip
+
+* `shared/live.ts`: the grey "Saving…" strip is removed; green "Confirmed live" and the amber warning stay. No database change.
 
 ## Added in V20.7: no reload loops
 
