@@ -1,4 +1,4 @@
-import { BankTx, Building, BudgetLine, Invoice, ManualPayment, TxStatus, Unit } from '../core/models';
+import { Adjustment, PaymentRun, BankTx, Building, BudgetLine, Invoice, ManualPayment, TxStatus, Unit } from '../core/models';
 import { addDays } from './dates';
 import { today } from './format';
 
@@ -46,9 +46,9 @@ export function parseBank(txt: string): { list?: Line[]; bad?: number[]; err?: s
   return list.length ? { list, bad } : { err: 'No transactions found. Check the file has dates and amounts.' };
 }
 
-export interface Matched { status: TxStatus; how: string | null; unit_id: string | null; invoice_id: string | null; manual_id: string | null; }
+export interface Matched { status: TxStatus; how: string | null; unit_id: string | null; invoice_id: string | null; manual_id: string | null; run_id?: string | null; adj_id?: string | null; }
 /** Works out what each line is: a flat's payment by reference, a cheque already entered by hand, a supplier invoice paid, a suggestion by surname, or one to review. */
-export function matchLine(l: Line, b: Building, units: Unit[], invoices: Invoice[], manual: ManualPayment[], taken: Set<string>): Matched {
+export function matchLine(l: Line, b: Building, units: Unit[], invoices: Invoice[], manual: ManualPayment[], taken: Set<string>, runs: PaymentRun[] = [], refunds: Adjustment[] = []): Matched {
   const none: Matched = { status: 'Needs review', how: null, unit_id: null, invoice_id: null, manual_id: null };
   const D = l.desc.toUpperCase().replace(/\s+/g, ' ');
   if (l.amount > 0) {
@@ -63,7 +63,12 @@ export function matchLine(l: Line, b: Building, units: Unit[], invoices: Invoice
     return none;
   }
   if (/\b(CHARGE|FEE|COMMISSION)\b/.test(D) && Math.abs(l.amount) < 100) return { ...none, status: 'Bank charge', how: 'Bank charge' };
-  const v = invoices.find(v => v.status === 'Approved' && !taken.has(v.id) && Math.abs(+v.amount + l.amount) < 0.01 && D.includes(v.supplier.split(' ')[0].toUpperCase()));
+  // V21.1: a payment run paid as one amount, or a refund that names the flat
+  const p = runs.filter(p => p.status === 'Paid' && !taken.has(p.id) && Math.abs(+p.total + l.amount) < 0.01 && !p.items.some(i => taken.has(i.invoice_id)) && p.items.length > 1);
+  if (p.length === 1) { taken.add(p[0].id); p[0].items.forEach(i => taken.add(i.invoice_id)); return { ...none, status: 'Matched', how: `Payment run ${p[0].ref}`, run_id: p[0].id }; }
+  const a = refunds.find(a => a.kind === 'Refund' && a.status === 'Approved' && !taken.has(a.id) && Math.abs(+a.amount + l.amount) < 0.01 && D.includes(a.ref));
+  if (a) { taken.add(a.id); return { ...none, status: 'Matched', how: `Refund ${a.ref}`, adj_id: a.id }; }
+  const v = invoices.find(v => ['Approved', 'Paid'].includes(v.status) && !taken.has(v.id) && Math.abs(+v.amount + l.amount) < 0.01 && D.includes(v.supplier.split(' ')[0].toUpperCase()));
   if (v) { taken.add(v.id); return { status: 'Matched', how: 'Invoice', unit_id: null, invoice_id: v.id, manual_id: null }; }
   return none;
 }

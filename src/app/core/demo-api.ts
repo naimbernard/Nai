@@ -7,8 +7,9 @@ import { res18, flats181 } from './demo-res18';
 import { rmc19, seedRmc19, seedBlocks, cal19 } from './demo-rmc19';
 import { res20 } from './demo-res20';
 import { cx201 } from './demo-cx201';
+import { fin211 } from './demo-fin211';
 import { demoLedger, trialOf, statusOf, unitFundsOf, closingLines, grPreview, settledTo } from './demo-ledger';
-import { Fund, fundName, QUARTER_DAYS, CommercialLease, YearEndFigures, YearEndAccount, YearEndCheck, isFinanceLead, Demand, DemandRow, DemandSettings, r2d, yeMonth, checkSplits, invParts, AccFigs, AccountsVersion, Activity, LedgerCheck, Contract, Complaint, Asset, Assign, BankAccount, BoardNotice, Client, Email, NoticeRead, StaffLink, BankTx, Contractor, ManualPayment, Reconciliation, Invoice, LIMIT, Letter, MONEY, PurchaseOrder, yearEndOf, Building, BudgetLine, BuildingFacts, ComplianceItem, Doc, isStaff, isTop, KeyDate, NewTask, Profile, Table, Task, TaskFile, TaskNote, TaskStep, Unit } from './models';
+import { Fund, fundName, QUARTER_DAYS, CommercialLease, YearEndFigures, YearEndAccount, Adjustment, ContractorBank, PaymentRun, YearEndCheck, isFinanceLead, Demand, DemandRow, DemandSettings, r2d, yeMonth, checkSplits, invParts, AccFigs, AccountsVersion, Activity, LedgerCheck, Contract, Complaint, Asset, Assign, BankAccount, BoardNotice, Client, Email, NoticeRead, StaffLink, BankTx, Contractor, ManualPayment, Reconciliation, Invoice, LIMIT, Letter, MONEY, PurchaseOrder, yearEndOf, Building, BudgetLine, BuildingFacts, ComplianceItem, Doc, isStaff, isTop, KeyDate, NewTask, Profile, Table, Task, TaskFile, TaskNote, TaskStep, Unit } from './models';
 import { fmtDate } from '../shared/format';
 import { addDays } from '../shared/dates';
 
@@ -263,6 +264,7 @@ export class DemoApi extends DataApi {
   private seesBuilding(b: Building) {
     const p = this.me; if (!p) return false;
     if (!isStaff(p)) return p.building_id === b.id;
+    if (p.finance === 'auditor') return ((this.s as any).staff ?? []).some((x: any) => x.building_id === b.id && x.profile_id === p.id);
     return true;   // V19.7: everyone working can open every building
   }
   private canSeeTask(t: Task) {
@@ -274,6 +276,7 @@ export class DemoApi extends DataApi {
   }
   private mustEdit(buildingId: string | null) {
     if (!isStaff(this.me)) throw new Error('Only JFM staff can change this.');
+    if (this.me?.finance === 'auditor') throw new Error('This is a view only account. Nothing was changed.');
     if (buildingId) { const b = this.s.buildings.find(x => x.id === buildingId); if (!b || !this.seesBuilding(b)) throw new Error('You are not on this building.'); }
   }
 
@@ -533,7 +536,9 @@ export class DemoApi extends DataApi {
       if (!old && this.s.bank_tx.some(t => t.building_id === r.building_id && t.fingerprint === r.fingerprint)) throw new Error('This line was already imported.');
       const was = !!old && old.status === 'Matched' && old.unit_id && !old.manual_id && old.amount > 0, now_ = r.status === 'Matched' && r.unit_id && !r.manual_id && r.amount > 0;
       if (r.status === 'Matched' && (!old || old.status !== 'Matched')) { r.matched_by = me.id; r.matched_at = now; }
-      if (r.status !== 'Matched') { r.matched_by = null; r.matched_at = null; }
+      if (r.status !== 'Matched') { r.matched_by = null; r.matched_at = null; r.adj_id = null; r.run_id = null; }
+      if (r.adj_id) { const a = ((this.s as any).adjustments ?? []).find((x: any) => x.id === r.adj_id); if (!a || a.kind !== 'Refund' || a.status !== 'Approved' || a.amount !== -r.amount) throw new Error('That refund does not match this line.'); }
+      if (r.run_id) { const p = ((this.s as any).payment_runs ?? []).find((x: any) => x.id === r.run_id); if (!p || p.status !== 'Paid' || p.total !== -r.amount) throw new Error('That payment run does not match this line. Mark the run paid first.'); }
       if (was && (!now_ || r.unit_id !== old.unit_id)) unit(old.unit_id).balance += old.amount;
       if (now_ && (!was || r.unit_id !== old.unit_id)) unit(r.unit_id).balance -= r.amount;
       if (r.invoice_id && r.status === 'Matched') { const v = this.s.invoices.find(x => x.id === r.invoice_id); if (v && v.status === 'Approved') { v.status = 'Paid'; v.paid_on = r.date; } }
@@ -826,6 +831,7 @@ export class DemoApi extends DataApi {
     const d = (this.s.demands ?? []).find(x => x.id === id); if (!d) throw new Error('Demand not found.'); this.mustEdit(d.building_id);
     if (d.status === 'Cancelled') throw new Error('That demand is already cancelled.');
     if (!reason?.trim()) throw new Error('Give the reason for cancelling.');
+    const cn = ((this.s as any).adjustments ?? []).find((x: any) => x.demand_id === id && ['Awaiting approval', 'Approved'].includes(x.status)); if (cn) throw new Error(`Credit note ${cn.ref} is against this demand. Reverse or reject it first.`);
     Object.assign(d, { status: 'Cancelled', cancelled_by: this.me!.id, cancelled_at: new Date().toISOString(), cancelled_reason: reason.trim().slice(0, 300) });
     const u = this.s.units.find(x => x.id === d.unit_id); if (u) u.balance = r2d(u.balance - d.amount);
     this.log('demands', { id: d.id, building_id: d.building_id }, 'update', { status: 'Issued' }, { status: 'Cancelled', summary: `Cancelled demand ${d.ref}, £${d.amount.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}: ${reason.trim()}` }, d.building_id);
@@ -1010,6 +1016,7 @@ export class DemoApi extends DataApi {
     if (Math.abs(tab - brought - led) > 0.004) notes.push(`The Accounts tab shows ${m(tab)} and the ledger ${m(r2d(brought + led))}. The ledger is used, and the Accounts tab is brought into line when the accounts are certified.`);
     const w = this.s.invoices.filter(v => v.building_id === b && v.status === 'Awaiting approval' && yearEndOf(v.date, mo) === ye); if (w.length) notes.push(`${w.length} invoice${w.length === 1 ? '' : 's'} dated in the year (${m(w.reduce((n, v) => n + +v.amount, 0))}) still wait for approval and are not counted.`);
     const k = this.s.bank_tx.filter(t => t.building_id === b && ['Needs review', 'Suggested'].includes(t.status) && t.date <= ye).length; if (k) notes.push(`${k} bank line${k === 1 ? '' : 's'} up to the year end still need review.`);
+    const wo = r2d(demoLedger(this.s, b).filter(e => e.src_type !== 'close' && yearEndOf(e.date, mo) === ye).flatMap(e => e.lines).filter(l => l.account === '5800').reduce((n, l) => n + l.amount, 0)); if (wo) notes.push(`Debts written off (${new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' }).format(wo)}) are not in the flats' share. Check the lease before recharging them.`);
     const bc = r2d(demoLedger(this.s, b).filter(e => e.src_type !== 'close' && yearEndOf(e.date, mo) === ye).flatMap(e => e.lines).filter(l => l.account === '5900' && l.fund === 'SC').reduce((n, l) => n + l.amount, 0)); if (bc) notes.push(`Bank charges of ${m(bc)} are not in the flats' share. To include them, journal them to a budget heading.`);
     return { problems, notes, brought, invoices: r2d(led - journals), journals, total: r2d(brought + led) };
   }
@@ -1025,11 +1032,6 @@ export class DemoApi extends DataApi {
     this.ledgerKeep(b, ye, `${kind}: ${memo.trim()}`, 'journal', L(v)); this.ledgerKeep(b, nxt, `${kind} taken back out: ${memo.trim()}`, 'journal', L(-v));
     l.actual = r2d(+l.actual + v); const n = lineFor(this.s, b, yearEndOf(nxt, yeMonth(this.s.buildings.find(x => x.id === b))), heading, schedule); if (n && !n.reserve) n.actual = r2d(+n.actual - v);
     this.log('ledger_entries', { id: b, building_id: b }, 'insert', null, { summary: `${kind} of £${r2d(amt).toFixed(2)} on ${heading} for the year to ${fmtDate(ye)}: ${memo.trim()}` }, b); this.save('budget_lines');
-  }
-  async setAccountant(id: string, yes: boolean) {
-    if (!['ceo', 'admin'].includes(this.me?.role ?? '')) throw new Error('Only the CEO or a master admin can give accountant access.');
-    const p = this.s.people.find(x => x.id === id); if (!p || !['kcm', 'staff'].includes(p.role)) throw new Error('Choose a member of staff. The CEO and senior managers already have this access.');
-    p.finance = yes ? 'accountant' : null; this.log('profiles', p as any, 'update', null, { summary: `Accountant access ${yes ? 'given to' : 'taken from'} ${p.full_name}` }, null); this.save('profiles');
   }
   async yearEndFigures(b: string, ye: string): Promise<YearEndFigures | null> {
     const bl = this.s.buildings.find(x => x.id === b); if (!bl || !isStaff(this.me) || !this.seesBuilding(bl)) return null;
@@ -1182,6 +1184,20 @@ export class DemoApi extends DataApi {
   }
   async residentCalendar(b: string): Promise<any[]> { return (cal19 as any).residentCalendar.call(this, b); }
   /* V20: residents' portal and privacy (demo-res20.ts). */
+  /* V21.1: credit notes, refunds, write offs, payment runs (demo-fin211.ts). */
+  async setFinance(...a: any[]): Promise<void> { return (fin211 as any).setFinance.apply(this, a); }
+  async adjustments(...a: any[]): Promise<Adjustment[]> { return (fin211 as any).adjustments.apply(this, a); }
+  async adjustRaise(...a: any[]): Promise<string> { return (fin211 as any).adjustRaise.apply(this, a); }
+  async adjustDecide(...a: any[]): Promise<void> { return (fin211 as any).adjustDecide.apply(this, a); }
+  async adjustReverse(...a: any[]): Promise<void> { return (fin211 as any).adjustReverse.apply(this, a); }
+  async contractorBank(...a: any[]): Promise<ContractorBank[]> { return (fin211 as any).contractorBank.apply(this, a); }
+  async setContractorBank(...a: any[]): Promise<void> { return (fin211 as any).setContractorBank.apply(this, a); }
+  async checkContractorBank(...a: any[]): Promise<void> { return (fin211 as any).checkContractorBank.apply(this, a); }
+  async paymentRuns(...a: any[]): Promise<PaymentRun[]> { return (fin211 as any).paymentRuns.apply(this, a); }
+  async runCreate(...a: any[]): Promise<string> { return (fin211 as any).runCreate.apply(this, a); }
+  async runDecide(...a: any[]): Promise<void> { return (fin211 as any).runDecide.apply(this, a); }
+  async runPaid(...a: any[]): Promise<void> { return (fin211 as any).runPaid.apply(this, a); }
+  async runCancel(...a: any[]): Promise<void> { return (fin211 as any).runCancel.apply(this, a); }
   async cxPaid(inv: string, d?: string | null): Promise<any> { return (cx201 as any).cxPaid.call(this, inv, d); }
   async privacyGet(): Promise<any> { return (res20 as any).privacyGet.call(this); }
   async privacyAccept(v: number): Promise<void> { return (res20 as any).privacyAccept.call(this, v); }
@@ -1237,6 +1253,7 @@ export class DemoApi extends DataApi {
 
 /* V17: the contractor job flow helpers, without replacing the class's own methods. */
 Object.keys(cx17).forEach(k => { if (!(k in (DemoApi.prototype as any))) (DemoApi.prototype as any)[k] = (cx17 as any)[k]; });
+Object.keys(fin211).forEach(k => { if (!(k in (DemoApi.prototype as any))) (DemoApi.prototype as any)[k] = (fin211 as any)[k]; });
 Object.keys(res20).forEach(k => { if (!(k in (DemoApi.prototype as any))) (DemoApi.prototype as any)[k] = (res20 as any)[k]; });
 Object.keys(rmc19).forEach(k => { if (!(k in (DemoApi.prototype as any))) (DemoApi.prototype as any)[k] = (rmc19 as any)[k]; });
 Object.keys(flats181).forEach(k => { if (!(k in (DemoApi.prototype as any))) (DemoApi.prototype as any)[k] = (flats181 as any)[k]; });

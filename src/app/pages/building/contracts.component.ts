@@ -27,8 +27,8 @@ const HEADS = ['Cleaning and grounds', 'Repairs and maintenance', 'Lifts', 'Util
   <div class="card-pad">
     <div class="row-head"><h2>Contracts</h2>
       <div class="actions" style="margin:0">
-        <ion-button size="small" fill="outline" (click)="dl('pdf', false)">Contracts, PDF</ion-button><ion-button size="small" fill="outline" (click)="dl('xlsx', false)">Contracts, Excel</ion-button>
-        <ion-button size="small" fill="clear" (click)="dl('pdf', true)">All buildings, PDF</ion-button><ion-button size="small" fill="clear" (click)="dl('xlsx', true)">All buildings, Excel</ion-button>
+        <ion-button class="vw" size="small" fill="outline" (click)="dl('pdf', false)">Contracts, PDF</ion-button><ion-button class="vw" size="small" fill="outline" (click)="dl('xlsx', false)">Contracts, Excel</ion-button>
+        <ion-button class="vw" size="small" fill="clear" (click)="dl('pdf', true)">All buildings, PDF</ion-button><ion-button class="vw" size="small" fill="clear" (click)="dl('xlsx', true)">All buildings, Excel</ion-button>
         @if (session.staff()) { <ion-button size="small" (click)="edit(null)">{{ form() && !form().id ? 'Cancel' : 'Add contract' }}</ion-button> }
       </div>
     </div>

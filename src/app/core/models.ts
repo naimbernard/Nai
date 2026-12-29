@@ -9,7 +9,7 @@ export interface Profile {
   sees_all: boolean; away: boolean; building_id: string | null; unit_id: string | null;
   cover_id?: string | null; active?: boolean;
   /** V21: accountant access (journals, accruals, closing a year), given by the CEO. */
-  finance?: 'accountant' | null; email?: string | null; phone?: string | null; prefs?: Prefs;
+  finance?: 'accountant' | 'auditor' | null; email?: string | null; phone?: string | null; prefs?: Prefs;
   /** V19: the building of an RMC account (resident management company), if this is one. */
   rmc?: string | null;
   /** V14.3: set for contractor accounts, the company they sign in for. */
@@ -176,11 +176,18 @@ export interface PurchaseOrder {
 }
 /** One line of a works order: what, how many, price each (excluding VAT). */
 export interface WoLine { d: string; qty: number; price: number; }
+/** V21.1: an invoice's total is what JFM pays, VAT included. vat is null on invoices from before it was recorded. */
+export const vatText = (v: { vat?: number | null }) => v.vat == null ? '+ VAT' : +v.vat ? 'including VAT' : 'no VAT';
+export interface Adjustment { id: string; building_id: string; unit_id: string; ref: string; kind: 'Credit note' | 'Refund' | 'Write off'; demand_id: string | null; amount: number; reason: string; status: 'Awaiting approval' | 'Approved' | 'Rejected' | 'Reversed';
+  raised_by: string | null; raised_at: string; decided_by: string | null; decided_at: string | null; decided_reason: string | null; posted_on: string | null; reversed_at: string | null; reversed_reason: string | null; }
+export interface ContractorBank { contractor_id: string; account_name: string; sort_code: string; account_no: string; set_by: string | null; set_at: string; checked_by: string | null; checked_at: string | null; checked_how: string | null; }
+export interface RunItem { invoice_id: string; contractor_id: string; supplier: string; inv_no: string; amount: number; account_name: string; sort_code: string; account_no: string; }
+export interface PaymentRun { id: string; building_id: string; ref: string; pay_on: string; status: 'Awaiting approval' | 'Approved' | 'Paid' | 'Rejected' | 'Cancelled'; total: number; items: RunItem[]; created_by: string | null; created_at: string; decided_by: string | null; decided_at: string | null; reason: string | null; paid_on: string | null; }
 export interface Invoice {
   id: string; org_id?: string; building_id: string; supplier: string; contractor_id: string | null; po_id: string | null; heading: string; description: string | null; amount: number; date: string; inv_no?: string | null;
   status: 'Awaiting approval' | 'Approved' | 'Rejected' | 'Paid'; approver_id: string | null;
   /** V16: paid from the service charge (SC) or the reserve fund (RF). */
-  fund?: 'SC' | 'RF'; requested_by: string | null; decided_by: string | null; decided_at: string | null; reason: string | null; paid_on: string | null; created_at: string;
+  fund?: 'SC' | 'RF'; vat?: number | null; requested_by: string | null; decided_by: string | null; decided_at: string | null; reason: string | null; paid_on: string | null; created_at: string;
   /** V14.3: parts of the invoice on different headings and schedules, adding up to the amount. Null means all on its heading. */
   splits?: InvSplit[] | null; file_name?: string | null; file_path?: string | null; from_contractor?: boolean; amend_note?: string | null; amended_by?: string | null; amended_at?: string | null; amend_log?: InvAmend[];
 }
@@ -217,7 +224,7 @@ export interface BankAccount { building_id: string; org_id?: string; bank: strin
 export type TxStatus = 'Matched' | 'Suggested' | 'Needs review' | 'Not leaseholder' | 'Bank charge';
 export interface BankTx {
   id: string; org_id?: string; building_id: string; date: string; description: string; amount: number; fingerprint: string; batch: string | null; file_name: string | null;
-  status: TxStatus; how: string | null; unit_id: string | null; invoice_id: string | null; manual_id: string | null; imported_by: string | null; imported_at: string; matched_by: string | null; matched_at: string | null;
+  status: TxStatus; how: string | null; unit_id: string | null; invoice_id: string | null; adj_id?: string | null; run_id?: string | null; manual_id: string | null; imported_by: string | null; imported_at: string; matched_by: string | null; matched_at: string | null;
 }
 export interface ManualPayment {
   id: string; org_id?: string; building_id: string; unit_id: string; amount: number; received: string; method: 'Cheque' | 'Cash' | 'Other'; cheque_no: string | null; note: string | null;
@@ -232,7 +239,7 @@ export interface Notice { id: string; to_id: string; body: string; urgent: boole
 export interface Client { id: string; org_id?: string; name: string; kind: string | null; contact: string | null; email: string | null; phone: string | null; address: string | null; company_no: string | null; client_since: string | null; renewal: string | null; fee: number | null; manager_id: string | null; notes?: string | null; }
 export interface StaffLink { building_id: string; profile_id: string; }
 export const DECLINE_REASONS = ['Not my building', 'On leave', 'Too busy this week', 'Not my area of work'];
-export const POSITIONS = ['Key Client Manager', 'Senior Manager', 'Accounts', 'Credit Control', 'Maintenance Coordinator', 'Compliance Officer', 'Assistant'];
+export const POSITIONS = ['Key Client Manager', 'Senior Manager', 'Accounts', 'Credit Control', 'Maintenance Coordinator', 'Compliance Officer', 'Assistant', 'Auditor'];
 
 /* ---------- V14 alpha 7: inboxes, notices, settings ---------- */
 export interface Rcpt { name: string; email?: string | null; kind: 'leaseholder' | 'tenant' | 'other'; unit?: string | null; }
@@ -292,7 +299,7 @@ export type AccType = 'Asset' | 'Liability' | 'Fund' | 'Income' | 'Expense';
 export const ACCOUNTS: { code: string; name: string; type: AccType }[] = [
   { code: '1000', name: 'Client bank account', type: 'Asset' },
   { code: '1050', name: 'Payments received, not yet banked', type: 'Asset' },
-  { code: '1060', name: 'Supplier payments, not yet on the statement', type: 'Asset' },
+  { code: '1060', name: 'Payments out, not yet on the statement', type: 'Asset' },
   { code: '1100', name: 'Leaseholder debtors', type: 'Asset' },
   { code: '1150', name: 'Prepayments', type: 'Asset' },
   { code: '2000', name: 'Supplier creditors', type: 'Liability' },
@@ -308,14 +315,15 @@ export const ACCOUNTS: { code: string; name: string; type: AccType }[] = [
   { code: '4300', name: 'Balancing charges and credits', type: 'Income' },
   { code: '4900', name: 'Other income', type: 'Income' },
   { code: '5000', name: 'Expenditure', type: 'Expense' },
+  { code: '5800', name: 'Debts written off', type: 'Expense' },
   { code: '5900', name: 'Bank charges', type: 'Expense' },
 ];
 export const accName = (c: string) => ACCOUNTS.find(a => a.code === c)?.name ?? c;
 export const accType = (c: string): AccType => ACCOUNTS.find(a => a.code === c)?.type ?? 'Asset';
 /** Accounts a manual journal may use: never the bank or the leaseholder debtors. */
-export const JOURNAL_ACCOUNTS = ACCOUNTS.filter(a => !['1000', '1100'].includes(a.code));
+export const JOURNAL_ACCOUNTS = ACCOUNTS.filter(a => !['1000', '1100', '5800'].includes(a.code));
 export interface LedgerLine { account: string; fund: Fund; unit_id: string | null; unit?: string | null; heading: string | null; schedule?: string | null; amount: number; }
-export type LedgerSrc = 'opening' | 'balance' | 'demand' | 'invoice' | 'invoice_paid' | 'bank' | 'manual' | 'transfer' | 'journal' | 'close';
+export type LedgerSrc = 'opening' | 'balance' | 'demand' | 'invoice' | 'invoice_paid' | 'bank' | 'manual' | 'transfer' | 'journal' | 'close' | 'adjust';
 export interface LedgerEntry { id: string; no: number; date: string; memo: string; src_type: LedgerSrc; src_id: string | null; reversal: boolean; by: string | null; at: string; lines: LedgerLine[]; }
 export interface TrialRow { account: string; fund: Fund; heading: string; opening: number; debit: number; credit: number; closing: number; }
 export interface LedgerStatus {

@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { contractorOnly, rmcOnly, signedIn, signedOut } from './core/guards';
+import { auditorHome, auditorPaths, contractorOnly, rmcOnly, signedIn, signedOut } from './core/guards';
 
 export const routes: Routes = [
   { path: 'privacy', loadComponent: () => import('./pages/privacy/privacy.page').then(m => m.PrivacyPage) },
@@ -7,8 +7,9 @@ export const routes: Routes = [
   { path: 'rmc', canActivate: [rmcOnly], loadComponent: () => import('./pages/rmc/rmc.page').then(m => m.RmcPage) },
   { path: 'contractor', canActivate: [contractorOnly], loadComponent: () => import('./pages/contractors/portal.page').then(m => m.CxPortalPage) },
   {
-    path: '', canActivate: [signedIn], loadComponent: () => import('./pages/shell/shell.component').then(m => m.ShellComponent),
+    path: '', canActivate: [signedIn], canActivateChild: [auditorPaths], loadComponent: () => import('./pages/shell/shell.component').then(m => m.ShellComponent),
     children: [
+      { path: '', pathMatch: 'full', canMatch: [auditorHome], loadComponent: () => import('./pages/auditor/auditor.page').then(m => m.AuditorPage) },
       { path: '', pathMatch: 'full', loadComponent: () => import('./pages/portfolio/portfolio.page').then(m => m.PortfolioPage) },
       { path: 'my-tasks', loadComponent: () => import('./pages/my-tasks/my-tasks.page').then(m => m.MyTasksPage) },
       { path: 'inbox', loadComponent: () => import('./pages/inbox/inbox.page').then(m => m.InboxPage) },

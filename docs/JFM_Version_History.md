@@ -1,6 +1,6 @@
 # JFM Property Platform: version history
 
-**Current version: V21** (29 Dec 2026), not pushed yet (V20.10 goes live with it). Live at nai-jet.vercel.app: V20.9 (pushed 27 Dec 2026, 15:00, Nai commit 476d72b, Vercel success). V13.13 is the last V13 version: it stays available at nai-jet.vercel.app/v13/.
+**Current version: V22** (29 Dec 2026). Built and checked, not pushed yet. Live now: V21 (pushed 29 Dec 2026, 21:32, Nai commit d3b3416). V22 needs JFM_V22_update.sql, which includes V20.10, V21 and V21.1. V13.13 is the last V13 version: it stays available at nai-jet.vercel.app/v13/.
 
 ## How versions are numbered
 
@@ -624,6 +624,40 @@ From Kadri's MyBlockman screenshot (unit P11CEF/023).
 * Unit codes in the MyBlockman style (P11CEF/023) work as they are.
 * 222 automatic database checks pass.
 
+### V22: finished year end accounts as a PDF (29 Dec 2026, major)
+
+* Accounts, Year end accounts, Year end accounts PDF: cover, income and expenditure (budget, actual, difference and last year side by side), balance sheet, reserve fund and service charge fund, notes, a page for JFM to sign, and a page for the accountant's own report. The platform does not write the accountant's report.
+* It says DRAFT on every page until the accounts are certified, and goes back to draft if the figures change afterwards.
+* A heading that moved into a schedule since last year still lines up with last year's figure. Where the platform has nothing for a year it says "No record" instead of showing nil.
+* No database change of its own.
+* Not in this version: the new official forms (SI 2026/1190). The published page shows the forms as pictures and the file itself could not be opened from here, so nothing was guessed. Needed from Naim: the PDF of the regulations. In force from 1 April 2027 (future demand notices) and 1 November 2027 (demands, annual report, accounts, administration charge schedule).
+
+### V21.1: VAT on supplier invoices, credit notes, refunds, write offs, payment runs, auditor login (29 Dec 2026)
+
+**VAT put right first**
+* Contractors typed their invoice before VAT and that figure was recorded as the amount to pay, so spending was too low and a bank payment would not match. They now enter the amount and the VAT, and JFM records and pays the total. Staff enter the total and the VAT in it.
+* Works orders stay before VAT, and the 10% over check compares like with like.
+* Invoices already sent by contractors are left as they were, marked VAT not stated. The year end check counts them, and they cannot go into a payment run.
+
+**Credit notes, refunds and write offs** (Accounts)
+* Staff raise one with a reason; a different person with accounts access approves it. Over £5,000 goes to the CEO or a senior manager. Nothing changes until then.
+* A credit note cannot be more than its demand, a refund more than the flat's credit, or a write off more than the debt. A demand with a credit note cannot be cancelled as well.
+* Each posts to the ledger, the flat's balance, the statement of account and the aged report. Reversing keeps both entries.
+* Write offs show as a cost but are not shared to the other flats.
+
+**Pay suppliers** (Client account)
+* Tick approved invoices, make a run, someone else approves it, download the bank file (CSV) and remittances (PDF), then Mark paid. Every invoice is marked paid and the contractors are told.
+* Supplier bank details are entered by one person and checked by another. If they change, they must be checked again, and a waiting run is stopped.
+* Bank lines match a whole run, a single invoice or a refund, automatically on import or by hand, and can be undone.
+* The bank file needs trying in JFM's own online banking once: each bank asks for slightly different columns.
+
+**Auditor login** (Team, accounts access)
+* Reads and downloads the accounts, client account, contracts, compliance and money history of the buildings they are put on. Changes nothing: the database refuses it, not only the screen.
+* Sees no residents' contact, household or evacuation details, emails, works, letters or door codes.
+* Someone added with the position Auditor is view only from the start.
+
+**Database**: JFM_V22_update.sql. Tested twice on a copy of the V20.4 database: no ledger line, flat balance, budget or invoice changed, and all 9 buildings agree with the ledger.
+
 ### V21: year end accounts from the ledger, accruals, accountant access, aged reports (29 Dec 2026, major)
 
 Found while checking whether an accountant could run JFM's accounts on the platform.
@@ -641,13 +675,14 @@ Found while checking whether an accountant could run JFM's accounts on the platf
 * The accounts pack has an Agreement with ledger sheet.
 
 **Tightened**
-* Database functions: visitors who are not signed in can run the public privacy notice only, now and for functions added later. The checks now run with the same default permissions as the live database.
+* Database functions: visitors who are not signed in can run the public privacy notice only. (Corrected in V21.1: this did not carry over to functions added later, so each update now sets it again.) The checks now run with the same default permissions as the live database.
 
 **Checked**: all database checks, including new ones; the update run twice on a copy of a V20.4 database in use (no ledger entry changed, all buildings agree); 31 screens, no errors.
 
 **Still to come (V21.1)**: view only auditor login, credit notes, refunds and write offs, supplier payment runs. **V22**: one finished set of accounts as PDF with last year's figures, and the new forms required from 1 November 2027.
 
 * Database: migrations 0044 `year_end_ledger` and 0045 `lock_functions`. SQL: `JFM_V21_update.sql`, for V20.4 or later. It includes V20.10, so that file is not needed.
+* Pushed live with V20.10, 29 Dec 2026, 21:32 (Nai commit d3b3416, Vercel success).
 
 ### V20.10: alerts with the screen off, and proof that they arrive (27 Dec 2026)
 * Asked for: alerts like Microsoft Teams, arriving with the screen off and JFM closed. The parts existed since V15 but had never been proven on a real device, the live set up was never confirmed, and the contractor banner promised closed alerts whether or not they were set up.
@@ -1149,7 +1184,7 @@ Kadri confirmed the year end varies by building, set by the terms of the lease.
 
 ## Where we are (16 Dec 2026)
 
-* V20.9 is live at nai-jet.vercel.app (pushed 27 Dec 2026; V21 with V20.10 ready, not pushed), with its own live database. It is the task manager (instead of Asana) and the finance system (instead of Blockman), with every change confirmed live and sealed with its exact time.
+* V21 is live at nai-jet.vercel.app (pushed 29 Dec 2026), with its own live database. It is the task manager (instead of Asana) and the finance system (instead of Blockman), with every change confirmed live and sealed with its exact time.
 * V13.13 is at nai-jet.vercel.app/v13/.
 * Asana and Blockman: replaced in the platform (V15 added issuing demands and year end accounts; V16 the double entry ledger with separate funds and ground rent). Cortile: replaced, including alerts when the app is closed (V15). Re-Leased: replaced for flats and commercial leases (V15). Still to do: the Xero sync, real JFM data and the pilot.
 * All people, buildings and figures are still fictional demo data. Change the demo passwords before any real data.

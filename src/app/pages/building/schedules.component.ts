@@ -20,7 +20,7 @@ const pc = (n: number) => (Math.round(n * 10000) / 10000).toLocaleString('en-GB'
   template: `
   <div class="card-pad">
     <div class="row-head"><h2>Schedules and apportionments</h2>
-      <div class="actions" style="margin:0"><ion-button size="small" fill="outline" (click)="template()">Download budget template</ion-button><ion-button size="small" (click)="pick.click()" [disabled]="busy()">Upload budget</ion-button></div></div>
+      <div class="actions" style="margin:0"><ion-button class="vw" size="small" fill="outline" (click)="template()">Download budget template</ion-button><ion-button size="small" (click)="pick.click()" [disabled]="busy()">Upload budget</ion-button></div></div>
     <input #pick type="file" accept=".xlsx" hidden (change)="read($any($event.target))" />
     <div class="ye">
       <span>Service charge year: <b>{{ fmtDate(yearStart()) }} to {{ fmtDate(yearEnd()) }}</b>, set by the lease.</span>

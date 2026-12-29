@@ -1,4 +1,4 @@
-# JFM Platform (V21, Ionic, Angular and Supabase)
+# JFM Platform (V22, Ionic, Angular and Supabase)
 
 The scalable rebuild of the JFM Property Platform. Standard for every project: **Ionic, Angular, Supabase, TypeScript**.
 
@@ -217,6 +217,20 @@ Before any real resident data: change the demo passwords, and tighten V13's open
 10. Replace Asana and Blockman: live confirmation and the sealed record (alpha 15) ✓
 11. Switch off V13
 
+## Added in V22: year end accounts PDF
+
+* `shared/year-end-pdf.ts`: `yearEndNumbers(doc)` works out every figure from the budget lines, `ledger_trial` for the year and the year before; `yearEndPdf` draws it. Draft unless there is a `year_end_accounts` row that still agrees. Button in `year-end.component.ts`.
+
+## Added in V21.1: VAT, adjustments, payment runs, auditor
+
+* Migration 0046 `accounts_controls`. SQL: `supabase/JFM_V22_update.sql`, for V20.4 or later (includes 0043 to 0046).
+* `invoices.vat` (null = not stated). `invoices.amount` is the total to pay, VAT included. `cx_invoice(..., vat)`: `amt` is before VAT.
+* `adjustments`: `adjust_raise`, `adjust_decide`, `adjust_reverse`; ledger `src_type` 'adjust', account 5800. `demand_credit_guard` stops cancelling a credited demand.
+* `contractor_bank` (`set_contractor_bank`, `check_contractor_bank`) and `payment_runs` (`run_create`, `run_decide`, `run_paid`, `run_cancel`); `bank_tx.adj_id`, `bank_tx.run_id`. `log_money_step` writes history without bank details.
+* `profiles.finance` 'auditor' (`set_finance`). Restrictive policy `auditor_closed` on every table not in the open list, trigger `auditor_no_write` on every table, `units_for_audit(b)` instead of `units`. **A new table must get both: add it in its own migration.** `Session.auditor()`, `Session.canEdit()`; in a building only buttons with class `vw` show.
+* **Every migration that adds a function must end with the block that sets who may run each function** (see the end of 0046): Postgres lets everyone run a new function otherwise.
+* Demo: `core/demo-fin211.ts`.
+
 ## Added in V21: year end from the ledger, accruals, accountant access, aged reports
 
 * Migration 0044 `year_end_ledger`. One rule: `budget_lines.actual = brought + ledger spend` (5000, SC fund, by heading and schedule). `budget_lines.brought` is spend with no invoice or journal; trigger `budget_brought` adds any change to `actual` to it unless the session setting `jfm.spend` is `on`. `ledger_lines.schedule` is new.
@@ -225,7 +239,7 @@ Before any real resident data: change the demo passwords, and tighten V13's open
 * `profiles.finance = 'accountant'` through `set_accountant` (CEO or admin; guarded by trigger `profile_finance_guard`), `is_finance_lead()`, `session.finance`.
 * App: `aged.component.ts`, accrual form in `ledger.component.ts`, check panel in `year-end.component.ts`, Team page. Demo mirrors the rules in `demo-api.ts` and `demo-ledger.ts`.
 * Migration 0045 `lock_functions`: execute revoked from public and anon on every function except `privacy_public`; default privileges changed to match. New functions for signed in people need an explicit `grant execute ... to authenticated`. Tests run with Supabase's default privileges.
-* SQL: `supabase/JFM_V21_update.sql`, for V20.4 or later (includes 0043).
+* SQL: now part of `supabase/JFM_V22_update.sql`.
 
 ## Added in V20.10: alerts with the screen off
 

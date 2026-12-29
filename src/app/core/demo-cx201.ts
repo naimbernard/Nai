@@ -1,4 +1,5 @@
 /** V20.1 demo: the contractor tells JFM an invoice is paid, in one tap. Mirrors public.cx_paid. */
+import { vatText } from './models';
 const gbp = (n: number) => new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' }).format(+n || 0);
 const fdl = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
 export const cx201 = {
@@ -16,8 +17,8 @@ export const cx201 = {
     v.cx_received_on = day; v.cx_received_at = new Date().toISOString();
     if (v.status === 'Approved') {
       v.status = 'Paid'; v.paid_on = day;
-      this.cxTell(po, `${cn} confirmed invoice ${v.inv_no} (${gbp(v.amount)} + VAT) was paid on ${fdl(day)}. It is now marked as paid.`, false, '/approvals');
-    } else this.cxTell(po, `${cn} says invoice ${v.inv_no} (${gbp(v.amount)} + VAT) was paid on ${fdl(day)}, but it is still waiting for approval. Approve it, then mark it as paid.`, true, '/approvals');
+      this.cxTell(po, `${cn} confirmed invoice ${v.inv_no} (${gbp(v.amount)} ${vatText(v)}) was paid on ${fdl(day)}. It is now marked as paid.`, false, '/approvals');
+    } else this.cxTell(po, `${cn} says invoice ${v.inv_no} (${gbp(v.amount)} ${vatText(v)}) was paid on ${fdl(day)}, but it is still waiting for approval. Approve it, then mark it as paid.`, true, '/approvals');
     this.save('invoices');
     return { id: v.id, status: v.status, paid_on: v.paid_on, cx_received_on: v.cx_received_on };
   },

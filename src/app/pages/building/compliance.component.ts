@@ -23,7 +23,7 @@ export function compStatus(c: ComplianceItem): [string, '' | 'danger' | 'warning
   template: `
   <div class="card-pad">
     <div class="row-head"><h2>Compliance register</h2>
-      <div class="actions" style="margin:0"><app-period />@if (bad()) { <span class="pill danger">{{ bad() }} to fix</span> }<ion-button fill="outline" size="small" (click)="pdf()">Download PDF</ion-button><ion-button fill="outline" size="small" (click)="xlsx()">Excel</ion-button></div>
+      <div class="actions" style="margin:0"><app-period />@if (bad()) { <span class="pill danger">{{ bad() }} to fix</span> }<ion-button class="vw" fill="outline" size="small" (click)="pdf()">Download PDF</ion-button><ion-button class="vw" fill="outline" size="small" (click)="xlsx()">Excel</ion-button></div>
     </div>
     <ion-list lines="full">
       @for (c of sorted(); track c.id) {

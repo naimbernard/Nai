@@ -7,6 +7,7 @@ import { Session } from '../../core/session';
 import { styledExcel } from '../../shared/excel';
 import { fmtDate, today } from '../../shared/format';
 import { fileSafe } from '../../shared/pdf';
+import { yearEndPdf } from '../../shared/year-end-pdf';
 import { serial } from '../../shared/fresh';
 import { Ui } from '../../shared/ui';
 
@@ -49,7 +50,7 @@ const addDays = (d: string, n: number) => { const x = new Date(d + 'T00:00:00Z')
           @if (moved()) { <p class="small"><b>The figures have changed since the accounts were certified.</b> The table shows the certified figures. Record the certified accounts again before issuing the balancing.</p> }
         </div>
       }
-      <div class="actions"><ion-button size="small" fill="outline" (click)="pack()" [disabled]="busy()">Download accounts pack, Excel</ion-button></div>
+      <div class="actions"><ion-button class="vw" size="small" (click)="pdf()" [disabled]="busy()">{{ rec() && !moved() ? 'Year end accounts, PDF' : 'Year end accounts, draft PDF' }}</ion-button><ion-button class="vw" size="small" fill="outline" (click)="pack()" [disabled]="busy()">Download accounts pack, Excel</ion-button></div>
 
       @if (rec(); as R) {
         <p class="small"><b>Certified</b> by {{ R.accountant }} on {{ fmtDate(R.certified_on) }}.@if (R.status === 'Balancing issued') { Balancing charges and credits issued {{ fmtDate(R.issued_at!) }}. }</p>
@@ -79,7 +80,7 @@ const addDays = (d: string, n: number) => { const x = new Date(d + 'T00:00:00Z')
             <tr><td>{{ x.unit }}</td><td>{{ x.code }}</td><td>{{ x.leaseholder }}</td><td class="small">{{ x.lines.length > 3 ? x.lines.length + ' schedules' : lineText(x.lines) }}</td><td class="n" [class.cr]="x.amount < 0">{{ x.amount < 0 ? 'Credit ' + gbp(-x.amount) : gbp(x.amount) }}</td></tr>
           }</tbody>
         </table></div>
-        @if (F.flats.length > show()) { <ion-button size="small" fill="clear" (click)="show.set(show() + 200)">Show more ({{ F.flats.length - show() }} left)</ion-button> }
+        @if (F.flats.length > show()) { <ion-button class="vw" size="small" fill="clear" (click)="show.set(show() + 200)">Show more ({{ F.flats.length - show() }} left)</ion-button> }
       }
     } @else { <p class="small">No figures for that year.</p> }
   </div>`,
@@ -106,7 +107,7 @@ export class YearEndComponent {
   /** V21: whether the year agrees with the ledger, and whether it moved since it was certified. */
   readonly chk = signal<YearEndCheck | null>(null); readonly moved = signal(false);
   ye = ''; accountant = ''; certOn = today(); issued = today(); due = addDays(today(), 30);
-  readonly canEdit = computed(() => this.session.staff());
+  readonly canEdit = this.session.canEdit;
   readonly years = computed(() => {
     const cur = yearEndOf(today(), yeMonth(this.b()));
     return [...new Set([cur, ...this.lines().filter(l => l.building_id === this.b().id).map(l => l.year_end)])].filter(y => y <= cur).sort().reverse();
@@ -141,6 +142,17 @@ export class YearEndComponent {
     if (!await this.ui.sure('Issue the year end balancing?', [['Building', this.b().name], ['Year', `to ${fmtDate(this.ye)}`], ['Balancing charges', `${this.charges().length}, ${gbp(this.chgTotal())}`], ['Credits', `${this.credits().length}, ${gbp(this.crTotal())}`], ['Date of demand', fmtDate(this.issued)], ['Payment due', fmtDate(this.due)], ['Then', 'Each is added to or taken off the flat\'s balance and shows under Demands. It can only be done once for the year.']], 'Yes, issue it')) return;
     this.busy.set(true);
     try { if (await this.ui.run(() => this.api.issueBalancing(this.b().id, this.ye, this.issued, this.due), 'Balancing issued')) { await this.load(); this.changed.emit(); } } finally { this.busy.set(false); }
+  }
+  /** V22: the finished accounts, with last year beside this year. */
+  async pdf() {
+    const F = this.f(); if (!F) return; this.busy.set(true);
+    try {
+      await this.ui.run(async () => {
+        const b = this.b(), ye = this.ye, from = yearStartOf(ye), prevYe = addDays(from, -1), of = (y: string) => this.lines().filter(l => l.building_id === b.id && l.year_end === y);
+        const [T, P, S, bank] = await Promise.all([this.api.ledgerTrial(b.id, from, ye), this.api.ledgerTrial(b.id, yearStartOf(prevYe), prevYe).catch(() => []), this.api.schedules(b.id).catch(() => []), this.api.bankAccount(b.id).catch(() => null)]);
+        await yearEndPdf({ b, ye, from, prevYe, F, lines: of(ye), prev: of(prevYe), schedules: S, T, P, C: this.chk(), rec: this.rec(), bank, moved: this.moved() }, this.session.label()); return true;
+      });
+    } finally { this.busy.set(false); }
   }
   /** Everything the accountant and auditor ask for, for the year: income and expenditure, balancing per flat, demands, receipts and the audit trail. */
   async pack() {

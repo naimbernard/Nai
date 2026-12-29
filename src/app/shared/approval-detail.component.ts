@@ -1,7 +1,7 @@
 import { Component, inject, Input } from '@angular/core';
 import { IonButton, IonButtons, IonContent, IonHeader, IonToolbar, ModalController } from '@ionic/angular';
 import { DataApi } from '../core/api';
-import { Building, Contractor, Invoice, invParts, LIMIT, Profile, PurchaseOrder } from '../core/models';
+import { vatText, Building, Contractor, Invoice, invParts, LIMIT, Profile, PurchaseOrder } from '../core/models';
 import { Session } from '../core/session';
 import { Decisions } from './decisions';
 import { styledExcel } from './excel';
@@ -39,7 +39,7 @@ interface Line { d: string; qty: number; price: number; total: number; }
       @if (poInv.length) {
         <h3>Invoices against this order</h3>
         @for (v of poInv; track v.id) {
-          <div class="ivr"><div><b>{{ v.inv_no || 'No number' }}</b> · {{ m2(+v.amount) }} + VAT · {{ fmtDate(v.date) }}<div class="small muted">{{ v.status }}{{ v.paid_on ? ' on ' + fmtDate(v.paid_on) : '' }}{{ v.reason ? ' · ' + v.reason : '' }}</div></div>
+          <div class="ivr"><div><b>{{ v.inv_no || 'No number' }}</b> · {{ m2(+v.amount) }} {{ vatText(v) }} · {{ fmtDate(v.date) }}<div class="small muted">{{ v.status }}{{ v.paid_on ? ' on ' + fmtDate(v.paid_on) : '' }}{{ v.reason ? ' · ' + v.reason : '' }}</div></div>
             @if (v.file_name) { <ion-button size="small" fill="outline" (click)="openInv(v)">Open {{ v.file_name }}</ion-button> }</div>
         }
       }
@@ -98,6 +98,7 @@ export class ApprovalDetailComponent {
   who(id: string | null | undefined) { const p = this.people.find(x => x.id === id); return p ? `${p.short_name} (${p.title})` : 'someone'; }
   con(id: string | null) { return this.contractors.find(c => c.id === id)?.name ?? 'Contractor'; }
   stamp(iso: string) { return new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }); }
+  readonly vatText = vatText;
   waited(iso: string) { const d = Math.floor((Date.parse(today() + 'T12:00:00Z') - Date.parse(iso)) / 864e5); return d <= 0 ? 'Since today' : d === 1 ? '1 day' : d + ' days'; }
   private poLines(p: PurchaseOrder): Line[] { const L = p.lines?.length ? p.lines : [{ d: p.scope, qty: 1, price: +p.amount }]; return L.map(l => ({ d: String(l.d ?? ''), qty: +l.qty || 0, price: +l.price || 0, total: Math.round((+l.qty || 0) * (+l.price || 0) * 100) / 100 })); }
   get lines(): Line[] {
@@ -107,7 +108,7 @@ export class ApprovalDetailComponent {
     return invParts(v).map(x => ({ d: `${v.description || x.heading}${invParts(v).length > 1 ? ' · ' + x.heading + (x.schedule ? ', ' + x.schedule : '') : ''}`, qty: 1, price: x.amount, total: x.amount }));
   }
   get totals(): [string, number][] {
-    if (this.inv) return [['Invoice total', +this.inv.amount]];
+    if (this.inv) { const v = this.inv; return v.vat == null || !+v.vat ? [['Invoice total', +v.amount]] : [['Before VAT', Math.round((+v.amount - +v.vat) * 100) / 100], ['VAT', +v.vat], ['Invoice total', +v.amount]]; }
     const net = this.lines.reduce((a, l) => a + l.total, 0), vat = Math.round(net * 20) / 100; return [['Subtotal', net], ['VAT at 20%', vat], ['Total', net + vat]];
   }
   get facts(): [string, string, boolean?][] {
@@ -121,9 +122,9 @@ export class ApprovalDetailComponent {
       ...((o as any).cx_visit ? [['Visit booked', this.stamp((o as any).cx_visit)] as [string, string]] : []),
       ...((o as any).cx_signoff ? [['Signed off on site', `${(o as any).cx_signoff.name}, ${this.stamp((o as any).cx_signoff.at)}${(o as any).cx_signoff.note ? ': ' + (o as any).cx_signoff.note : ''}`] as [string, string]] : []),
       ...(o.cx_closed ? [['Job done', this.stamp(o.cx_closed)] as [string, string]] : []),
-      ...(this.poInv.length ? [['Invoiced', `${this.poInv.length} invoice${this.poInv.length > 1 ? 's' : ''}, ${m2(this.poInv.reduce((a, v) => a + +v.amount, 0))} + VAT`] as [string, string]] : [])]; }
+      ...(this.poInv.length ? [['Invoiced', `${this.poInv.length} invoice${this.poInv.length > 1 ? 's' : ''}, ${m2(this.poInv.reduce((a, v) => a + +v.amount, 0))} ${vatText(this.poInv.find(v => v.vat == null) ?? { vat: this.poInv.reduce((a, v) => a + +(v.vat ?? 0), 0) })}`] as [string, string]] : [])]; }
     const v = this.inv!, p = this.order, P = invParts(v);
-    return [['Supplier', v.supplier], ['Invoice number', v.inv_no || 'No number'], ['Status', v.status], ['Amount', m2(+v.amount)], ['Building', b],
+    return [['Supplier', v.supplier], ['Invoice number', v.inv_no || 'No number'], ['Status', v.status], ['Amount', m2(+v.amount)], ['VAT', v.vat == null ? 'Not stated: check the invoice' : +v.vat ? `${m2(+v.vat)}, in the amount above` : 'None'], ['Building', b],
       [P.length > 1 ? 'Split' : 'Budget heading', P.map(x => `${x.heading}${x.schedule ? ' (' + x.schedule + ')' : ''}${P.length > 1 ? ' ' + m2(x.amount) : ''}`).join('; ')],
       ['Description', v.description ?? ''], ['Invoice date', fmtDate(v.date)],
       ['Against works order', p ? `${p.ref}${p.retro ? ' (raised retrospectively)' : ''}, ${p.scope} (${m2(+p.amount)} + VAT)` : 'No works order: amend it to link one or raise one retrospectively', !p],

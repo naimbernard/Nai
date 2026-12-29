@@ -1,6 +1,6 @@
 import { DraftTask } from '../shared/survey';
 import { emailDraft } from '../shared/email-draft';
-import { LedgerEntry, LedgerStatus, TrialRow, GroundRentRow, UnitFunds, Fund, CommercialLease, YearEndFigures, YearEndAccount, YearEndCheck, Demand, DemandRow, DemandSettings, Apportionment, ChargeLine, Frequency, Schedule, Activity, BankAccount, Building, Client, Contractor, Email, Notice, NoticeRead, StaffLink, BudgetLine, BuildingFacts, NewTask, Profile, Table, Task, TaskFile, TaskNote, TaskStep, Unit , AccFigs, AccountsVersion, Spend, LedgerCheck, Complaint, ResidentReport, Poll } from './models';
+import { LedgerEntry, LedgerStatus, TrialRow, GroundRentRow, UnitFunds, Fund, CommercialLease, YearEndFigures, YearEndAccount, YearEndCheck, Adjustment, ContractorBank, PaymentRun, Demand, DemandRow, DemandSettings, Apportionment, ChargeLine, Frequency, Schedule, Activity, BankAccount, Building, Client, Contractor, Email, Notice, NoticeRead, StaffLink, BudgetLine, BuildingFacts, NewTask, Profile, Table, Task, TaskFile, TaskNote, TaskStep, Unit , AccFigs, AccountsVersion, Spend, LedgerCheck, Complaint, ResidentReport, Poll } from './models';
 
 /** Everything the app reads or writes goes through this. Two versions: the real Supabase one and an in memory demo. */
 export abstract class DataApi {
@@ -157,7 +157,20 @@ export abstract class DataApi {
   /** V21: whether the year agrees with the ledger, a cost that belongs to a finished year, and accountant access. */
   abstract yearEndCheck(buildingId: string, yearEnd: string): Promise<YearEndCheck | null>;
   abstract ledgerAccrual(buildingId: string, yearEnd: string, kind: 'Accrual' | 'Prepayment', heading: string, schedule: string | null, amount: number, memo: string): Promise<void>;
-  abstract setAccountant(profileId: string, yes: boolean): Promise<void>;
+  abstract setFinance(profileId: string, kind: 'accountant' | 'auditor' | null): Promise<void>;
+  /** V21.1: credit notes, refunds and write offs; supplier bank details; payment runs. */
+  abstract adjustments(buildingId: string): Promise<Adjustment[]>;
+  abstract adjustRaise(unitId: string, kind: Adjustment['kind'], amount: number, why: string, demandId: string | null): Promise<string>;
+  abstract adjustDecide(id: string, yes: boolean, why?: string): Promise<void>;
+  abstract adjustReverse(id: string, why: string): Promise<void>;
+  abstract contractorBank(): Promise<ContractorBank[]>;
+  abstract setContractorBank(contractorId: string, name: string, sort: string, no: string): Promise<void>;
+  abstract checkContractorBank(contractorId: string, how: string): Promise<void>;
+  abstract paymentRuns(buildingId: string): Promise<PaymentRun[]>;
+  abstract runCreate(buildingId: string, invoiceIds: string[], payOn: string): Promise<string>;
+  abstract runDecide(id: string, yes: boolean, why?: string): Promise<void>;
+  abstract runPaid(id: string, on: string): Promise<void>;
+  abstract runCancel(id: string, why: string): Promise<void>;
   abstract yearEndAccounts(buildingId: string): Promise<YearEndAccount[]>;
   abstract certifyYearEnd(buildingId: string, yearEnd: string, accountant: string, certified: string): Promise<void>;
   abstract issueBalancing(buildingId: string, yearEnd: string, issued: string, due: string): Promise<{ issued: number; charged: number; credited: number }>;
@@ -178,7 +191,7 @@ export abstract class DataApi {
   abstract cxPaid(invoiceId: string, paidOn?: string | null): Promise<any>;
   abstract cxSeen(): Promise<void>;
   abstract cxProgress(orderId: string, status: string, note: string, pct: number | string): Promise<any>;
-  abstract cxInvoice(orderId: string, f: { inv_no: string; date: string; amount: number | string; note?: string; file_name: string; file_data?: string | null; file?: File | null }): Promise<any>;
+  abstract cxInvoice(orderId: string, f: { inv_no: string; date: string; amount: number | string; vat?: number | null; note?: string; file_name: string; file_data?: string | null; file?: File | null }): Promise<any>;
   abstract cxMsg(body: string): Promise<any>;
   abstract cxWorkers(list: any[], contact?: any): Promise<Contractor>;
   /** V17: the contractor job flow. */

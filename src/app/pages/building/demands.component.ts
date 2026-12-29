@@ -48,7 +48,7 @@ const addDays = (d: string, n: number) => { const x = new Date(d + 'T00:00:00Z')
         </ion-select>
         <ion-input fill="outline" type="date" label="Date of demand" labelPlacement="stacked" [(ngModel)]="issued" (ionChange)="preview.set(null)" />
         <ion-input fill="outline" type="date" label="Payment due" labelPlacement="stacked" [(ngModel)]="due" (ionChange)="preview.set(null)" />
-        <ion-button (click)="load()" [disabled]="busy()">Preview</ion-button>
+        <ion-button class="vw" (click)="load()" [disabled]="busy()">Preview</ion-button>
       </div>
       <p class="small muted">Year to {{ fmtDate(yearEnd()) }}. Each flat is demanded its share of each schedule for the quarter, as its lease schedules say.</p>
       @if (preview(); as P) {
@@ -64,7 +64,7 @@ const addDays = (d: string, n: number) => { const x = new Date(d + 'T00:00:00Z')
               <tr [class.done]="r.done"><td>{{ r.unit }}</td><td>{{ r.unit_code }}</td><td>{{ r.leaseholder }}</td><td class="small">{{ lineText(r) }}</td><td class="n">{{ gbp(r.amount) }}</td><td>{{ r.done ? 'Issued' : (r.use === 'Commercial' ? 'Commercial' : '') }}</td></tr>
             }</tbody>
           </table></div>
-          @if (P.length > show()) { <ion-button size="small" fill="clear" (click)="show.set(show() + 200)">Show more ({{ P.length - show() }} left)</ion-button> }
+          @if (P.length > show()) { <ion-button class="vw" size="small" fill="clear" (click)="show.set(show() + 200)">Show more ({{ P.length - show() }} left)</ion-button> }
           @if (todo().length) { <div class="actions"><ion-button (click)="issue()" [disabled]="busy()">Issue {{ todo().length }} demand{{ todo().length === 1 ? '' : 's' }}</ion-button></div> }
           @else { <p class="small">Every flat already has its demand for this quarter.</p> }
         } @else { <p class="small">No flat has a charge this quarter. Check the schedules and lease schedules above.</p> }
@@ -80,7 +80,7 @@ const addDays = (d: string, n: number) => { const x = new Date(d + 'T00:00:00Z')
         <ion-input fill="outline" type="date" label="Period to" labelPlacement="stacked" [(ngModel)]="grTo" (ionChange)="grRows.set(null)" />
         <ion-input fill="outline" type="date" label="Date of notice" labelPlacement="stacked" [(ngModel)]="grIssued" (ionChange)="grDue = addDays(grIssued, 30); grRows.set(null)" />
         <ion-input fill="outline" type="date" label="Date due" labelPlacement="stacked" [(ngModel)]="grDue" [min]="addDays(grIssued, 30)" [max]="addDays(grIssued, 60)" />
-        <ion-button (click)="grLoad()" [disabled]="busy()">Preview</ion-button>
+        <ion-button class="vw" (click)="grLoad()" [disabled]="busy()">Preview</ion-button>
       </div>
       <p class="small muted">The date due must be 30 to 60 days after the notice. Each flat with a ground rent in its lease is charged for the period: whole months as twelfths of the yearly rent. Ground rent is kept in its own fund in the ledger.</p>
       @if (grRows(); as G) {
@@ -107,7 +107,7 @@ const addDays = (d: string, n: number) => { const x = new Date(d + 'T00:00:00Z')
         <div class="grp">
           <div class="row-head"><b>{{ g.label }}</b>
             <div class="actions" style="margin:0">
-              <ion-button size="small" fill="outline" (click)="pdf(g.list)">PDF ({{ g.live.length }})</ion-button>
+              <ion-button class="vw" size="small" fill="outline" (click)="pdf(g.list)">PDF ({{ g.live.length }})</ion-button>
               @if (canEdit()) { <ion-button size="small" fill="outline" (click)="email(g.live)" [disabled]="busy()">Email to leaseholders</ion-button> }
             </div></div>
           <p class="small muted">{{ g.live.length }} issued, {{ gbp(g.total) }}@if (g.cancelled) { · {{ g.cancelled }} cancelled }@if (g.emailed) { · {{ g.emailed }} emailed }</p>
@@ -116,7 +116,7 @@ const addDays = (d: string, n: number) => { const x = new Date(d + 'T00:00:00Z')
             <tbody>@for (d of g.list.slice(0, 50); track d.id) {
               <tr [class.cancelled]="d.status === 'Cancelled'"><td>{{ d.ref }}</td><td>{{ unitOf(d)?.unit }}</td><td>{{ fmtDate(d.issue_date) }}</td><td>{{ fmtDate(d.due_date) }}</td><td class="n">{{ gbp(d.amount) }}</td>
                 <td>@if (d.status === 'Cancelled') { <span class="pill">Cancelled</span> <span class="small">{{ d.cancelled_reason }}</span> } @else { <span class="pill success">Issued</span> }@if (d.emailed_at) { <span class="small muted"> · emailed</span> }</td>
-                <td class="acts"><ion-button size="small" fill="clear" (click)="pdf([d])">PDF</ion-button>@if (canEdit() && d.status === 'Issued') { <ion-button size="small" fill="clear" color="danger" (click)="cancel(d)">Cancel</ion-button> }</td></tr>
+                <td class="acts"><ion-button class="vw" size="small" fill="clear" (click)="pdf([d])">PDF</ion-button>@if (canEdit() && d.status === 'Issued') { <ion-button size="small" fill="clear" color="danger" (click)="cancel(d)">Cancel</ion-button> }</td></tr>
             }</tbody>
           </table></div>
           @if (g.list.length > 50) { <p class="small muted">Showing 50 of {{ g.list.length }}. The PDF has them all.</p> }

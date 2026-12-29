@@ -56,12 +56,12 @@ import { TaOption, TypeaheadComponent } from '../../shared/typeahead.component';
       } @else {
         @for (p of fp(); track p.id) {
           <div class="card-pad" [class.gap]="!mine(p).length && !p.sees_all">
-            <div class="row-head"><div><b>{{ p.full_name }}</b> · {{ p.title }}@if (p.away) { <span class="pill warning">Away</span> }@if (p.finance) { <span class="pill success">Accountant</span> }@if (p.sees_all) { <span class="pill">Sees every building</span> }<br>
+            <div class="row-head"><div><b>{{ p.full_name }}</b> · {{ p.title }}@if (p.away) { <span class="pill warning">Away</span> }@if (p.finance) { <span class="pill success">{{ p.finance === 'auditor' ? 'Auditor, view only' : 'Accountant' }}</span> }@if (p.sees_all) { <span class="pill">Sees every building</span> }<br>
               <span class="small muted">{{ mine(p).length }} buildings · {{ units(p) }} units · {{ openBy(p.id) }} open works{{ openBy(p.id) >= 5 ? ' · busy' : '' }}</span></div>
               <div class="actions" style="margin:0">
                 <ion-select interface="popover" placeholder="Position" [value]="p.title" (ionChange)="setTitle(p, $event.detail.value)" aria-label="Position" style="max-width:200px">@for (x of positions; track x) { <ion-select-option [value]="x">{{ x }}</ion-select-option> }</ion-select>
                 <ion-button size="small" fill="outline" (click)="toggleAway(p)">{{ p.away ? 'Back from leave' : 'Mark away' }}</ion-button>
-                @if (ceo() && (p.role === 'kcm' || p.role === 'staff')) { <ion-button size="small" fill="outline" (click)="accountant(p)">{{ p.finance ? 'End accountant access' : 'Give accountant access' }}</ion-button> }
+                @if (ceo() && (p.role === 'kcm' || p.role === 'staff')) { <ion-select interface="popover" [value]="p.finance ?? 'none'" (ionChange)="setFinance(p, $event.detail.value)" aria-label="Accounts access" style="max-width:230px"><ion-select-option value="none">Normal access</ion-select-option><ion-select-option value="accountant">Accountant access</ion-select-option><ion-select-option value="auditor">Auditor, view only</ion-select-option></ion-select> }
               </div>
             </div>
             <div class="chips">
@@ -167,10 +167,11 @@ export class TeamPage implements OnInit, OnDestroy {
     if (ok) { await this.tell(to, `${this.session.label()} handed you ${L.length} buildings from ${p.short_name}`); await this.tell(p.id, `${this.session.label()} handed your buildings to ${t.short_name}`); this.load(); }
   }
   readonly ceo = computed(() => ['ceo', 'admin'].includes(this.session.me()?.role ?? ''));
-  async accountant(p: Profile) {
-    const yes = !p.finance;
-    if (!await this.ui.sure(yes ? 'Give accountant access?' : 'End accountant access?', [['Person', p.full_name], ['What it allows', 'Journals, accruals and prepayments, and closing a year, on every building'], ['What stays the same', 'Invoices over £5,000 still go to the CEO or a senior manager']], yes ? 'Yes, give access' : 'Yes, end it')) return;
-    if (await this.ui.run(() => this.api.setAccountant(p.id, yes).then(() => true), yes ? `${p.short_name} has accountant access` : 'Accountant access ended')) this.load();
+  async setFinance(p: Profile, v: string) {
+    const kind = v === 'none' ? null : v as 'accountant' | 'auditor'; if ((p.finance ?? null) === kind) return;
+    const what = kind === 'accountant' ? 'Journals, accruals, payment runs, approving credit notes and closing a year, on every building' : kind === 'auditor' ? `Reads and downloads the accounts of the buildings you put them on. Changes nothing, and sees no residents' details, emails or works` : 'Back to normal staff access';
+    if (!await this.ui.sure(kind === 'accountant' ? 'Give accountant access?' : kind === 'auditor' ? 'Make this a view only auditor?' : `End ${p.finance} access?`, [['Person', p.full_name], ['What it means', what], ...(kind === 'accountant' ? [['What stays the same', 'Anything over £5,000 still goes to the CEO or a senior manager'] as [string, string]] : [])], 'Yes, change it')) { this.load(); return; }
+    await this.ui.run(() => this.api.setFinance(p.id, kind).then(() => true), kind ? `${p.short_name} has ${kind} access` : `${p.short_name} has normal access`); this.load();
   }
   async setTitle(p: Profile, title: string) { if (title && title !== p.title && await this.ui.run(() => this.api.updateProfile(p.id, { title, role: title === 'Key Client Manager' ? 'kcm' : title === 'Senior Manager' ? 'senior' : p.role === 'kcm' || p.role === 'senior' ? 'staff' : p.role }), `${p.short_name} is now ${title}`)) this.load(); }
   async toggleAway(p: Profile) {

@@ -1,6 +1,6 @@
 // @ts-nocheck
 /* V17: the demo side of the contractor job flow, with the same rules as the database (migration 0026). */
-import { isStaff } from './models';
+import { isStaff, vatText } from './models';
 
 const day = (n) => { const d = new Date(Date.now() + n * 864e5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const fd = (d) => new Date(String(d).length <= 10 ? d + 'T12:00:00Z' : d).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -123,9 +123,9 @@ export const cx17 = {
   },
   cxInvoiceNews(v) {
     if (!v?.from_contractor || !v.contractor_id) return;
-    const msg = v.status === 'Approved' ? `Invoice ${v.inv_no} for ${gbp(v.amount)} + VAT was approved. Payment follows.`
+    const msg = v.status === 'Approved' ? `Invoice ${v.inv_no} for ${gbp(v.amount)} ${vatText(v)} was approved. Payment follows.`
       : v.status === 'Rejected' ? `Invoice ${v.inv_no} was not approved: ${v.reason ?? 'no reason given'}. Message JFM if you have questions.`
-      : v.status === 'Paid' ? `Invoice ${v.inv_no} for ${gbp(v.amount)} + VAT was paid${v.paid_on ? ' on ' + fd(v.paid_on) : ''}.` : `Invoice ${v.inv_no} is now: ${v.status}.`;
+      : v.status === 'Paid' ? `Invoice ${v.inv_no} for ${gbp(v.amount)} ${vatText(v)} was paid${v.paid_on ? ' on ' + fd(v.paid_on) : ''}.` : `Invoice ${v.inv_no} is now: ${v.status}.`;
     this.cxTellCon(v.contractor_id, msg, v.status === 'Rejected');
   },
   cxFileData(path) {

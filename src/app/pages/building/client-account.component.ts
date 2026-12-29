@@ -3,7 +3,8 @@ import { Component, computed, effect, inject, input, OnDestroy, signal } from '@
 import { FormsModule } from '@angular/forms';
 import { IonButton, IonInput, IonItem, IonLabel, IonList, IonSelect, IonSelectOption } from '@ionic/angular';
 import { DataApi } from '../../core/api';
-import { BankAccount, BankTx, Building, BudgetLine, Invoice, ManualPayment, Profile, Reconciliation, Unit } from '../../core/models';
+import { PaymentRunsComponent } from './payment-runs.component';
+import { Adjustment, PaymentRun, BankAccount, BankTx, Building, BudgetLine, Invoice, ManualPayment, Profile, Reconciliation, Unit } from '../../core/models';
 import { Session } from '../../core/session';
 import { Line, matchLine, parseBank, payRef, sampleStatement } from '../../shared/bank';
 import { styledExcel } from '../../shared/excel';
@@ -17,7 +18,7 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 /** Client account: the building's own client money account, bank import and matching, cheques and cash by hand, reconciliation, audit pack. */
 @Component({
   selector: 'app-client-account',
-  imports: [FormsModule, IonButton, IonInput, IonList, IonItem, IonLabel, IonSelect, IonSelectOption],
+  imports: [FormsModule, IonButton, IonInput, IonList, IonItem, IonLabel, IonSelect, IonSelectOption, PaymentRunsComponent],
   template: `
   <div class="card-pad">
     <div class="row-head"><h2>Client money account</h2><ion-button size="small" fill="outline" (click)="editAcc()">{{ accForm() ? 'Cancel' : 'Edit details' }}</ion-button></div>
@@ -32,7 +33,7 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
       <p><b>{{ a.bank }}</b> · {{ a.account_name }} · sort code {{ a.sort_code }} · account {{ a.account_no }}</p>
       <p class="muted small">Opening balance {{ m2(+a.opening_balance) }} on {{ fmtDate(a.opening_date) }}. Platform balance today {{ m2(platform(today())) }}.</p>
     } @else { <p class="muted">No account details yet.</p> }
-    <div class="actions"><ion-button size="small" fill="outline" (click)="refs()">Payment references, Excel</ion-button><ion-button size="small" fill="outline" (click)="audit()">Audit pack, Excel</ion-button></div>
+    <div class="actions"><ion-button class="vw" size="small" fill="outline" (click)="refs()">Payment references, Excel</ion-button><ion-button class="vw" size="small" fill="outline" (click)="audit()">Audit pack, Excel</ion-button></div>
   </div>
 
   <div class="card-pad">
@@ -66,6 +67,8 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
     }
   </div>
 
+  <app-payment-runs [b]="b()" [invoices]="invoices()" [people]="people()" (changed)="load()" />
+
   <div class="card-pad">
     <div class="row-head"><h2>Bank statement</h2>
       <div class="actions" style="margin:0"><label class="pick">Import CSV statement<input type="file" accept=".csv,text/csv" (change)="importFile($event)"></label><ion-button size="small" fill="outline" (click)="sample()">Load sample statement</ion-button></div>
@@ -80,7 +83,9 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
             @if (+t.amount > 0) {
               <ion-select interface="popover" placeholder="Match to flat" (ionChange)="matchTo(t, $event.detail.value)" aria-label="Match to flat">@for (u of units(); track u.id) { <ion-select-option [value]="u.id">Flat {{ u.unit }}, {{ u.leaseholder }}</ion-select-option> }</ion-select>
               <ion-button size="small" fill="clear" (click)="mark(t, 'Not leaseholder')">Not a leaseholder</ion-button>
-            } @else { <ion-button size="small" fill="clear" (click)="mark(t, 'Bank charge')">Bank charge</ion-button><ion-button size="small" fill="clear" (click)="mark(t, 'Not leaseholder')">Other payment out</ion-button> }
+            } @else {
+              @if (outs(t).length) { <ion-select interface="popover" placeholder="Match to payment" (ionChange)="matchOut(t, $event.detail.value)" aria-label="Match to payment">@for (o of outs(t); track o.k) { <ion-select-option [value]="o.k">{{ o.l }}</ion-select-option> }</ion-select> }
+              <ion-button size="small" fill="clear" (click)="mark(t, 'Bank charge')">Bank charge</ion-button><ion-button size="small" fill="clear" (click)="mark(t, 'Not leaseholder')">Other payment out</ion-button> }
           </div>
         </div>
       }
@@ -90,7 +95,7 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
       @for (t of lines(); track t.id) {
         <ion-item><ion-label class="ion-text-wrap"><h3 [class.out]="+t.amount < 0">{{ m2(+t.amount) }} · {{ t.description }}</h3>
           <p>{{ fmtDate(t.date) }}@if (t.unit_id) { · Flat {{ flat(t.unit_id) }} }@if (t.how) { · {{ t.how }} }@if (t.matched_by) { · by {{ name(t.matched_by) }} }</p></ion-label>
-          <div slot="end" class="actions" style="margin:0"><span [class]="'pill ' + tone(t)">{{ t.status }}</span>@if (t.status === 'Matched' && t.unit_id && !t.manual_id) { <ion-button size="small" fill="clear" (click)="undo(t)">Undo</ion-button> }</div></ion-item>
+          <div slot="end" class="actions" style="margin:0"><span [class]="'pill ' + tone(t)">{{ t.status }}</span>@if (t.status === 'Matched' && !t.manual_id && (t.unit_id || t.adj_id || t.run_id || t.invoice_id)) { <ion-button size="small" fill="clear" (click)="undo(t)">Undo</ion-button> }</div></ion-item>
       } @empty { <ion-item><ion-label class="muted">Nothing imported yet. Export a CSV from online banking, or load the sample statement.</ion-label></ion-item> }
     </ion-list>
   </div>
@@ -146,6 +151,7 @@ export class ClientAccountComponent implements OnDestroy {
   readonly m2 = m2; readonly fmtDate = fmtDate; readonly today = today; readonly when = when; readonly abs = Math.abs;
   readonly acc = signal<BankAccount | null>(null);
   readonly tx = signal<BankTx[]>([]); readonly manual = signal<ManualPayment[]>([]); readonly recsAll = signal<Reconciliation[]>([]); readonly invoices = signal<Invoice[]>([]);
+  readonly runs = signal<PaymentRun[]>([]); readonly refunds = signal<Adjustment[]>([]);
   readonly accForm = signal<BankAccount | null>(null); readonly mForm = signal<any>(null);
   readonly recDate = signal(''); readonly recBank = signal<string>('');
   readonly me = computed(() => this.session.me()?.id);
@@ -170,12 +176,13 @@ export class ClientAccountComponent implements OnDestroy {
     }
     return { open, inn, out, plat, bank, diff, words, why };
   });
-  private off = this.api.onChange(t => { if (['bank_accounts', 'bank_tx', 'manual_payments', 'reconciliations', 'invoices', 'all'].includes(t)) this.load(); });
+  private off = this.api.onChange(t => { if (['bank_accounts', 'bank_tx', 'manual_payments', 'reconciliations', 'invoices', 'payment_runs', 'adjustments', 'all'].includes(t)) this.load(); });
   constructor() { effect(() => { this.b(); this.load(); }); }
   ngOnDestroy() { this.off(); }
   async load() {
     const id = this.b().id;
     const [a, t, m, r, v] = await Promise.all([this.api.bankAccount(id), this.api.list<BankTx>('bank_tx', id), this.api.list<ManualPayment>('manual_payments', id), this.api.list<Reconciliation>('reconciliations', id), this.api.list<Invoice>('invoices', id)]);
+    const [pr, aj] = await Promise.all([this.api.paymentRuns(id).catch(() => []), this.api.adjustments(id).catch(() => [])]); this.runs.set(pr); this.refunds.set(aj);
     this.acc.set(a); this.tx.set(t); this.manual.set(m.sort((x, z) => z.entered_at.localeCompare(x.entered_at))); this.recsAll.set(r); this.invoices.set(v);
   }
   platform(d: string) { return r2(+(this.acc()?.opening_balance ?? 0) + this.tx().filter(t => t.date <= d).reduce((s, t) => s + +t.amount, 0)); }
@@ -209,10 +216,10 @@ export class ClientAccountComponent implements OnDestroy {
     if (fresh.some(x => x.l.date > today())) return this.ui.say('The statement has lines dated in the future. Check the file.', true);
     const sum = fresh.reduce((n, x) => n + x.l.amount, 0);
     if (!await this.ui.sure('Import this statement?', [['File', file], ['New lines', String(fresh.length)], ['Net total', m2(r2(sum))], ['Dates', `${fmtDate(fresh.map(x => x.l.date).sort()[0])} to ${fmtDate(fresh.map(x => x.l.date).sort().at(-1)!)}`]], 'Yes, import')) return;
-    const taken = new Set<string>(), batch = crypto.randomUUID(); let auto = 0, inv = 0, sug = 0, rev = 0;
+    const taken = new Set<string>(this.usedOut()), batch = crypto.randomUUID(); let auto = 0, inv = 0, sug = 0, rev = 0;
     const ok = await this.ui.run(async () => {
       for (const { l, f } of fresh) {
-        const m = matchLine(l, this.b(), this.units(), this.invoices(), this.manual(), taken);
+        const m = matchLine(l, this.b(), this.units(), this.invoices(), this.manual(), taken, this.runs(), this.refunds());
         if (m.status === 'Matched') { if (m.invoice_id) inv++; else auto++; } else if (m.status === 'Suggested') sug++; else if (m.status === 'Needs review') rev++;
         await this.api.insert<BankTx>('bank_tx', { building_id: this.b().id, date: l.date, description: l.desc.slice(0, 300), amount: l.amount, fingerprint: f, batch, file_name: file, ...m });
       }
@@ -232,8 +239,25 @@ export class ClientAccountComponent implements OnDestroy {
     if (!await this.ui.sure('Mark as ' + status.toLowerCase() + '?', [['Line', `${m2(+t.amount)} on ${fmtDate(t.date)}, ${t.description}`], ['What happens', 'It is not counted against any flat']], 'Yes, mark it')) return;
     if (await this.ui.run(() => this.api.update<BankTx>('bank_tx', t.id, { status, unit_id: null, how: status }), 'Marked: ' + status.toLowerCase())) this.load(); }
   async undo(t: BankTx) {
+    if (!t.unit_id) {
+      if (!await this.ui.sure('Undo this match?', [['Payment', `${m2(+t.amount)} on ${fmtDate(t.date)}`], ['Matched to', t.how ?? ''], ['What happens', 'The line returns to Needs review. The invoice, run or refund itself does not change.']], 'Yes, undo')) return;
+      if (await this.ui.run(() => this.api.update<BankTx>('bank_tx', t.id, { status: 'Needs review', invoice_id: null, adj_id: null, run_id: null, how: null }), 'Match undone')) this.load(); return;
+    }
     if (!await this.ui.sure('Undo this match?', [['Payment', `${m2(+t.amount)} on ${fmtDate(t.date)}`], ['Flat', 'Flat ' + this.flat(t.unit_id)], ['What happens', 'The flat balance goes back up and the line returns to Needs review']], 'Yes, undo')) return;
     if (await this.ui.run(() => this.api.update<BankTx>('bank_tx', t.id, { status: 'Needs review', unit_id: null, how: null }), 'Match undone')) this.load();
+  }
+  /** V21.1: what a payment out of this exact amount could be: a refund, a payment run or one supplier invoice. */
+  private usedOut = computed(() => new Set(this.tx().filter(t => t.status === 'Matched').flatMap(t => [t.invoice_id, t.adj_id, t.run_id, ...(t.run_id ? this.runs().find(p => p.id === t.run_id)?.items.map(i => i.invoice_id) ?? [] : [])]).filter((x): x is string => !!x)));
+  outs(t: BankTx) {
+    const same = (n: number) => Math.abs(+n + +t.amount) < 0.01, used = this.usedOut();
+    return [...this.runs().filter(p => p.status === 'Paid' && same(+p.total) && !used.has(p.id) && !p.items.some(i => used.has(i.invoice_id))).map(p => ({ k: 'run:' + p.id, l: `Payment run ${p.ref}` })),
+      ...this.refunds().filter(a => a.kind === 'Refund' && a.status === 'Approved' && same(+a.amount) && !used.has(a.id)).map(a => ({ k: 'adj:' + a.id, l: `Refund ${a.ref}, Flat ${this.flat(a.unit_id)}` })),
+      ...this.invoices().filter(v => ['Approved', 'Paid'].includes(v.status) && same(+v.amount) && !used.has(v.id)).map(v => ({ k: 'inv:' + v.id, l: `${v.supplier}, invoice ${v.inv_no || 'no number'}` }))];
+  }
+  async matchOut(t: BankTx, k: string) {
+    if (!k) return; const [kind, id] = [k.slice(0, 3), k.slice(4)], l = this.outs(t).find(o => o.k === k)?.l ?? '';
+    if (!await this.ui.sure('Match this payment?', [['Payment out', `${m2(-+t.amount)} on ${fmtDate(t.date)}`], ['Matched to', l]], 'Yes, match')) { this.load(); return; }
+    if (await this.ui.run(() => this.api.update<BankTx>('bank_tx', t.id, { status: 'Matched', unit_id: null, how: l, [kind === 'run' ? 'run_id' : kind === 'adj' ? 'adj_id' : 'invoice_id']: id }), 'Matched')) this.load();
   }
   dupOf(f: any) { return f.unit_id && f.amount ? this.manual().find(p => !p.reversed_at && p.unit_id === f.unit_id && Math.abs(+p.amount - +f.amount) < 0.01 && Math.abs(Date.parse(p.received) - Date.parse(f.received)) < 15 * 864e5) ?? null : null; }
   async saveManual() {
@@ -272,6 +296,8 @@ export class ClientAccountComponent implements OnDestroy {
       { name: 'Payments by hand', title: 'Payments entered by hand', head: ['Received', 'Flat', 'Amount', 'Method', 'Cheque', 'Entered by', 'Checked by', 'Cleared', 'Reversed', 'Reason'], money: [2],
         rows: this.manual().map(p => [p.received, this.flat(p.unit_id), +p.amount, p.method, p.cheque_no ?? '', this.name(p.entered_by), p.checked_by ? this.name(p.checked_by) : 'Not checked', p.bank_tx_id ? this.clearedOn(p) : 'Waiting for bank', p.reversed_at ? 'Reversed' : '', p.reversed_reason ?? '']) },
       { name: 'Leaseholder ledger', title: 'Leaseholder balances today', head: ['Flat', 'Account no.', 'Leaseholder', 'Reference', 'Phone', 'Email', 'Asked for Direct Debit', 'Balance'], money: [7], total: true, rows: this.units().map(u => [u.unit, u.unit_code ?? '', u.leaseholder, payRef(this.b(), u), u.details?.lh_phone ?? '', u.details?.lh_email ?? '', u.wants_dd ? 'Yes' : '', +u.balance]) },
+      { name: 'Payment runs', title: 'Supplier payment runs', head: ['Run', 'Status', 'Supplier', 'Invoice', 'Amount', 'Made by', 'Approved by', 'Paid on'], money: [4], rows: this.runs().flatMap(p => p.items.map(i => [p.ref, p.status, i.supplier, i.inv_no, +i.amount, this.name(p.created_by), p.decided_by ? this.name(p.decided_by) : '', p.paid_on ?? ''])) },
+      { name: 'Credits and write offs', title: 'Credit notes, refunds and write offs', head: ['Reference', 'Kind', 'Flat', 'Amount', 'Status', 'Why', 'Raised by', 'Decided by', 'Posted'], money: [3], rows: this.refunds().map(x => [x.ref, x.kind, this.flat(x.unit_id), +x.amount, x.status, x.reason, this.name(x.raised_by), x.decided_by ? this.name(x.decided_by) : '', x.posted_on ?? '']) },
       { name: 'Reconciliations', title: 'Bank reconciliations', head: ['Statement date', 'Bank', 'Platform', 'Difference', 'By', 'When'], money: [1, 2, 3], rows: this.recsAll().map(r => [r.statement_date, +r.bank_balance, +r.platform_balance, +r.difference, this.name(r.done_by), r.done_at.slice(0, 16).replace('T', ' ')]) },
     ]);
   }

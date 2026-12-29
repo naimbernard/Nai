@@ -13,7 +13,7 @@ const gbp = (n: number) => new Intl.NumberFormat('en-GB', { style: 'currency', c
 const r2 = (n: number) => Math.round(n * 100) / 100 || 0;
 /** The balance sheet lines, in order. Credit balances are shown as positive figures for liabilities and funds. */
 const SHEET: { code: string; label: string; credit?: boolean }[] = [
-  { code: '1000', label: 'Client bank account' }, { code: '1050', label: 'Payments received, not yet banked' }, { code: '1060', label: 'Supplier payments, not yet on the statement' },
+  { code: '1000', label: 'Client bank account' }, { code: '1050', label: 'Payments received, not yet banked' }, { code: '1060', label: 'Payments out, not yet on the statement' },
   { code: '1100', label: 'Owed by leaseholders' }, { code: '1150', label: 'Prepayments' }, { code: '2000', label: 'Owed to suppliers', credit: true }, { code: '2050', label: 'Accruals', credit: true }, { code: '2200', label: 'VAT on rent', credit: true }, { code: '2900', label: 'Bank lines to identify', credit: true },
 ];
 interface JLine { account: string; fund: Fund; heading: string; line: string; dr: number | null; cr: number | null; }
@@ -73,7 +73,7 @@ interface JLine { account: string; fund: Fund; heading: string; line: string; dr
     </div>
 
     <div class="actions">
-      <ion-button size="small" fill="outline" (click)="excel()" [disabled]="busy()">Download ledger, Excel</ion-button>
+      <ion-button class="vw" size="small" fill="outline" (click)="excel()" [disabled]="busy()">Download ledger, Excel</ion-button>
       @if (canEdit()) { <ion-button size="small" fill="outline" (click)="mode.set(mode() === 'transfer' ? null : 'transfer')">Transfer between funds</ion-button> }
       @if (top() && lastYe()) { <ion-button size="small" fill="outline" (click)="openAccrual()">Accrual or prepayment</ion-button> }
       @if (top()) { <ion-button size="small" fill="outline" (click)="openJournal()">Manual journal</ion-button> }
@@ -153,7 +153,7 @@ interface JLine { account: string; fund: Fund; heading: string; line: string; dr
         }</table>
       </div>
     } @empty { <p class="small">No entries for this choice yet.</p> }
-    @if (more()) { <ion-button size="small" fill="clear" (click)="loadJournal(true)">Show older entries</ion-button> }
+    @if (more()) { <ion-button class="vw" size="small" fill="clear" (click)="loadJournal(true)">Show older entries</ion-button> }
   </div>`,
   styles: [`
     .checks, .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; } .warn { color: var(--danger, #b42318); }

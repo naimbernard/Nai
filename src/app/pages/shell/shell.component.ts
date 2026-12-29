@@ -29,8 +29,8 @@ const Shell_COUNTED = new Set(['emails', 'tasks', 'compliance', 'invoices', 'pur
           <p class="brand">JFM <span>Platform</span></p>
           <nav>
             <ion-menu-toggle [autoHide]="false">
-              <a routerLink="/" routerLinkActive="on" [routerLinkActiveOptions]="{ exact: true }">{{ session.staff() ? 'Portfolio' : 'Home' }}</a>
-              @if (session.staff()) {
+              <a routerLink="/" routerLinkActive="on" [routerLinkActiveOptions]="{ exact: true }">{{ session.auditor() ? 'Accounts to audit' : session.staff() ? 'Portfolio' : 'Home' }}</a>
+              @if (session.canEdit()) {
                 <a routerLink="/inbox" routerLinkActive="on">Inbox @if (count().inbox) { <span class="badge">{{ count().inbox }}</span> }</a>
                 <a routerLink="/my-tasks" routerLinkActive="on">My tasks @if (count().mine) { <span class="badge">{{ count().mine }}</span> }</a>
                 <a routerLink="/notice-boards" routerLinkActive="on">Notice boards @if (count().cmp) { <span class="badge" title="New maintenance issues from residents">{{ count().cmp }}</span> }</a>
@@ -87,7 +87,7 @@ const Shell_COUNTED = new Set(['emails', 'tasks', 'compliance', 'invoices', 'pur
       <ion-router-outlet />
     </div>
   </ion-split-pane>
-  @if (session.staff()) { <app-bell /> }
+  @if (session.canEdit()) { <app-bell /> }
   <app-live />`,
   styles: [`
     .switchbar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 8px 76px 8px 16px; background: var(--charcoal); color: #fff; font-size: 13px; }
@@ -161,7 +161,7 @@ export class ShellComponent implements OnInit, OnDestroy {
   private off?: () => void;
   /** V19.3: when a new version is pushed, offer to reload instead of keeping the old one until a second reload. */
   async ngOnInit() {
-    if (this.session.staff()) { this.api.setupCheck().catch(() => 0); this.api.inspectionCheck().catch(() => 0); this.api.cxChecks().catch(() => 0); } // V15.2 CEO set up reminders; V15.3 monthly inspection work
+    if (this.session.canEdit()) { this.api.setupCheck().catch(() => 0); this.api.inspectionCheck().catch(() => 0); this.api.cxChecks().catch(() => 0); } // V15.2 CEO set up reminders; V15.3 monthly inspection work
     addEventListener('online', () => this.offline.set(false)); addEventListener('offline', () => this.offline.set(true));
     if (this.isAdmin() || this.from()) this.people.set(await this.api.people());
     await this.load(); this.inited = true;
@@ -177,7 +177,7 @@ export class ShellComponent implements OnInit, OnDestroy {
   private countTimer: any;
   private recount() { clearTimeout(this.countTimer); this.countTimer = setTimeout(() => this.doCount(), 1200); }
   private async doCount() {
-    if (!this.session.staff()) return;
+    if (!this.session.canEdit()) return;
     const B = this.buildings(), t = today(), soon = addDays(t, 14);
     try {
       const [mineE, bE, tasks, comp, inv, keys] = await Promise.all([this.api.emails(null), Promise.all(B.map(b => this.api.emails(b.id))), this.api.tasks({}),

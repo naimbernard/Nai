@@ -40,7 +40,7 @@ export function agedCreditors(invoices: Invoice[]) {
   imports: [IonButton],
   template: `
   <div class="card-pad">
-    <div class="row-head"><h2>Who owes what, by age</h2><div class="actions" style="margin:0"><ion-button size="small" fill="outline" (click)="excel()">Aged report, Excel</ion-button></div></div>
+    <div class="row-head"><h2>Who owes what, by age</h2><div class="actions" style="margin:0"><ion-button class="vw" size="small" fill="outline" (click)="excel()">Aged report, Excel</ion-button></div></div>
     <div class="chips" role="tablist">
       <button class="chip" [class.on]="view() === 'd'" (click)="view.set('d')">Leaseholders owe {{ gbp(sum(debtors())) }}</button>
       <button class="chip" [class.on]="view() === 'c'" (click)="view.set('c')">Owed to suppliers {{ gbp(sum(creditors())) }}</button>

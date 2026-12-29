@@ -14,8 +14,8 @@ import { Ui } from './ui';
     <div class="controls">
       <label class="goto">Go to
         <select (change)="go($any($event.target).value)" [value]="here()" aria-label="Go to">
-          <option value="/">Portfolio</option>
-          @if (session.staff()) { <option value="/inbox">Inbox</option><option value="/my-tasks">My tasks</option> }
+          <option value="/">{{ session.auditor() ? 'Accounts to audit' : 'Portfolio' }}</option>
+          @if (session.canEdit()) { <option value="/inbox">Inbox</option><option value="/my-tasks">My tasks</option> }
           @for (b of buildings(); track b.id) { <option [value]="'/buildings/' + b.id">{{ b.name }}</option> }
           <option value="/settings">User settings</option>
         </select>

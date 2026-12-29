@@ -14,6 +14,9 @@ export class Session {
   readonly ready = signal(false);
   readonly staff = computed(() => isStaff(this.me()));
   readonly top = computed(() => isTop(this.me()));
+  /** V21.1: an auditor's account: sees the accounts, changes nothing. */
+  readonly auditor = computed(() => this.me()?.finance === 'auditor');
+  readonly canEdit = computed(() => this.staff() && !this.auditor());
   /** V21: the accountant, the CEO, a senior manager or a master admin. */
   readonly finance = computed(() => isFinanceLead(this.me()));
   readonly label = computed(() => { const m = this.me(); return m ? `${m.short_name} (${m.title || ROLE_NAME[m.role]})` : ''; });

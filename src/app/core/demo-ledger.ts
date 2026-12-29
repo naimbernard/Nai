@@ -30,7 +30,8 @@ export function demoLedger(s: any, b: string): LedgerEntry[] {
   };
   /** V21: an invoice is a cost on its own date; approved after that year was settled, it counts from the day after. */
   const spendDate = (v: any) => { const at = v.decided_at ?? v.created_at ?? v.date, L = settledTo(s, b, at); if (v.fund !== 'RF' && L && v.date <= L) { const d = new Date(L + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + 1); return d.toISOString().slice(0, 10); } return v.date; };
-  const manualSplit = new Map<string, Record<Fund, number>>();
+  const out: LedgerEntry[] = []; let no = 0;
+  const manualSplit = new Map<string, Record<Fund, number>>(), refundSplit = new Map<string, Partial<Record<Fund, number>>>();
   const ev: Ev[] = [];
   const od = ba?.opening_date ?? (s.bank_tx.filter((t: any) => t.building_id === b).map((t: any) => t.date).sort()[0] ?? new Date().toISOString().slice(0, 10));
   const ob = +(ba?.opening_balance ?? 0), rf = Math.min(Math.max(+(bl.reserve ?? 0), 0), Math.max(ob, 0));
@@ -71,18 +72,29 @@ export function demoLedger(s: any, b: string): LedgerEntry[] {
         const x = !sp || tot <= 0 ? { SC: t.amount } : (() => { const a = r2d(t.amount * sp.RF / tot), g = r2d(t.amount * sp.GR / tot); return { SC: r2d(t.amount - a - g), RF: a, GR: g }; })();
         return pair('1000', '1050', x); }
       if (t.invoice_id && t.status === 'Matched') { const f: Fund = s.invoices.find((v: any) => v.id === t.invoice_id)?.fund === 'RF' ? 'RF' : 'SC'; return pair('1000', '1060', { [f]: t.amount }); }
+      if (t.adj_id && t.status === 'Matched') return pair('1000', '1060', refundSplit.get(t.adj_id) ? Object.fromEntries(Object.entries(refundSplit.get(t.adj_id)!).map(([f, v]) => [f, -v])) : { SC: t.amount });
+      if (t.run_id && t.status === 'Matched') { const p = (s.payment_runs ?? []).find((x: any) => x.id === t.run_id), sp: any = {}; for (const z of p?.items ?? []) { const f = s.invoices.find((v: any) => v.id === z.invoice_id)?.fund === 'RF' ? 'RF' : 'SC'; sp[f] = r2d((sp[f] ?? 0) - z.amount); } return pair('1000', '1060', sp); }
       if (t.status === 'Matched' && t.unit_id && t.amount > 0) return pair('1000', '1100', alloc(t.unit_id, t.amount), null, t.unit_id);
       if (t.status === 'Bank charge') return pair('1000', '5900', { SC: t.amount });
       if (t.status === 'Not leaseholder') return pair('1000', '4900', { SC: t.amount });
       return pair('1000', '2900', { SC: t.amount });
     } });
   }
+  for (const a of (s.adjustments ?? []).filter((x: any) => x.building_id === b && ['Approved', 'Reversed'].includes(x.status))) {
+    const memo = `${a.kind} ${a.ref}, ${unitName(a.unit_id)}: ${a.reason}`; let first: L[] | null = null;
+    const lines = (): L[] => {
+      if (a.kind === 'Write off') return pair('5800', '1100', alloc(a.unit_id, a.amount), null, a.unit_id);
+      if (a.kind === 'Refund') { const d = debt.get(a.unit_id), sp: Partial<Record<Fund, number>> = {}; let rest = a.amount; for (const f of FUNDS) { const v = Math.min(rest, Math.max(-(d?.[f] ?? 0), 0)); if (v) { sp[f] = v; rest = r2d(rest - v); } } if (rest) sp.SC = r2d((sp.SC ?? 0) + rest); refundSplit.set(a.id, sp); return pair('1100', '1060', sp, a.unit_id); }
+      const inc = (out.find(x => x.src_type === 'demand' && x.src_id === a.demand_id && !x.reversal)?.lines ?? []).filter(l => l.account !== '1100').sort((x, z) => z.amount - x.amount), tot = -inc.reduce((n, l) => n + l.amount, 0), R: L[] = []; let rest = a.amount;
+      inc.forEach((l, i) => { const v = i === inc.length - 1 ? rest : r2d(a.amount * -l.amount / tot); rest = r2d(rest - v); R.push({ account: l.account, fund: l.fund, unit_id: null, heading: null, amount: v }, { account: '1100', fund: l.fund, unit_id: a.unit_id, heading: null, amount: -v }); }); return R; };
+    ev.push({ date: a.posted_on, seq: a.decided_at, memo, src_type: 'adjust', src_id: a.id, lines: () => (first = lines()) });
+    if (a.status === 'Reversed') ev.push({ date: a.reversed_at.slice(0, 10), seq: a.reversed_at, memo: 'Reversed: ' + memo, src_type: 'adjust', src_id: a.id, reversal: true, lines: () => neg(first ?? []) });
+  }
   for (const e of (s.ledger_manual ?? []).filter((x: any) => x.building_id === b))
     ev.push({ date: e.date, seq: e.at, memo: e.memo, src_type: e.src_type, src_id: e.src_id ?? null, lines: () => e.lines });
 
   ev.sort((a, z) => a.date.localeCompare(z.date) || a.seq.localeCompare(z.seq));
   const periods = (s.ledger_periods ?? []).filter((p: any) => p.building_id === b);
-  const out: LedgerEntry[] = []; let no = 0;
   const post = (e: Ev, lines: L[]) => {
     const ls = lines.filter(l => r2d(l.amount) !== 0); if (!ls.length) return;
     for (const l of ls) if (l.account === '1100' && l.unit_id) { const d = debt.get(l.unit_id) ?? { SC: 0, RF: 0, GR: 0 }; d[l.fund] = r2d(d[l.fund] + l.amount); debt.set(l.unit_id, d); }

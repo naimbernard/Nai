@@ -2,7 +2,7 @@ import { VERSION } from '../version';
 import { emailDraft } from '../shared/email-draft';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { DataApi } from './api';
-import { LedgerEntry, LedgerStatus, TrialRow, GroundRentRow, UnitFunds, Fund, CommercialLease, YearEndFigures, YearEndAccount, YearEndCheck, Demand, DemandRow, DemandSettings, Apportionment, ChargeLine, Schedule, Activity, BankAccount, Building, Client, Contractor, Invoice, Email, Notice, NoticeRead, StaffLink, BudgetLine, BuildingFacts, NewTask, Profile, Table, Task, TaskFile, TaskNote, TaskStep, Unit , AccFigs, AccountsVersion, LedgerCheck, Complaint, Spend, ResidentReport, Poll, isStaff } from './models';
+import { LedgerEntry, LedgerStatus, TrialRow, GroundRentRow, UnitFunds, Fund, CommercialLease, YearEndFigures, YearEndAccount, YearEndCheck, Adjustment, ContractorBank, PaymentRun, Demand, DemandRow, DemandSettings, Apportionment, ChargeLine, Schedule, Activity, BankAccount, Building, Client, Contractor, Invoice, Email, Notice, NoticeRead, StaffLink, BudgetLine, BuildingFacts, NewTask, Profile, Table, Task, TaskFile, TaskNote, TaskStep, Unit , AccFigs, AccountsVersion, LedgerCheck, Complaint, Spend, ResidentReport, Poll, isStaff } from './models';
 
 const yeNum = (f: any): YearEndFigures | null => f ? ({ year_end: f.year_end, schedules: (f.schedules ?? []).map((x: any) => ({ ...x, budget: +x.budget, reserve: +x.reserve, actual: +x.actual, variance: +x.variance })), flats: (f.flats ?? []).map((x: any) => ({ ...x, amount: +x.amount, lines: (x.lines ?? []).map((l: any) => ({ ...l, amount: +l.amount })) })) }) : null;
 
@@ -94,7 +94,9 @@ export class SupabaseApi extends DataApi {
   async detailDecide(req: string, ok: boolean, why: string) { await this.must(this.sb.rpc('detail_decide', { req, ok, why: why || null })); }
   async detailConfirm() { await this.must(this.sb.rpc('detail_confirm')); }
   async detailRequests(b: string) { return this.must<any[]>(this.sb.from('detail_requests').select('*').eq('building_id', b).order('created_at', { ascending: false })); }
-  units(b: string) { return this.all<Unit>(q => q.from('units').select('*').eq('building_id', b).order('id')).then(u => u.sort((a, z) => +a.unit - +z.unit || a.unit.localeCompare(z.unit))); }
+  async units(b: string): Promise<Unit[]> {
+    if (this.me?.finance === 'auditor') return (await this.must<Unit[]>(this.sb.rpc('units_for_audit', { b }))).sort((a, z) => +a.unit - +z.unit || a.unit.localeCompare(z.unit));
+    return this.all<Unit>(q => q.from('units').select('*').eq('building_id', b).order('id')).then(u => u.sort((a, z) => +a.unit - +z.unit || a.unit.localeCompare(z.unit))); }
   updateUnit(id: string, patch: Partial<Unit>) { return this.must<Unit>(this.sb.from('units').update(patch).eq('id', id).select().single()); }
   budget(b: string) { return this.must<BudgetLine[]>(this.sb.from('budget_lines').select('*').eq('building_id', b).order('year_end', { ascending: false }).order('heading')); }
   tasks(o: { buildingId?: string; personal?: boolean; assigned?: boolean }) {
@@ -246,7 +248,19 @@ export class SupabaseApi extends DataApi {
   yearEndFigures(b: string, ye: string) { return this.must<any>(this.sb.rpc('year_end_figures', { b, ye })).then(yeNum); }
   yearEndCheck(b: string, ye: string) { return this.must<any>(this.sb.rpc('year_end_check', { b, ye })).then(r => r && ({ ...r, brought: +r.brought, invoices: +r.invoices, journals: +r.journals, total: +r.total }) as YearEndCheck | null); }
   async ledgerAccrual(b: string, ye: string, kind: string, h: string, sched: string | null, amt: number, memo: string) { await this.must(this.sb.rpc('ledger_accrual', { b, ye, kind, h, sched, amt, memo })); }
-  async setAccountant(p: string, yes: boolean) { await this.must(this.sb.rpc('set_accountant', { p, yes })); }
+  async setFinance(p: string, kind: 'accountant' | 'auditor' | null) { await this.must(this.sb.rpc('set_finance', { p, kind })); }
+  adjustments(b: string) { return this.must<Adjustment[]>(this.sb.from('adjustments').select('*').eq('building_id', b).order('raised_at', { ascending: false })); }
+  adjustRaise(u: string, kind: string, amt: number, why: string, dem: string | null) { return this.must<string>(this.sb.rpc('adjust_raise', { u, kind, amt, why, dem })); }
+  async adjustDecide(a: string, yes: boolean, why = '') { await this.must(this.sb.rpc('adjust_decide', { a, yes, why })); }
+  async adjustReverse(a: string, why: string) { await this.must(this.sb.rpc('adjust_reverse', { a, why })); }
+  contractorBank() { return this.must<ContractorBank[]>(this.sb.from('contractor_bank').select('*')); }
+  async setContractorBank(c: string, name_: string, sort_: string, no_: string) { await this.must(this.sb.rpc('set_contractor_bank', { c, name_, sort_, no_ })); }
+  async checkContractorBank(c: string, how: string) { await this.must(this.sb.rpc('check_contractor_bank', { c, how })); }
+  paymentRuns(b: string) { return this.must<PaymentRun[]>(this.sb.from('payment_runs').select('*').eq('building_id', b).order('created_at', { ascending: false })); }
+  runCreate(b: string, invs: string[], pay: string) { return this.must<string>(this.sb.rpc('run_create', { b, invs, pay })); }
+  async runDecide(r: string, yes: boolean, why = '') { await this.must(this.sb.rpc('run_decide', { r, yes, why })); }
+  async runPaid(r: string, d: string) { await this.must(this.sb.rpc('run_paid', { r, d })); }
+  async runCancel(r: string, why: string) { await this.must(this.sb.rpc('run_cancel', { r, why })); }
   yearEndAccounts(b: string) { return this.must<YearEndAccount[]>(this.sb.from('year_end_accounts').select('*').eq('building_id', b).order('year_end', { ascending: false })).then(r => r.map(y => ({ ...y, figures: yeNum(y.figures)! }))); }
   async certifyYearEnd(b: string, ye: string, accountant: string, certified: string) { await this.must(this.sb.rpc('certify_year_end', { b, ye, accountant, certified })); }
   issueBalancing(b: string, ye: string, issued: string, due: string) { return this.must<any>(this.sb.rpc('issue_balancing', { b, ye, issued, due })).then(r => ({ issued: +r.issued, charged: +r.charged, credited: +r.credited })); }
@@ -285,14 +299,14 @@ export class SupabaseApi extends DataApi {
   cxPaid(inv: string, d?: string | null) { return this.must<any>(this.sb.rpc('cx_paid', { inv, d: d || null })); }
   async cxSeen() { await this.must(this.sb.rpc('cx_seen')); }
   cxProgress(po: string, st: string, note: string, pct: number | string) { return this.must<any>(this.sb.rpc('cx_progress', { po, st, note, pct: Math.round(+pct || 0) })); }
-  async cxInvoice(po: string, f: { inv_no: string; date: string; amount: number | string; note?: string; file_name: string; file?: File | null }) {
+  async cxInvoice(po: string, f: { inv_no: string; date: string; amount: number | string; vat?: number | null; note?: string; file_name: string; file?: File | null }) {
     let fpath: string | null = null;
     if (f.file) {
       fpath = `${this.me?.contractor_id}/${Date.now()}_${f.file_name.replace(/[^\w.]+/g, '_')}`;
       const up = await this.sb.storage.from('v14-contractor-invoices').upload(fpath, f.file, { contentType: f.file.type || 'application/pdf' });
       if (up.error) throw new Error(up.error.message);
     }
-    return this.must<any>(this.sb.rpc('cx_invoice', { po, no: f.inv_no, d: f.date, amt: +f.amount, note: f.note ?? '', fname: f.file_name, fpath }));
+    return this.must<any>(this.sb.rpc('cx_invoice', { po, no: f.inv_no, d: f.date, amt: +f.amount, note: f.note ?? '', fname: f.file_name, fpath, vat: f.vat ?? null }));
   }
   cxMsg(body: string) { return this.must<any>(this.sb.rpc('cx_msg', { body })); }
   cxWorkers(list: any[], contact?: any) { return this.must<Contractor>(this.sb.rpc('cx_workers', { list, contact: contact ?? {} })); }
@@ -381,7 +395,7 @@ export class SupabaseApi extends DataApi {
     'compliance', 'inspections', 'documents', 'letters', 'invoices', 'purchase_orders', 'contractors', 'contracts', 'budget_lines', 'schedules', 'apportionments',
     'accounts_versions', 'bank_accounts', 'bank_tx', 'manual_payments', 'reconciliations', 'demands', 'commercial_leases', 'year_end_accounts', 'notifications',
     'profiles', 'clients', 'emails', 'notices', 'notice_reads', 'complaints', 'legal_matters', 'detail_requests', 'quotes', 'quote_requests', 'resident_reports',
-    'polls', 'poll_votes', 'cx_msgs', 'rmc_access', 'rmc_members', 'rmc_comments', 'work_flats', 'work_comments', 'privacy_notice'];
+    'polls', 'poll_votes', 'cx_msgs', 'rmc_access', 'rmc_members', 'rmc_comments', 'work_flats', 'work_comments', 'privacy_notice', 'adjustments', 'payment_runs'];
   onChange(cb: (table: string, info?: { b: string[] | null; ids: string[]; rows?: any[] }) => void) {
     this.liveCbs.add(cb);
     if (!this.live) {

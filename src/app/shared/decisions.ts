@@ -17,9 +17,10 @@ export class Decisions {
   /** Up to £5,000 any staff member on the building; above that the named approver, or any CEO or senior manager if none is named. */
   canDecideInvoice(v: Invoice) {
     const me = this.session.me();
+    if (this.session.auditor()) return false;
     return +v.amount <= LIMIT ? this.session.staff() : isTop(me) && (!v.approver_id || v.approver_id === me?.id || me?.role === 'admin');
   }
-  canDecideOrder(_p: PurchaseOrder) { return isTop(this.session.me()); }
+  canDecideOrder(_p: PurchaseOrder) { return isTop(this.session.me()) && !this.session.auditor(); }
 
   async invoice(v: Invoice, yes: boolean, b: Building | null = null): Promise<boolean> {
     let reason: string | null = null;

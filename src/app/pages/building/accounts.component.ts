@@ -6,13 +6,15 @@ import { DemandsComponent } from './demands.component';
 import { YearEndComponent } from './year-end.component';
 import { LedgerComponent } from './ledger.component';
 import { AgedComponent } from './aged.component';
+import { AdjustmentsComponent } from './adjustments.component';
+import { buildStatement, statementData, statementPdf } from '../../shared/statement';
 import { CommercialComponent } from './commercial.component';
 import { spotlight } from '../../shared/spot';
 import { Component, computed, effect, inject, input, OnDestroy, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { IonButton, IonInput, IonItem, IonLabel, IonList, IonSelect, IonSelectOption, IonTextarea, ModalController } from '@ionic/angular';
 import { DataApi } from '../../core/api';
-import { BankAccount, AccFigs, AccountsVersion, Building, BudgetLine, Contractor, Invoice, invParts, isTop, LIMIT, Schedule, Apportionment, Profile, PurchaseOrder, Task, Unit, yearEndOf, yeMonth } from '../../core/models';
+import { Adjustment, BankAccount, AccFigs, AccountsVersion, Building, BudgetLine, Contractor, Invoice, invParts, isTop, LIMIT, Schedule, Apportionment, Profile, PurchaseOrder, Task, Unit, yearEndOf, yeMonth } from '../../core/models';
 import { Session } from '../../core/session';
 import { addDays } from '../../shared/dates';
 import { styledExcel } from '../../shared/excel';
@@ -33,7 +35,7 @@ import { payRef } from '../../shared/bank';
 import { worksOrderPdf } from '../../shared/works-order-pdf';
 @Component({
   selector: 'app-accounts',
-  imports: [FormsModule, IonList, IonItem, IonLabel, IonButton, IonInput, IonSelect, IonSelectOption, IonTextarea, SchedulesComponent, DemandsComponent, YearEndComponent, LedgerComponent, AgedComponent, CommercialComponent, RouterLink],
+  imports: [FormsModule, IonList, IonItem, IonLabel, IonButton, IonInput, IonSelect, IonSelectOption, IonTextarea, SchedulesComponent, DemandsComponent, YearEndComponent, LedgerComponent, AgedComponent, AdjustmentsComponent, CommercialComponent, RouterLink],
   template: `
   <div class="tiles">
     @for (t of tileList(); track t.k) {
@@ -44,7 +46,7 @@ import { worksOrderPdf } from '../../shared/works-order-pdf';
     <div class="card-pad tpanel">
       @switch (P) {
         @case ('arrears') {
-          <div class="row-head"><h2>Arrears: {{ money(arrears()) }} across {{ owing().length }} flat{{ owing().length === 1 ? '' : 's' }}</h2><div class="actions" style="margin:0"><ion-button size="small" fill="outline" (click)="arrearsExcel()">Arrears, Excel</ion-button><button class="xb" (click)="panel.set(null)" aria-label="Close">✕</button></div></div>
+          <div class="row-head"><h2>Arrears: {{ money(arrears()) }} across {{ owing().length }} flat{{ owing().length === 1 ? '' : 's' }}</h2><div class="actions" style="margin:0"><ion-button class="vw" size="small" fill="outline" (click)="arrearsExcel()">Arrears, Excel</ion-button><button class="xb" (click)="panel.set(null)" aria-label="Close">✕</button></div></div>
           <p class="small muted">Oldest first by what is unpaid. Account number is the flat's unit code; the payment reference is what they quote on a standing order. Tap a flat for its full account and statement.</p>
           <div class="tablewrap"><table class="at">
             <thead><tr><th>Flat</th><th>Account no.</th><th>Payment reference</th><th>Leaseholder</th><th>Contact</th><th>Unpaid since</th><th class="n">Owes</th><th></th></tr></thead>
@@ -56,7 +58,7 @@ import { worksOrderPdf } from '../../shared/works-order-pdf';
                 <td class="small">@if (r.u.details?.lh_phone) { <a [href]="'tel:' + r.u.details.lh_phone">{{ r.u.details.lh_phone }}</a><br> }@if (r.u.details?.lh_email) { <a [href]="'mailto:' + r.u.details.lh_email">{{ r.u.details.lh_email }}</a> }@if (!r.u.details?.lh_phone && !r.u.details?.lh_email) { <span class="muted">None held</span> }</td>
                 <td>@if (r.due) { {{ fmtDate(r.due) }}<div class="small" [class.bad]="r.days > 0">{{ r.days > 0 ? r.days + ' days overdue' : r.days === 0 ? 'Due today' : 'Due in ' + (-r.days) + ' days' }}</div> } @else { <span class="muted small">Before the platform</span> }</td>
                 <td class="n bad"><b>{{ money(r.u.balance) }}</b></td>
-                <td><ion-button size="small" fill="outline" (click)="openFlat(r.u)">Open account</ion-button></td>
+                <td><ion-button size="small" fill="outline" class="vw" (click)="openFlat(r.u)">{{ session.auditor() ? 'Statement' : 'Open account' }}</ion-button></td>
               </tr>
             } @empty { <tr><td colspan="8" class="muted">Nobody owes anything.</td></tr> }</tbody>
           </table></div>
@@ -99,7 +101,7 @@ import { worksOrderPdf } from '../../shared/works-order-pdf';
   }
 
   <div class="card-pad">
-    <div class="row-head"><h2>Service charge accounts</h2><ion-button size="small" (click)="excel()">Download accounts, Excel</ion-button></div>
+    <div class="row-head"><h2>Service charge accounts</h2><ion-button class="vw" size="small" (click)="excel()">Download accounts, Excel</ion-button></div>
     <div class="chips">@for (y of years(); track y) { <button class="chip" [class.on]="y === year()" (click)="year.set(y)">Year to {{ fmtDate(y) }}{{ y === thisYear ? ' (this year)' : '' }}</button> }</div>
     <div class="tiles three">
       <div class="tile"><span>Budget</span><b>{{ money(sel().bud) }}</b></div>
@@ -114,7 +116,7 @@ import { worksOrderPdf } from '../../shared/works-order-pdf';
         <tr class="tap" [class.sel]="head() === h.id" (click)="head.set(head() === h.id ? null : h.id)" [attr.aria-expanded]="head() === h.id"><td><span class="caret">{{ head() === h.id ? '▾' : '▸' }}</span>@if (h.code) { <span class="code">{{ h.code }}</span> }{{ h.heading }}@if (h.reserve) { <span class="pill">Reserve</span> }</td><td class="n">{{ money(h.budget) }}</td><td class="n">{{ money(h.actual) }}</td><td class="n" [class.bad]="h.actual > h.budget">{{ h.actual > h.budget ? 'Over ' + money(h.actual - h.budget) : money(h.budget - h.actual) + ' under' }}</td></tr>
         @if (head() === h.id && hd(); as d) {
           <tr class="exp"><td colspan="4">
-            <div class="bdhead"><b>What makes up {{ money2(d.h.actual) }} spent on {{ d.h.heading }}{{ d.s ? ', schedule ' + d.s.no + ' ' + d.s.name : '' }}</b><div class="actions" style="margin:0"><ion-button size="small" fill="outline" (click)="headExcel(d)">This heading, Excel</ion-button><ion-button size="small" fill="clear" (click)="head.set(null)">Close</ion-button></div></div>
+            <div class="bdhead"><b>What makes up {{ money2(d.h.actual) }} spent on {{ d.h.heading }}{{ d.s ? ', schedule ' + d.s.no + ' ' + d.s.name : '' }}</b><div class="actions" style="margin:0"><ion-button class="vw" size="small" fill="outline" (click)="headExcel(d)">This heading, Excel</ion-button><ion-button class="vw" size="small" fill="clear" (click)="head.set(null)">Close</ion-button></div></div>
             <div class="bd scroll"><table class="stack">
               <thead><tr><th>Date</th><th>Invoice no.</th><th>Contractor</th><th>Works order</th><th class="n">Amount</th><th>Status</th></tr></thead>
               <tbody>
@@ -141,7 +143,7 @@ import { worksOrderPdf } from '../../shared/works-order-pdf';
     <p class="muted small">{{ live() ? 'This year updates as invoices are approved.' : 'Previous year: figures as closed in the accounts.' }} Tap a heading for its detail. Invoices and orders below are for the year chosen.</p>
   </div>
 
-  @if (live()) { <app-schedules [b]="b()" [units]="units()" [lines]="budget()" [schedules]="schedules()" [shares]="shares()" [yearEnd]="thisYear" (changed)="load()" /> <app-demands [b]="b()" [units]="units()" [bank]="bankAcc()" (changed)="load(); changed.emit()" /> <app-aged [b]="b()" [units]="units()" [demands]="demands()" [invoices]="invoices()" (flat)="openFlat($event)" /> <app-year-end [b]="b()" [lines]="budget()" [units]="units()" (changed)="load(); changed.emit()" /> <app-ledger [b]="b()" [units]="units()" [lines]="budget()" [schedules]="schedules()" (changed)="load(); changed.emit()" /> <app-commercial [b]="b()" [units]="units()" (changed)="load(); changed.emit()" /> }
+  @if (live()) { <app-schedules [b]="b()" [units]="units()" [lines]="budget()" [schedules]="schedules()" [shares]="shares()" [yearEnd]="thisYear" (changed)="load()" /> <app-demands [b]="b()" [units]="units()" [bank]="bankAcc()" (changed)="load(); changed.emit()" /> <app-aged [b]="b()" [units]="units()" [demands]="demandsNet()" [invoices]="invoices()" (flat)="openFlat($event)" /> <app-adjustments [b]="b()" [units]="units()" [people]="people()" (changed)="load(); changed.emit()" /> <app-year-end [b]="b()" [lines]="budget()" [units]="units()" (changed)="load(); changed.emit()" /> <app-ledger [b]="b()" [units]="units()" [lines]="budget()" [schedules]="schedules()" (changed)="load(); changed.emit()" /> <app-commercial [b]="b()" [units]="units()" (changed)="load(); changed.emit()" /> }
   @if (live()) {
     <div class="card-pad">
       <div class="row-head"><h2>Upload accounts</h2><div class="actions" style="margin:0"><ion-button size="small" fill="outline" (click)="excel()">Download to edit</ion-button><ion-button size="small" (click)="pick.click()">Upload Excel</ion-button></div></div>
@@ -225,9 +227,9 @@ import { worksOrderPdf } from '../../shared/works-order-pdf';
           @if (p.quote_ref || p.invoice_to) { <p class="small muted">{{ p.quote_ref ? 'Quote ' + p.quote_ref : '' }}{{ p.quote_ref && p.invoice_to ? ' · ' : '' }}{{ p.invoice_to ? 'Invoice to ' + p.invoice_to : '' }}</p> }
           <p>{{ p.heading }}@if (p.needed_by) { · needed by {{ fmtDate(p.needed_by) }} } · raised by {{ name(p.raised_by) }}@if (p.task_id) { · for {{ taskTitle(p.task_id) }} }@if (p.reason) { · "{{ p.reason }}" }</p>
           <div class="actions"><span [class]="'pill ' + poTone(p)">{{ p.status }}</span>
-            <ion-button size="small" (click)="openPo(p)">Details and files{{ poFiles(p) ? ' (' + poFiles(p) + ')' : '' }}</ion-button>
+            <ion-button class="vw" size="small" (click)="openPo(p)">Details and files{{ poFiles(p) ? ' (' + poFiles(p) + ')' : '' }}</ion-button>
             @if (p.status === 'Awaiting approval' && top()) { <ion-button size="small" (click)="decidePo(p, true)">Approve</ion-button><ion-button size="small" fill="outline" color="danger" (click)="decidePo(p, false)">Reject</ion-button> }
-            @if (p.status !== 'Rejected' && p.status !== 'Cancelled') { <ion-button size="small" fill="outline" (click)="poPdf(p)">Works order PDF</ion-button> }
+            @if (p.status !== 'Rejected' && p.status !== 'Cancelled') { <ion-button class="vw" size="small" fill="outline" (click)="poPdf(p)">Works order PDF</ion-button> }
             @if (p.status === 'Issued') { <ion-button size="small" fill="outline" (click)="addInv(p.id)">Record invoice</ion-button><ion-button size="small" fill="clear" (click)="cancelPo(p)">Cancel</ion-button> }@if (p.retro) { <span class="pill warning">Retrospective</span> }
           </div>
         </ion-label></ion-item>
@@ -304,7 +306,7 @@ export class AccountsComponent implements OnDestroy {
   async openPo(p: PurchaseOrder) {
     if (await openApproval(this.modal, { po: p, b: this.b(), orders: this.pos(), contractors: this.contractors(), people: this.people(), invoices: this.invoices() })) this.load();
   }
-  private session = inject(Session);
+  readonly session = inject(Session);
   readonly b = input.required<Building>();
   readonly budget = input<BudgetLine[]>([]);
   readonly units = input<Unit[]>([]);
@@ -384,7 +386,7 @@ export class AccountsComponent implements OnDestroy {
   readonly reserveRows = computed(() => this.budget().filter(h => h.year_end === this.thisYear && h.reserve));
   /** Each flat in arrears with its account number, payment reference and the due date of the oldest demand still unpaid. */
   readonly arrearsRows = computed(() => this.owing().map(u => {
-    const D = this.demands().filter(d => d.unit_id === u.id && d.status === 'Issued' && +d.amount > 0).sort((a, z) => z.due_date.localeCompare(a.due_date));
+    const D = this.demandsNet().filter(d => d.unit_id === u.id && d.status === 'Issued' && +d.amount > 0).sort((a, z) => z.due_date.localeCompare(a.due_date));
     let left = u.balance, due: string | null = null; for (const d of D) { due = d.due_date; left -= +d.amount; if (left <= 0.005) break; }
     const days = due ? Math.round((Date.parse(today() + 'T12:00:00Z') - Date.parse(due + 'T12:00:00Z')) / 864e5) : 0;
     return { u, ref: payRef(this.b(), u), due, days };
@@ -392,9 +394,15 @@ export class AccountsComponent implements OnDestroy {
   round = Math.round;
   async openPanel(k: string) {
     this.panel.set(this.panel() === k ? null : k);
-    if (k === 'arrears' && this.panel()) this.demands.set(await this.api.demands(this.b().id).catch(() => []));
+    if (k === 'arrears' && this.panel()) this.loadDemands();
   }
-  async openFlat(u: Unit) { const m = await this.modal.create({ component: ResidentComponent, componentProps: { building: this.b(), unit: u, budget: this.budget() } }); await m.present(); }
+  /** V21.1: credit notes come off the demand they are for, so ages and due dates are right. */
+  readonly credits = signal<Adjustment[]>([]);
+  readonly demandsNet = computed(() => { const C = this.credits(); return this.demands().map(d => { const c = C.filter(a => a.demand_id === d.id && a.status === 'Approved').reduce((n, a) => n + +a.amount, 0); return c ? { ...d, amount: Math.round((+d.amount - c) * 100) / 100 } : d; }); });
+  private async loadDemands() { const id = this.b().id; const [d, c] = await Promise.all([this.api.demands(id).catch(() => []), this.api.adjustments(id).catch(() => [])]); this.demands.set(d); this.credits.set(c); }
+  async openFlat(u: Unit) {
+    if (this.session.auditor()) { const d = await statementData(this.api, this.b()); await statementPdf([buildStatement(this.b(), u, d.budget, d.tx, d.manual, d.bank, d.shares, d.schedules, d.demands, d.adjustments)], this.session.label()); return; }
+    const m = await this.modal.create({ component: ResidentComponent, componentProps: { building: this.b(), unit: u, budget: this.budget() } }); await m.present(); }
   async copy(t: string) { try { await navigator.clipboard.writeText(t); this.ui.say(`Copied ${t}`); } catch { this.ui.say(t); } }
   toOrder(id: string) { this.year.set(this.thisYear); setTimeout(() => spotlight(id)); }
   async arrearsExcel() {
@@ -426,7 +434,7 @@ export class AccountsComponent implements OnDestroy {
       forecast: Math.round(h.actual / frac), perFlat: h.budget / flats, spentFlat: h.actual / flats, before,
       prev: this.budget().filter(x => x.heading === h.heading && x.year_end < this.year()).sort((a, z) => z.year_end.localeCompare(a.year_end)).slice(0, 3) };
   });
-  private off = this.api.onChange(t => { if (['invoices', 'purchase_orders', 'contractors', 'all'].includes(t)) this.load(); });
+  private off = this.api.onChange(t => { if (['invoices', 'purchase_orders', 'contractors', 'all'].includes(t)) this.load(); if (['adjustments', 'demands'].includes(t)) this.loadDemands(); });
   constructor() {
     effect(() => { this.b(); this.load(); });
     effect(() => { this.year(); this.head.set(null); });
@@ -442,7 +450,7 @@ export class AccountsComponent implements OnDestroy {
     const id = this.b().id;
     const [i, p, c, sc, ap] = await Promise.all([this.api.list<Invoice>('invoices', id), this.api.list<PurchaseOrder>('purchase_orders', id), this.api.contractors(), this.api.schedules(id), this.api.apportionments(id)]);
     this.invoices.set(i); this.pos.set(p); this.contractors.set(c); this.distances(); this.schedules.set(sc); this.shares.set(ap); this.api.bankAccount(id).then(x => this.bankAcc.set(x)).catch(() => null);
-    this.versions.set(await this.api.accountsVersions(id));
+    this.versions.set(await this.api.accountsVersions(id)); this.loadDemands();
   }
   headExcel(d: NonNullable<ReturnType<typeof this.hd>>) {
     const yr = 'year to ' + fmtDate(this.year());
@@ -552,7 +560,7 @@ export class AccountsComponent implements OnDestroy {
   /** V19.7: the accounts workbook with every detail: who, when, references, contacts, schedules, funds, lines and the trail. */
   async excel() {
     const y = this.year(), yr = 'Year to ' + fmtDate(y), inv = this.yInv(), po = this.yPo(), B = this.b(), bank = this.bankAcc(), ye = yeMonth(B);
-    if (!this.demands().length) this.demands.set(await this.api.demands(B.id).catch(() => []));
+    if (!this.demands().length) await this.loadDemands();
     const start = (() => { const d = new Date(y + 'T12:00:00Z'); d.setUTCFullYear(d.getUTCFullYear() - 1); d.setUTCDate(d.getUTCDate() + 1); return d.toISOString().slice(0, 10); })();
     const sch = (id?: string | null) => { const x = this.schedules().find(k => k.id === id); return x ? `Schedule ${x.no} ${x.name}` : ''; };
     const invOf = (poId: string) => this.invoices().filter(v => v.po_id === poId);

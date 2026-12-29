@@ -56,6 +56,11 @@ type Tab = 'info' | 'mydetails' | 'overview' | 'works' | 'inspection' | 'site' |
     <ion-toolbar><ion-buttons slot="start"><ion-menu-button /></ion-buttons><app-top [title]="b()?.name || 'Building'" [sub]="bsub()" /></ion-toolbar>
     <ion-toolbar>
       <ion-segment [value]="tab()" (ionChange)="tab.set($any($event.detail.value))" scrollable>
+        @if (session.auditor()) {
+          <ion-segment-button value="accounts"><ion-label>Accounts</ion-label></ion-segment-button><ion-segment-button value="client"><ion-label>Client account</ion-label></ion-segment-button>
+          <ion-segment-button value="contracts"><ion-label>Contracts</ion-label></ion-segment-button><ion-segment-button value="compliance"><ion-label>Compliance</ion-label></ion-segment-button>
+          <ion-segment-button value="history"><ion-label>History</ion-label></ion-segment-button>
+        } @else {
         @if (!staff()) { <ion-segment-button value="overview"><ion-label>Home</ion-label></ion-segment-button><ion-segment-button value="board"><ion-label>Notice board</ion-label></ion-segment-button> }
         @else { <ion-segment-button value="overview"><ion-label>Overview</ion-label></ion-segment-button> }
         @if (staff()) { <ion-segment-button value="board"><ion-label>Notice board @if (openComplaints()) { <span class="cbadge">{{ openComplaints() }}</span> }</ion-label></ion-segment-button> }
@@ -78,12 +83,14 @@ type Tab = 'info' | 'mydetails' | 'overview' | 'works' | 'inspection' | 'site' |
         @if (!staff()) { <ion-segment-button value="calendar"><ion-label>Calendar</ion-label></ion-segment-button><ion-segment-button value="info"><ion-label>Building information</ion-label></ion-segment-button><ion-segment-button value="mydetails"><ion-label>My details</ion-label></ion-segment-button> }
         <ion-segment-button value="documents"><ion-label>Documents</ion-label></ion-segment-button>
         @if (staff()) { <ion-segment-button value="history"><ion-label>History</ion-label></ion-segment-button> }
+        }
       </ion-segment>
     </ion-toolbar>
   </ion-header>
   <ion-content class="ion-padding">
     @if (b(); as bl) {
-    <div class="page">
+    <div class="page" [class.viewonly]="session.auditor()">
+      @if (session.auditor()) { <p class="vobar"><b>View only.</b> You can read and download everything here. You cannot change it.</p> }
       @switch (tab()) {
         @case ('overview') {
           @if (!staff()) { <app-res-home [b]="bl" [unit]="myUnit()" [lead]="lead()" [works]="open()" [updates]="myNotes()" (go)="tab.set($any($event))" (readAll)="readMine()" /> }
@@ -196,7 +203,7 @@ type Tab = 'info' | 'mydetails' | 'overview' | 'works' | 'inspection' | 'site' |
     } @else if (loaded()) {
       <div class="page"><h2>You don't have access to this building</h2><p class="muted">Ask your senior manager to add you to it on the Team page.</p></div>
     }
-    @if (staff() && tab() === 'works' && b()) {
+    @if (session.canEdit() && tab() === 'works' && b()) {
       <ion-fab slot="fixed" vertical="bottom" horizontal="end"><ion-fab-button (click)="add()" aria-label="New work"><ion-icon name="add" /></ion-fab-button></ion-fab>
     }
   </ion-content>`,
@@ -275,7 +282,7 @@ export class BuildingPage implements OnInit, OnDestroy {
   }
   async myStatement(b: Building, u: Unit) {
     const d = await statementData(this.api, b);
-    await statementPdf([buildStatement(b, u, d.budget, d.tx, d.manual, d.bank, d.shares, d.schedules, d.demands)], this.session.label());
+    await statementPdf([buildStatement(b, u, d.budget, d.tx, d.manual, d.bank, d.shares, d.schedules, d.demands, d.adjustments)], this.session.label());
   }
   async report(b: Building) {
     if (!this.repSubject.trim() || !this.repBody.trim()) { (await this.toast.create({ message: 'Say what the problem is and where.', duration: 2500, color: 'danger' })).present(); return; }
@@ -288,7 +295,7 @@ export class BuildingPage implements OnInit, OnDestroy {
 
   constructor() {
     addIcons({ add });
-    effect(() => { this.id(); this.tab.set((this.qtab() as Tab) ?? 'overview'); this.q.set(''); this.load(); });
+    effect(() => { this.id(); const t = (this.qtab() as Tab) ?? 'overview'; this.tab.set(this.session.auditor() && !['accounts', 'client', 'contracts', 'compliance', 'history'].includes(t) ? 'accounts' : t); this.q.set(''); this.load(); });
   }
   async ngOnInit() { this.off = this.api.onChange((t, i) => { if (t === 'tasks' && i?.rows?.length) this.applyTasks(i.rows); if (['all', 'buildings', 'tasks', 'units', 'budget_lines', 'profiles', 'notices', 'notice_reads', 'complaints', 'resident_reports', 'bank_accounts', 'demands', 'apportionments'].includes(t) && concerns(i, this.id())) this.load(); }); }
   ngOnDestroy() { this.off?.(); }
@@ -316,7 +323,7 @@ export class BuildingPage implements OnInit, OnDestroy {
     this.b.set(found); this.loaded.set(true); this.tasks.set(t); this.units.set(u); this.budget.set(bud); this.people.set(p);
     if (!this.session.staff()) this.myNotes.set((await this.api.notices().catch(() => [])).filter(n => !n.read_at).slice(0, 5));
     if (this.session.me()?.role === 'leaseholder') { this.bank.set(await this.api.bankAccount(id)); this.spend.set(await this.api.buildingSpend(id)); this.myShares.set(await this.api.apportionments(id).catch(() => [])); this.myDemands.set(await this.api.demands(id).catch(() => [])); }
-    if (this.staff()) { this.complaints.set(await this.api.list<Complaint>('complaints', id).catch(() => [])); this.reportsList.set(await this.api.reports(id).catch(() => [])); }
+    if (this.session.canEdit()) { this.complaints.set(await this.api.list<Complaint>('complaints', id).catch(() => [])); this.reportsList.set(await this.api.reports(id).catch(() => [])); }
     if (this.staff()) this.history.set((await this.api.activity({ buildingId: id, limit: 150 })).filter(a => !(a.table_name === 'inspections' && a.action === 'update' && a.after?.status === a.before?.status)));
   }
   raisePo(taskId: string) { this.poFor.set(null); this.tab.set('accounts'); setTimeout(() => this.poFor.set(taskId)); }
@@ -359,6 +366,7 @@ export class BuildingPage implements OnInit, OnDestroy {
     if (a.table_name === 'letters') return `Letter to Flat ${this.units().find(u => u.id === a.after?.unit_id)?.unit ?? ''}: ${a.after?.subject ?? ''}`;
     if (a.table_name === 'units') return a.before?.balance !== a.after?.balance ? `Flat ${a.after?.unit}: balance ${money(a.after?.balance)}` : `Flat ${a.after?.unit}: details updated`;
     if (a.table_name === 'invoices') return a.action === 'insert' ? `Invoice entered: ${money(a.after?.amount)} from ${a.after?.supplier}` : a.before?.status !== a.after?.status ? `Invoice ${money(a.after?.amount)} from ${a.after?.supplier}: ${String(a.after?.status).toLowerCase()}` : 'Invoice updated';
+    if ((a.table_name === 'adjustments' || a.table_name === 'payment_runs') && a.after?.summary) return a.after.summary;
     if (a.table_name === 'purchase_orders') return a.action === 'insert' ? `Order ${a.after?.ref} raised: ${money(a.after?.amount)}` : `Order ${a.after?.ref}: ${String(a.after?.status).toLowerCase()}`;
     if (a.table_name === 'budget_lines' && a.after?.summary) return a.after.summary;
     if (a.table_name === 'budget_lines' && Array.isArray(a.after)) return 'Accounts updated from an Excel upload';

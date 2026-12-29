@@ -23,6 +23,9 @@ ion-modal { --width: min(760px, 100%); --height: min(92vh, 920px); --border-radi
 .sure .alert-message { white-space: pre-line; }
 .pill { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--ion-color-light); color: var(--ion-color-dark); }
 .pill.danger { background: #fde3e3; color: #9b1c1c; } .pill.warning { background: #fff1d6; color: #8a5300; } .pill.success { background: #e3f5ec; color: #17603a; }
+/* V21.1: an auditor's view: only buttons that show or download something stay. The database refuses every change as well. */
+.viewonly ion-button:not(.vw), .viewonly label.pick, .viewonly ion-fab, .viewonly input[type=file] { display: none !important; }
+.vobar { background: var(--accent-soft); color: var(--ink); border-radius: 12px; padding: 10px 14px; margin-bottom: 12px; font-size: 14px; }
 .card-pad { border-radius: 14px; border: 1px solid var(--ion-color-light-shade); padding: 14px 16px; background: var(--ion-card-background, #fff); margin-bottom: 12px; }
 .row-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; } .row-head h2 { margin: 0; }
 .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 8px; }

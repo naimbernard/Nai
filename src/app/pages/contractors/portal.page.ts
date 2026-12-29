@@ -10,6 +10,7 @@ import { Ui } from '../../shared/ui';
 import { worksOrderPdf } from '../../shared/works-order-pdf';
 import { WhenPicker } from '../../shared/when-picker.component';
 import { Ico } from '../../shared/ico.component';
+import { vatText } from '../../core/models';
 
 const cover = (n: unknown) => +(n as number) > 0 ? new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP', maximumFractionDigits: 0 }).format(+(n as number)) : '';
 const gbp = (n: number) => new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' }).format(+n || 0);
@@ -77,10 +78,10 @@ type Tab = 'jobs' | 'quotes' | 'done' | 'invoices' | 'messages' | 'company';
           <button class="tile" [class.hot]="newJobs().length" (click)="go('jobs')"><i><app-ico name="new" /></i><span>New jobs</span><b>{{ newJobs().length }}</b><em>{{ newJobs().length ? 'Accept or decline' : 'Nothing waiting' }}</em></button>
           <button class="tile" [class.hot]="toPrice().length" (click)="go('quotes')"><i><app-ico name="quote" /></i><span>Quotes to price</span><b>{{ toPrice().length }}</b><em>{{ toPrice().length ? 'Next due ' + fd(toPrice()[0].due_by) : 'Nothing to price' }}</em></button>
           <button class="tile" (click)="go('jobs')"><i><app-ico name="cal" /></i><span>Next visit</span><b class="sm">{{ nextVisit() ? ft(nextVisit()!) : 'None booked' }}</b><em>{{ open().length }} open job{{ open().length === 1 ? '' : 's' }}</em></button>
-          <button class="tile" (click)="go('invoices')"><i><app-ico name="pound" /></i><span>Waiting for payment</span><b>{{ gbp(owed()) }}</b><em>{{ unpaid().length ? 'Paid? Tap to tell JFM' : '+ VAT' }}</em></button>
+          <button class="tile" (click)="go('invoices')"><i><app-ico name="pound" /></i><span>Waiting for payment</span><b>{{ gbp(owed()) }}</b><em>{{ unpaid().length ? 'Paid? Tap to tell JFM' : 'Nothing waiting' }}</em></button>
         </div>
         @if (unpaid().length && tab() !== 'invoices') {
-          <button class="paidbar" (click)="go('invoices')"><span class="pb-i"><app-ico name="pound" [size]="22" /></span><span class="pb-t"><b>Been paid?</b><span>{{ unpaid().length === 1 ? 'Invoice ' + unpaid()[0].inv_no + ', ' + gbp(unpaid()[0].amount) : unpaid().length + ' invoices, ' + gbp(owed()) }} + VAT. Tap here, then press the green button.</span></span><span class="pb-go">Mark as paid</span></button>
+          <button class="paidbar" (click)="go('invoices')"><span class="pb-i"><app-ico name="pound" [size]="22" /></span><span class="pb-t"><b>Been paid?</b><span>{{ unpaid().length === 1 ? 'Invoice ' + unpaid()[0].inv_no + ', ' + gbp(unpaid()[0].amount) : unpaid().length + ' invoices, ' + gbp(owed()) }}. Tap here, then press the green button.</span></span><span class="pb-go">Mark as paid</span></button>
         }
         <nav class="tabs" role="tablist">
           @for (t of tabs(); track t.v) { <button role="tab" [class.on]="tab() === t.v" [attr.aria-selected]="tab() === t.v" (click)="tab.set(t.v)"><app-ico [name]="t.i" [size]="16" />{{ t.t }}@if (t.n) { <b [class.hot]="t.hot">{{ t.n }}</b> }</button> }
@@ -111,7 +112,9 @@ type Tab = 'jobs' | 'quotes' | 'done' | 'invoices' | 'messages' | 'company';
                       <div class="form">
                         <ion-input fill="outline" label="Invoice number" labelPlacement="stacked" [(ngModel)]="inv.no" placeholder="e.g. NL-4471" />
                         <ion-input fill="outline" type="date" label="Invoice date" labelPlacement="stacked" [(ngModel)]="inv.date" [max]="today" />
-                        <ion-input fill="outline" type="number" label="Amount before VAT (£)" labelPlacement="stacked" [(ngModel)]="inv.amount" min="0" step="0.01" />
+                        <ion-input fill="outline" type="number" label="Amount before VAT (£)" labelPlacement="stacked" [(ngModel)]="inv.amount" (ngModelChange)="vatAuto()" min="0" step="0.01" />
+                        <ion-input fill="outline" type="number" label="VAT (£), 0 if not registered" labelPlacement="stacked" [(ngModel)]="inv.vat" (ngModelChange)="vatMine = true" min="0" step="0.01" />
+                        <p class="invtotal">Total to pay <b>{{ gbp((+inv.amount || 0) + (+(inv.vat ?? 0) || 0)) }}</b></p>
                       </div>
                       <label class="upload" [class.has]="inv.file"><app-ico [name]="inv.file ? 'check' : 'up'" /><span>{{ inv.file ? inv.file.name : 'Attach the invoice (PDF or photo)' }}</span><input type="file" accept="application/pdf,.pdf,image/*" (change)="inv.file = $any($event.target).files?.[0] ?? null"></label>
                       @if (+inv.amount > net(p) * 1.1) { <p class="warn small">That is {{ pctOver(p) }}% more than the order. JFM will be told; add a note explaining why.</p> }
@@ -260,7 +263,7 @@ type Tab = 'jobs' | 'quotes' | 'done' | 'invoices' | 'messages' | 'company';
                 <p class="paidhelp"><b>When the money reaches your bank, press the green button.</b> JFM is told straight away.</p>
                 @for (v of unpaid(); track v.id) {
                   <div class="paycard">
-                    <div class="pc-top"><div><b class="pc-no">Invoice {{ v.inv_no }}</b><div class="small muted">{{ jobRef(v.po_id) }} · sent {{ fd(v.created_at) }}</div></div><div class="pc-amt">{{ gbp(v.amount) }}<span>+ VAT</span></div></div>
+                    <div class="pc-top"><div><b class="pc-no">Invoice {{ v.inv_no }}</b><div class="small muted">{{ jobRef(v.po_id) }} · sent {{ fd(v.created_at) }}</div></div><div class="pc-amt">{{ gbp(v.amount) }}<span>{{ vatText(v) }}</span></div></div>
                     <span [class]="'pill ' + invTone(v)">{{ invState(v) }}</span>
                     <button class="paybtn" (click)="paid(v)" [disabled]="busy()"><app-ico name="check" [size]="24" />I've been paid {{ gbp(v.amount) }}</button>
                     <label class="pc-date">Paid on <input type="date" [max]="today" [min]="v.date" [(ngModel)]="paidOn[v.id]" /></label>
@@ -269,7 +272,7 @@ type Tab = 'jobs' | 'quotes' | 'done' | 'invoices' | 'messages' | 'company';
                 <h3>All invoices</h3>
               }
               @for (v of invs(); track v.id) {
-                <div class="irow"><div><b>{{ v.inv_no }}</b><div class="small muted">{{ jobRef(v.po_id) }} · sent {{ fd(v.created_at) }}</div></div><div class="amt"><b>{{ gbp(v.amount) }}</b><span class="small muted">+ VAT</span></div><span [class]="'pill ' + invTone(v)">{{ invState(v) }}</span></div>
+                <div class="irow"><div><b>{{ v.inv_no }}</b><div class="small muted">{{ jobRef(v.po_id) }} · sent {{ fd(v.created_at) }}</div></div><div class="amt"><b>{{ gbp(v.amount) }}</b><span class="small muted">{{ vatText(v) }}</span></div><span [class]="'pill ' + invTone(v)">{{ invState(v) }}</span></div>
               } @empty { <p class="muted">No invoices yet.</p> }
               <p class="small muted">You are told when JFM approves an invoice and when it is paid.</p>
             </section>
@@ -407,6 +410,7 @@ type Tab = 'jobs' | 'quotes' | 'done' | 'invoices' | 'messages' | 'company';
     .contact { border-top: 1px solid var(--line, #e3e5e8); padding-top: 8px; }
     .lbtn { display: inline-flex; align-items: center; gap: 6px; border: 1.5px solid var(--line, #d7dadd); border-radius: 99px; padding: 7px 12px; font: 600 13px inherit; color: inherit; background: transparent; text-decoration: none; cursor: pointer; margin: 4px 0; } .lbtn:hover { border-color: var(--lime); background: var(--soft); }
     table { width: 100%; border-collapse: collapse; font-size: 13.5px; } td, th { padding: 6px 4px; border-bottom: 1px solid var(--line, #e3e5e8); text-align: left; vertical-align: top; } tfoot td { font-weight: 700; } .n { text-align: right !important; white-space: nowrap; }
+    .invtotal { margin: 0; font-size: 15px; align-self: center; } .invtotal b { font-size: 19px; display: block; }
     .form { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 16px 12px; padding-top: 10px; margin-bottom: 10px; align-items: end; }
     .form.cert { border-bottom: 1px solid var(--line, #e3e5e8); padding-bottom: 12px; } .cx { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
     .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; align-items: center; }
@@ -523,7 +527,7 @@ export class CxPortalPage implements OnInit, OnDestroy {
   readonly owed = computed(() => this.unpaid().reduce((n: number, v: any) => n + +v.amount, 0));
   paidOn: Record<string, string> = {};
   msg = ''; visit = { at: '', note: '' }; prog = { st: 'In progress', pct: 0, note: '' }; sign = { name: '', note: '' }; photoKind = 'after';
-  inv: { no: string; date: string; amount: number | string; note: string; file: File | null } = { no: '', date: todayIso(), amount: '', note: '', file: null };
+  inv: { no: string; date: string; amount: number | string; vat: number | string | null; note: string; file: File | null } = { no: '', date: todayIso(), amount: '', vat: '', note: '', file: null };
   co = { contact: '', phone: '', email: '' }; ins: any = {}; certs: any[] = []; workers: any[] = []; docKind = 'Insurance certificate'; newDocs: { kind: string; file: File }[] = [];
   private off?: () => void; private tm?: any;
 
@@ -550,10 +554,13 @@ export class CxPortalPage implements OnInit, OnDestroy {
   pick(id: string) {
     this.sel.set(this.sel() === id ? null : id); const p = this.open().find(x => x.id === id);
     this.mode.set(p?.cx_visit ? 'progress' : 'visit'); this.visit = { at: '', note: '' }; this.prog = { st: p?.cx_status && ['On site', 'In progress', 'Waiting for parts'].includes(p.cx_status) ? p.cx_status : 'In progress', pct: p?.cx_pct ?? 0, note: '' };
-    this.sign = { name: '', note: '' }; this.inv = { no: '', date: todayIso(), amount: p ? this.net(p).toFixed(2) : '', note: '', file: null };
+    this.sign = { name: '', note: '' }; this.inv = { no: '', date: todayIso(), amount: p ? this.net(p).toFixed(2) : '', vat: p ? (this.net(p) * 0.2).toFixed(2) : '', note: '', file: null }; this.vatMine = false;
   }
   lines(p: any) { return p.lines?.length ? p.lines : [{ d: p.scope, qty: 1, price: +p.amount }]; }
   net(p: any) { return Math.round(this.lines(p).reduce((n: number, l: any) => n + +l.qty * +l.price, 0) * 100) / 100; }
+  /** VAT follows the amount at 20% until the contractor types their own figure. */
+  vatMine = false; vatAuto() { if (!this.vatMine) this.inv.vat = ((+this.inv.amount || 0) * 0.2).toFixed(2); }
+  readonly vatText = vatText;
   pctOver(p: any) { return Math.round((+this.inv.amount / this.net(p) - 1) * 100); }
   afterCount(p: any) { return (p.cx_photos ?? []).filter((f: any) => f.kind === 'after').length; }
   kindName(k: string) { return KINDS.find(x => x.v === k)?.t.split(' (')[0] ?? k; }
@@ -598,7 +605,7 @@ export class CxPortalPage implements OnInit, OnDestroy {
   }
   async paid(v: any) {
     const day = this.paidOn[v.id] || this.today, late = v.status !== 'Approved';
-    if (!await this.ui.sure(`Paid ${gbp(v.amount)}?`, [['Invoice', `${v.inv_no}, ${this.jobRef(v.po_id)}`], ['Amount', `${gbp(v.amount)} + VAT`], ['Paid on', fd(day)], ['What happens', late ? 'JFM is told you have been paid and approves the invoice.' : 'The invoice is marked as paid and JFM is told.']], 'Yes, I have been paid')) return;
+    if (!await this.ui.sure(`Paid ${gbp(v.amount)}?`, [['Invoice', `${v.inv_no}, ${this.jobRef(v.po_id)}`], ['Amount', `${gbp(v.amount)} ${vatText(v)}`], ['Paid on', fd(day)], ['What happens', late ? 'JFM is told you have been paid and approves the invoice.' : 'The invoice is marked as paid and JFM is told.']], 'Yes, I have been paid')) return;
     await this.act(late ? 'Thanks. JFM has been told you were paid.' : 'Marked as paid. JFM has been told.', () => this.api.cxPaid(v.id, day).then(() => true));
   }
   private async act(msg: string, fn: () => Promise<unknown>) {
@@ -635,14 +642,15 @@ export class CxPortalPage implements OnInit, OnDestroy {
     await this.act('Job done. JFM has been told.', () => this.api.cxDone(p.id, this.sign.name, this.sign.note));
   }
   async invoice(p: any) {
-    const f = this.inv.file, amt = Math.round(+this.inv.amount * 100) / 100;
+    const f = this.inv.file, amt = Math.round(+this.inv.amount * 100) / 100, vat = Math.round((+(this.inv.vat ?? 0) || 0) * 100) / 100;
     if (!this.inv.no.trim()) { this.ui.say('Enter your invoice number.', true); return; }
     if (!(amt > 0)) { this.ui.say('Enter the invoice amount.', true); return; }
+    if (vat < 0 || this.inv.vat === null || this.inv.vat === '') { this.ui.say('Enter the VAT, or 0 if you are not registered.', true); return; }
     if (!f) { this.ui.say('Attach the invoice as a PDF.', true); return; }
     const over = amt > this.net(p) * 1.1;
-    if (!await this.ui.sure('Send this invoice?', [['Invoice', this.inv.no.trim()], ['Job', `${p.ref}, ${p.b_name}`], ['Amount', `${gbp(amt)} + VAT`], ...(over ? [['Over the order', `${this.pctOver(p)}%: JFM is told`] as [string, string]] : []), ['File', f.name], ['Then', 'The order closes and the invoice goes to JFM for approval. You are told when it is approved and paid.']], 'Yes, send it')) return;
+    if (!await this.ui.sure('Send this invoice?', [['Invoice', this.inv.no.trim()], ['Job', `${p.ref}, ${p.b_name}`], ['Before VAT', gbp(amt)], ['VAT', gbp(vat)], ['Total to pay', gbp(amt + vat)], ...(over ? [['Over the order', `${this.pctOver(p)}%: JFM is told`] as [string, string]] : []), ['File', f.name], ['Then', 'The order closes and the invoice goes to JFM for approval. You are told when it is approved and paid.']], 'Yes, send it')) return;
     const data = f.size <= 7e5 ? await new Promise<string | null>(r => { const x = new FileReader(); x.onload = () => r(x.result as string); x.onerror = () => r(null); x.readAsDataURL(f); }) : null;
-    if (await this.act('Invoice sent. JFM has been told.', () => this.api.cxInvoice(p.id, { inv_no: this.inv.no.trim(), date: this.inv.date, amount: amt, note: this.inv.note, file_name: f.name, file: f, file_data: data } as any))) { this.sel.set(null); this.tab.set('invoices'); }
+    if (await this.act('Invoice sent. JFM has been told.', () => this.api.cxInvoice(p.id, { inv_no: this.inv.no.trim(), date: this.inv.date, amount: amt, vat, note: this.inv.note, file_name: f.name, file: f, file_data: data } as any))) { this.sel.set(null); this.tab.set('invoices'); }
   }
   async openFile(f: any) {
     const url = await this.api.cxFile(f.path).catch(() => null);
