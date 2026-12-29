@@ -1,3 +1,4 @@
+import { CO } from '../../shared/company';
 import { concerns, serial } from '../../shared/fresh';
 import { Component, computed, effect, inject, input, OnDestroy, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -17,7 +18,7 @@ export const COMPLAINT_STEPS = ['Received', 'Acknowledged', 'In progress', 'Reso
   template: `
   <div class="card-pad">
     <div class="row-head"><h2>Raise a maintenance issue</h2>@if (!open()) { <ion-button size="small" (click)="open.set(true)">Raise a maintenance issue</ion-button> }</div>
-    <p class="muted small">It goes to the {{ b().name }} team at JFM, and you can follow its progress here. For emergencies like a flood or fire, phone the out of hours number.</p>
+    <p class="muted small">It goes to the {{ b().name }} team at {{ co.short }}, and you can follow its progress here. For emergencies like a flood or fire, phone the out of hours number.</p>
     @if (open()) {
       <div class="grid2">
         <ion-select fill="outline" label="What is it about?" labelPlacement="stacked" interface="popover" [(ngModel)]="f.category">@for (c of types; track c) { <ion-select-option [value]="c">{{ c }}</ion-select-option> }</ion-select>
@@ -43,13 +44,13 @@ export const COMPLAINT_STEPS = ['Received', 'Acknowledged', 'In progress', 'Reso
 
   <div class="card-pad">
     <h2>Works progress</h2>
-    <p class="muted small">Works the JFM team has shared with residents of {{ b().name }}, with their latest update.</p>
+    <p class="muted small">Works the {{ co.short }} team has shared with residents of {{ b().name }}, with their latest update.</p>
     @for (t of works(); track t.id) {
       <div class="wk">
         <div class="top"><b>{{ t.title }}</b><span class="pill" [class.success]="t.stage === 4">{{ stages[t.stage] }}</span></div>
         <div class="bar" role="progressbar" [attr.aria-valuenow]="t.stage" aria-valuemin="0" aria-valuemax="4" [attr.aria-label]="t.title + ', ' + stages[t.stage]"><span [style.width.%]="(t.stage / 4) * 100"></span></div>
         @if (t.description) { <p>{{ t.description }}</p> }
-        <p class="small muted">Updated by the JFM team {{ when(t.updated_at) }}{{ t.due && t.stage < 4 ? ' · expected by ' + fmtDate(t.due) : '' }}</p>
+        <p class="small muted">Updated by the {{ co.short }} team {{ when(t.updated_at) }}{{ t.due && t.stage < 4 ? ' · expected by ' + fmtDate(t.due) : '' }}</p>
       </div>
     } @empty { <p class="muted small">No works shared with residents at the moment.</p> }
   </div>`,
@@ -63,6 +64,7 @@ export const COMPLAINT_STEPS = ['Received', 'Acknowledged', 'In progress', 'Reso
   `],
 })
 export class ResidentBoardComponent implements OnDestroy {
+  readonly co = CO;
   /** V20.4: loads never overlap, so the newest answer always wins. */
   private readonly _serial_load = serial(this, 'load' as any);
   private api = inject(DataApi); private ui = inject(Ui); private session = inject(Session);
@@ -84,7 +86,7 @@ export class ResidentBoardComponent implements OnDestroy {
     const f = this.f;
     if (f.subject.trim().length < 3) return this.ui.say('Say in a few words what the issue is.', true);
     if (f.details.trim().length < 3) return this.ui.say('Add some details, so the team can act on it.', true);
-    if (!await this.ui.sure('Send this maintenance issue?', [['Building', this.b().name], ['About', f.category], ['Issue', f.subject.trim()], ['Details', f.details.trim()], ['What happens', 'The JFM team for your building is told straight away. You can follow its progress here and are notified at each step.']], 'Yes, send')) return;
+    if (!await this.ui.sure('Send this maintenance issue?', [['Building', this.b().name], ['About', f.category], ['Issue', f.subject.trim()], ['Details', f.details.trim()], ['What happens', 'The ' + CO.short + ' team for your building is told straight away. You can follow its progress here and are notified at each step.']], 'Yes, send')) return;
     if (await this.ui.run(() => this.api.raiseComplaint({ category: f.category, subject: f.subject.trim(), details: f.details.trim() }), 'Maintenance issue sent. The building team has been told.')) {
       this.f = { category: 'Repairs', subject: '', details: '' }; this.open.set(false); this.load();
     }

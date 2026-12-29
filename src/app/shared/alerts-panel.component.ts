@@ -1,3 +1,4 @@
+import { CO } from './company';
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { DataApi } from '../core/api';
 import { Session } from '../core/session';
@@ -24,8 +25,8 @@ import { Alerts } from './alerts';
     </div>
   } @else if (ask()) {
     <div class="bar" role="region" aria-label="Turn on alerts">
-      <div><b>{{ a.state() === 'iphone' ? 'Get JFM alerts on this iPhone' : 'Turn on alerts' }}</b>
-        <p>{{ a.state() === 'iphone' ? 'Tap Share, then Add to Home Screen. Open JFM from the new icon and turn alerts on.' : 'Know straight away, even with the screen off and JFM closed.' }}</p>
+      <div><b>{{ a.state() === 'iphone' ? 'Get ' + co.short + ' alerts on this iPhone' : 'Turn on alerts' }}</b>
+        <p>{{ a.state() === 'iphone' ? 'Tap Share, then Add to Home Screen. Open ' + co.short + ' from the new icon and turn alerts on.' : 'Know straight away, even with the screen off and ' + co.short + ' closed.' }}</p>
         @if (a.msg()) { <p class="msg" role="status">{{ a.msg() }}</p> }</div>
       <div class="acts">@if (a.state() === 'off') { <button class="go" [disabled]="a.busy()" (click)="a.on()">Turn on</button> }<button class="no" (click)="later()">Later</button></div>
     </div>
@@ -43,6 +44,7 @@ import { Alerts } from './alerts';
   `],
 })
 export class AlertsComponent {
+  readonly co = CO;
   readonly a = inject(Alerts); private api = inject(DataApi); private session = inject(Session);
   readonly prompt = input(false); readonly title = input('Phone and computer alerts');
   readonly admin = computed(() => this.session.me()?.role === 'admin');
@@ -54,12 +56,12 @@ export class AlertsComponent {
   label() { return this.a.mine()?.error ? 'Failing' : ({ checking: 'Checking', on: 'On', off: 'Off', blocked: 'Blocked', iphone: 'One step left', unsupported: 'Not available', notready: 'Not set up' } as const)[this.a.state()]; }
   text() {
     switch (this.a.state()) {
-      case 'on': return this.a.mine()?.error ? `The last alert did not reach this device: ${this.a.mine()!.error}` : 'Alerts reach this device with the screen off and JFM closed. On a computer, the browser must be allowed to run in the background.';
-      case 'off': return 'Get alerts on this device, even with the screen off and JFM closed.';
-      case 'blocked': return 'This browser is blocking JFM. Tap the icon beside the web address, open Site settings and allow Notifications, then come back here.';
-      case 'iphone': return 'On iPhone, tap Share, then Add to Home Screen. Open JFM from the new icon and turn alerts on there.';
+      case 'on': return this.a.mine()?.error ? `The last alert did not reach this device: ${this.a.mine()!.error}` : 'Alerts reach this device with the screen off and ' + CO.short + ' closed. On a computer, the browser must be allowed to run in the background.';
+      case 'off': return 'Get alerts on this device, even with the screen off and ' + CO.short + ' closed.';
+      case 'blocked': return 'This browser is blocking ' + CO.short + '. Tap the icon beside the web address, open Site settings and allow Notifications, then come back here.';
+      case 'iphone': return 'On iPhone, tap Share, then Add to Home Screen. Open ' + CO.short + ' from the new icon and turn alerts on there.';
       case 'unsupported': return 'This browser cannot receive alerts. Use Chrome, Edge or Safari.';
-      case 'notready': return this.admin() ? 'Switch alerts on once for everyone. Then each person turns them on for their own device.' : 'Alerts with JFM closed are not switched on yet. You still get every notification here in JFM.';
+      case 'notready': return this.admin() ? 'Switch alerts on once for everyone. Then each person turns them on for their own device.' : 'Alerts with ' + CO.short + ' closed are not switched on yet. You still get every notification here in ' + CO.short + '.';
       default: return 'Checking this device…';
     }
   }

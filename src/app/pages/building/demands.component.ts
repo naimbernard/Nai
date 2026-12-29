@@ -1,3 +1,4 @@
+import { CO } from '../../shared/company';
 import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { IonButton, IonInput, IonSelect, IonSelectOption, IonTextarea } from '@ionic/angular';
@@ -6,7 +7,8 @@ import { BankAccount, Building, Demand, DemandRow, DemandSettings, GroundRentRow
 import { Session } from '../../core/session';
 import { payRef } from '../../shared/bank';
 import { fmtDate, today } from '../../shared/format';
-import { demandsPdf, fileSafe } from '../../shared/pdf';
+import { fileSafe } from '../../shared/pdf';
+import { demandFiles, officialDemand } from '../../shared/official-pdf';
 import { Ui } from '../../shared/ui';
 
 const gbp = (n: number) => new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' }).format(n);
@@ -20,7 +22,7 @@ const addDays = (d: string, n: number) => { const x = new Date(d + 'T00:00:00Z')
   template: `
   <div class="card-pad">
     <div class="row-head"><h2>Demands</h2></div>
-    <div class="ll">
+    <div class="ll" data-spot="landlord">
       @if (!llEdit()) {
         @if (b().landlord_name && b().landlord_address) {
           <p class="small"><b>Landlord:</b> {{ b().landlord_name }}, {{ b().landlord_address }}<br><b>Notices to:</b> {{ b().notices_address || b().landlord_address }}</p>
@@ -226,10 +228,12 @@ export class DemandsComponent {
   }
   async pdf(list: Demand[]) {
     const D = this.docs(list); if (!D.length) return;
-    await demandsPdf(D.length === 1 ? `Demand_${fileSafe(D[0].d.ref)}` : `Demands_${fileSafe(this.b().name)}_${fileSafe(D[0].d.period)}`, D, this.session.label());
+    await demandFiles(this.api, D.length === 1 ? `Demand_${fileSafe(D[0].d.ref)}` : `Demands_${fileSafe(this.b().name)}_${fileSafe(D[0].d.period)}`, D, this.session.label());
   }
   async email(list: Demand[]) {
-    const D = this.docs(list.filter(d => d.status === 'Issued')), withEmail = D.filter(x => x.u.details?.lh_email), none = D.length - withEmail.length;
+    const all = this.docs(list.filter(d => d.status === 'Issued')), off = all.filter(x => officialDemand(x.d, x.u));
+    if (off.length) { this.ui.say('From 1 November 2027 these demands must go out on the official form. Download the PDF and post it. Email it yourself only if the lease allows that, or the leaseholder agreed to email in writing.', true); if (off.length === all.length) return; }
+    const D = all.filter(x => !off.includes(x)), withEmail = D.filter(x => x.u.details?.lh_email), none = D.length - withEmail.length;
     if (!withEmail.length) { this.ui.say('None of these flats has a leaseholder email address. Add them on the People tab, or post the PDFs.', true); return; }
     if (!await this.ui.sure(`Email ${withEmail.length} demand${withEmail.length === 1 ? '' : 's'}?`, [['From', this.b().inbox_email ?? `${this.b().name} inbox`], ['To', `${withEmail.length} leaseholder${withEmail.length === 1 ? '' : 's'}`], ...(none ? [['No email address', `${none} flat${none === 1 ? '' : 's'}: download the PDF and post them`] as [string, string]] : []), ['Each email', "The demand in full, how to pay, the landlord's details and the summary of rights"]], 'Yes, send them')) return;
     this.busy.set(true); const sent: string[] = [];
@@ -240,7 +244,7 @@ export class DemandsComponent {
           ...d.lines.map(l => `${l.no}. ${l.name}: ${gbp(l.amount)}`), `Total due: ${gbp(d.amount)}`, '',
           ...(x.bank ? [`Please pay ${x.bank.account_name}, ${x.bank.bank}, sort code ${x.bank.sort_code}, account ${x.bank.account_no}, quoting ${x.ref}.`, ''] : []),
           `Landlord (Landlord and Tenant Act 1987, section 47): ${b.landlord_name}, ${b.landlord_address}.`, `Address for notices (section 48): ${b.notices_address || b.landlord_address}.`,
-          ...(x.summary ? ['', '----', '', x.summary] : []), '', 'You can also see this demand and your statement when you sign in to the JFM platform.'].join('\n');
+          ...(x.summary ? ['', '----', '', x.summary] : []), '', 'You can also see this demand and your statement when you sign in to the ' + CO.short + ' platform.'].join('\n');
         try { await this.api.sendEmail({ building_id: b.id, to_text: to, rcpts: [{ name: u.leaseholder ?? '', email: to, kind: 'leaseholder', unit: u.unit } as any], subject: `${d.kind} demand ${d.ref}, ${b.name}`, body }); sent.push(d.id); }
         catch (e: any) { this.ui.say(`Not sent to Flat ${u.unit}: ${e?.message ?? 'error'}`, true); }
       }

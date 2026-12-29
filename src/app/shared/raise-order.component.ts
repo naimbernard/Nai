@@ -1,3 +1,4 @@
+import { CO } from './company';
 import { Component, computed, inject, Input, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { IonButton, IonButtons, IonContent, IonHeader, IonInput, IonSelect, IonSelectOption, IonTextarea, IonTitle, IonToolbar, ModalController } from '@ionic/angular';
@@ -146,7 +147,7 @@ export class RaiseOrderComponent implements OnInit {
     if (p.task_id) { const t = this.tasks().find(x => x.id === p.task_id); if (t && t.stage < 3 && p.status === 'Issued') await this.api.updateTask(t.id, { stage: 3 }).catch(() => undefined); await this.api.addNote(p.task_id, `Works order ${p.ref} raised: ${c.name}, ${m2(+p.amount)} + VAT`.slice(0, 140)).catch(() => undefined); }
     this.done.set(p);
   }
-  pdf(p: PurchaseOrder) { const me = this.session.me(); return worksOrderPdf({ p, b: this.b()!, c: this.con(), issuedBy: { name: me?.full_name ?? 'JFM', phone: me?.phone ?? null, email: me?.email ?? null } }); }
+  pdf(p: PurchaseOrder) { const me = this.session.me(); return worksOrderPdf({ p, b: this.b()!, c: this.con(), issuedBy: { name: me?.full_name ?? CO.short, phone: me?.phone ?? null, email: me?.email ?? null } }); }
 }
 
 /** Opens the Raise works order window. Resolves with the order if one was raised. */

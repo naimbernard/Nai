@@ -1,3 +1,4 @@
+import { CO } from './company';
 import { concerns, serial } from './fresh';
 import { Component, computed, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -82,7 +83,7 @@ export class BellComponent implements OnInit, OnDestroy {
     const known = new Set(this.notes().map(x => x.id)), fresh = this.notes().length ? n.filter(x => !known.has(x.id) && !x.read_at) : [];
     this.notes.set(n); this.mine.set(t); this.people.set(p);
     if (fresh.length) { chime(); buzz([30, 60, 30]); }
-    fresh.slice(0, 3).forEach(x => alertNow(this.session.me()?.prefs, x.urgent ? 'JFM: urgent' : 'JFM', x.body));
+    fresh.slice(0, 3).forEach(x => alertNow(this.session.me()?.prefs, x.urgent ? CO.short + ': urgent' : CO.short, x.body));
     t.filter(x => x.assign?.status === 'Sent' && !x.assign.seen_at).forEach(x => this.asg.seen(x));
   }
   name(id?: string | null) { const p = this.people().find(x => x.id === id); return p ? `${p.short_name} (${p.title})` : 'A colleague'; }

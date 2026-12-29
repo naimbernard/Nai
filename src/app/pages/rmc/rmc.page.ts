@@ -1,3 +1,4 @@
+import { CO } from '../../shared/company';
 import { concerns, serial } from '../../shared/fresh';
 import { Component, computed, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -19,7 +20,7 @@ type Tab = 'works' | 'request' | 'compliance' | 'money' | 'reports';
   template: `
   <ion-content>
     <header class="head">
-      <div class="brand">JFM <span>RMC</span><small>{{ d()?.company || 'Resident management company' }} · {{ session.me()?.full_name }}{{ d()?.position ? ', ' + d()?.position : '' }}</small></div>
+      <div class="brand">{{ co.short }} <span>RMC</span><small>{{ d()?.company || 'Resident management company' }} · {{ session.me()?.full_name }}{{ d()?.position ? ', ' + d()?.position : '' }}</small></div>
       <div class="hr">
         <button class="bell" (click)="bell.set(!bell())" [attr.aria-label]="unread().length + ' new notifications'"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>@if (unread().length) { <b>{{ unread().length }}</b> }</button>
         <ion-button size="small" fill="outline" color="light" (click)="session.signOut()">Sign out</ion-button>
@@ -33,7 +34,7 @@ type Tab = 'works' | 'request' | 'compliance' | 'money' | 'reports';
         </section>
       }
       @if (loaded() && !d()) {
-        <section class="card"><h2>Your RMC account is switched off</h2><p>Contact JFM if you think this is a mistake.</p></section>
+        <section class="card"><h2>Your RMC account is switched off</h2><p>Contact {{ co.short }} if you think this is a mistake.</p></section>
       } @else if (d(); as x) {
         <section class="card hero">
           <div><h1>{{ x.building.name }}</h1><p class="muted">{{ addr(x.building) }}</p></div>
@@ -116,7 +117,7 @@ type Tab = 'works' | 'request' | 'compliance' | 'money' | 'reports';
                 }
               </section>
             }
-            @if (x.arrears; as a) { <section class="card"><h2>Arrears</h2><p><b>{{ gbp(a.total) }}</b> owed by leaseholders across {{ a.flats }} flat{{ a.flats === 1 ? '' : 's' }}.</p><p class="muted small">JFM follows up arrears. Who owes what stays confidential.</p></section> }
+            @if (x.arrears; as a) { <section class="card"><h2>Arrears</h2><p><b>{{ gbp(a.total) }}</b> owed by leaseholders across {{ a.flats }} flat{{ a.flats === 1 ? '' : 's' }}.</p><p class="muted small">{{ co.short }} follows up arrears. Who owes what stays confidential.</p></section> }
             @if (x.invoices) {
               <section class="card"><h2>Supplier invoices</h2>
                 <table class="t"><thead><tr><th>Date</th><th>Supplier</th><th>Heading</th><th class="r">Amount</th><th>Status</th></tr></thead><tbody>
@@ -133,7 +134,7 @@ type Tab = 'works' | 'request' | 'compliance' | 'money' | 'reports';
             </section>
           }
         }
-        <p class="muted small foot">What this account shows is set by JFM for {{ x.building.name }}. Residents' personal details and individual balances are never shown.</p>
+        <p class="muted small foot">What this account shows is set by {{ co.short }} for {{ x.building.name }}. Residents' personal details and individual balances are never shown.</p>
       }
     </main>
   </ion-content>`,
@@ -169,6 +170,7 @@ type Tab = 'works' | 'request' | 'compliance' | 'money' | 'reports';
   `],
 })
 export class RmcPage implements OnInit, OnDestroy {
+  readonly co = CO;
   /** V20.4: loads never overlap, so the newest answer always wins. */
   private readonly _serial_load = serial(this, 'load' as any);
   private api = inject(DataApi); private ui = inject(Ui); readonly session = inject(Session);

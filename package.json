@@ -1,18 +1,18 @@
 {
   "name": "jfm-platform",
-  "version": "22.0.0",
+  "version": "23.0.0",
   "scripts": {
     "ng": "ng",
     "start": "ng serve",
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
-    "test:db": "node supabase/tests/rls.test.mjs",
+    "test:db": "node supabase/tests/rls.test.mjs && node supabase/tests/new-company.test.mjs",
     "demo-users": "node scripts/demo-users.mjs",
     "cap:sync": "ng build && npx cap sync",
     "ios": "npx cap open ios",
     "android": "npx cap open android",
-    "prebuild": "node scripts/write-version.mjs"
+    "prebuild": "node scripts/brand.mjs && node scripts/write-version.mjs"
   },
   "private": true,
   "packageManager": "npm@10.9.9",

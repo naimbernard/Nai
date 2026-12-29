@@ -1,3 +1,4 @@
+import { CO } from '../../shared/company';
 import { concerns, serial } from '../../shared/fresh';
 import { untracked } from '@angular/core';
 import { isMine } from '../../shared/mine';
@@ -10,6 +11,7 @@ import { BellComponent } from '../../shared/bell.component';
 import { DataApi } from '../../core/api';
 import { StaffLink, Building, ComplianceItem, Email, Invoice, isStaff, isTop, KeyDate, Profile, ROLE_NAME , PurchaseOrder, Contract, Complaint } from '../../core/models';
 import { VERSION } from '../../version';
+import { COMPANY_STEPS, left } from '../../shared/setup-steps';
 import { Ui } from '../../shared/ui';
 import { Session } from '../../core/session';
 import { today } from '../../shared/format';
@@ -26,7 +28,7 @@ const Shell_COUNTED = new Set(['emails', 'tasks', 'compliance', 'invoices', 'pur
     <ion-menu contentId="main" class="jfm-menu">
       <ion-content>
         <aside>
-          <p class="brand">JFM <span>Platform</span></p>
+          <p class="brand">{{ co.short }} <span>Platform</span></p>
           <nav>
             <ion-menu-toggle [autoHide]="false">
               <a routerLink="/" routerLinkActive="on" [routerLinkActiveOptions]="{ exact: true }">{{ session.auditor() ? 'Accounts to audit' : session.staff() ? 'Portfolio' : 'Home' }}</a>
@@ -39,6 +41,7 @@ const Shell_COUNTED = new Set(['emails', 'tasks', 'compliance', 'invoices', 'pur
                 @if (top()) {
                   <a routerLink="/clients" routerLinkActive="on">My clients @if (renewing()) { <span class="badge warn" title="Contracts renewing within 60 days">{{ renewing() }}</span> }</a>
                   <a routerLink="/team" routerLinkActive="on">Team @if (noLead()) { <span class="badge warn" title="Buildings with no lead">{{ noLead() }}</span> }</a>
+                  <a routerLink="/setup" routerLinkActive="on">Company set up @if (setupLeft()) { <span class="badge warn" title="Company steps still to do">{{ setupLeft() }}</span> }</a>
                 }
                 <a routerLink="/activity" routerLinkActive="on">Sync activity</a>
                 <a routerLink="/integrations" routerLinkActive="on">Integrations</a>
@@ -117,6 +120,7 @@ const Shell_COUNTED = new Set(['emails', 'tasks', 'compliance', 'invoices', 'pur
     .viewas { margin: 0 0 8px; width: 100%; background: rgba(255,255,255,.08); color: var(--side-ink); border: 1px solid rgba(255,255,255,.15); border-radius: 8px; padding: 7px; font: 13px var(--body); } .viewas option { color: #222; }`],
 })
 export class ShellComponent implements OnInit, OnDestroy {
+  readonly co = CO;
   /** V20.4: loads never overlap, so the newest answer always wins. */
   private readonly _serial_load = serial(this, 'load' as any);
   readonly api = inject(DataApi);
@@ -131,7 +135,7 @@ export class ShellComponent implements OnInit, OnDestroy {
   readonly allB = computed(() => { const q = this.bq().trim().toLowerCase(), M = new Set(this.mineB().map(b => b.id)); return this.buildings().filter(b => !M.has(b.id) && (!q || b.name.toLowerCase().includes(q))); });
   toggleAll() { this.allPref.set(!this.allOpen()); try { localStorage.setItem('jfm_all_b', this.allOpen() ? '1' : '0'); } catch { /* fine */ } }
   readonly top = computed(() => isTop(this.session.me()) && this.session.me()?.role !== 'kcm' && this.session.me()?.role !== 'staff');
-  readonly renewing = signal(0);
+  readonly renewing = signal(0); readonly setupLeft = signal(0);
   private ui = inject(Ui);
   readonly version = VERSION; readonly roleName = (p: Profile) => ROLE_NAME[p.role];
   readonly people = signal<Profile[]>([]);
@@ -147,7 +151,7 @@ export class ShellComponent implements OnInit, OnDestroy {
   readonly switches = computed<{ id: string; label: string }[]>(() => {
     if (!this.isAdmin() && !this.from()) return [];
     const ps = this.people(), pick = (f: (p: Profile) => boolean) => ps.find(p => p.active !== false && f(p));
-    const l = [['CEO', pick(p => p.role === 'ceo')], ['Kadri', pick(p => p.short_name === 'Kadri') ?? pick(p => p.role === 'kcm')],
+    const l = [['CEO', pick(p => p.role === 'ceo')], [pick(p => p.role === 'kcm')?.short_name ?? 'Manager', pick(p => p.short_name === 'Kadri') ?? pick(p => p.role === 'kcm')],
       ['Account manager', pick(p => /account manager/i.test(p.title ?? '')) ?? pick(p => p.role === 'staff')], ['Tenant', pick(p => p.role === 'tenant')]] as [string, Profile | undefined][];
     const found = l.filter(x => x[1]).map(([label, p]) => ({ id: p!.id, label }));
     if (this.isAdmin() && !this.from() && found.length) { try { sessionStorage.setItem('jfm_switch', JSON.stringify(found)); } catch { /* fine */ } return found; }
@@ -164,7 +168,7 @@ export class ShellComponent implements OnInit, OnDestroy {
     if (this.session.canEdit()) { this.api.setupCheck().catch(() => 0); this.api.inspectionCheck().catch(() => 0); this.api.cxChecks().catch(() => 0); } // V15.2 CEO set up reminders; V15.3 monthly inspection work
     addEventListener('online', () => this.offline.set(false)); addEventListener('offline', () => this.offline.set(true));
     if (this.isAdmin() || this.from()) this.people.set(await this.api.people());
-    await this.load(); this.inited = true;
+    await this.load(); this.inited = true; if (this.top()) this.api.setupStatus().then(s => this.setupLeft.set(s ? left(COMPANY_STEPS, s.company).length : 0)).catch(() => 0);
     addEventListener('focus', () => { if (!this.buildings().length || (this.session.staff() && !this.links().length)) this.load(); });
     this.off = this.api.onChange(t => { if (t === 'buildings' || t === 'building_staff' || t === 'clients' || t === 'all') this.load(); else if (Shell_COUNTED.has(t)) this.recount(); }); }
   /** The database confirms each of your own money and works changes back to you, live, with its time. */

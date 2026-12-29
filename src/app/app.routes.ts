@@ -21,6 +21,7 @@ export const routes: Routes = [
       { path: 'integrations', loadComponent: () => import('./pages/integrations/integrations.page').then(m => m.IntegrationsPage) },
       { path: 'settings', loadComponent: () => import('./pages/settings/settings.page').then(m => m.SettingsPage) },
       { path: 'team', loadComponent: () => import('./pages/team/team.page').then(m => m.TeamPage) },
+      { path: 'setup', loadComponent: () => import('./pages/setup/setup.page').then(m => m.SetupPage) },
       { path: 'clients', loadComponent: () => import('./pages/clients/clients.page').then(m => m.ClientsPage) },
       { path: 'buildings/:id', loadComponent: () => import('./pages/building/building.page').then(m => m.BuildingPage) },
     ],

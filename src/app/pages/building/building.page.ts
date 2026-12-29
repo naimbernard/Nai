@@ -1,3 +1,5 @@
+import { SetupCardComponent } from './setup-card.component';
+import { CO } from '../../shared/company';
 import { concerns, serial } from '../../shared/fresh';
 import { QuotesComponent } from './quotes.component';
 import { BlocksComponent } from './blocks.component';
@@ -38,7 +40,9 @@ import { LegalComponent } from './legal.component';
 import { InboxComponent } from '../../shared/inbox.component';
 import { ClientAccountComponent } from './client-account.component';
 import { payRef } from '../../shared/bank';
-import { demandsPdf, fileSafe as fileSafeD } from '../../shared/pdf';
+import { fileSafe as fileSafeD } from '../../shared/pdf';
+import { adminJob, demandFiles, formOf, formsPdf } from '../../shared/official-pdf';
+import { ADMIN, missing } from '../../shared/official-forms';
 import { Period } from '../../shared/period';
 import { PeriodComponent } from '../../shared/period.component';
 import { worksExcel } from '../../shared/works-excel';
@@ -50,7 +54,7 @@ type Tab = 'info' | 'mydetails' | 'overview' | 'works' | 'inspection' | 'site' |
 
 @Component({
   selector: 'app-building',
-  imports: [ResidentHomeComponent, ResidentInfoComponent, MyDetailsComponent, QuotesComponent, BlocksComponent, ResidentCalendarComponent, RmcSettingsComponent, ReportsComponent, PollsComponent, TopComponent, ChargeBreakdownComponent, ContractsComponent, StaffBoardComponent, ResidentBoardComponent, FormsModule, IonButton, IonInput, IonTextarea, IonHeader, IonToolbar, IonTitle, IonButtons, IonMenuButton, IonContent, IonSegment, IonSegmentButton, IonLabel, IonList, IonItem, IonNote, IonFab, IonFabButton, IonIcon, IonSearchbar, TaskCardComponent, PeriodComponent, FactsComponent, SiteComponent, CalendarComponent, ComplianceComponent, InspectionComponent, DocumentsComponent, PeopleComponent, AccountsComponent, ClientAccountComponent, NoticesComponent, KeyDatesComponent, LegalComponent, InboxComponent],
+  imports: [SetupCardComponent, ResidentHomeComponent, ResidentInfoComponent, MyDetailsComponent, QuotesComponent, BlocksComponent, ResidentCalendarComponent, RmcSettingsComponent, ReportsComponent, PollsComponent, TopComponent, ChargeBreakdownComponent, ContractsComponent, StaffBoardComponent, ResidentBoardComponent, FormsModule, IonButton, IonInput, IonTextarea, IonHeader, IonToolbar, IonTitle, IonButtons, IonMenuButton, IonContent, IonSegment, IonSegmentButton, IonLabel, IonList, IonItem, IonNote, IonFab, IonFabButton, IonIcon, IonSearchbar, TaskCardComponent, PeriodComponent, FactsComponent, SiteComponent, CalendarComponent, ComplianceComponent, InspectionComponent, DocumentsComponent, PeopleComponent, AccountsComponent, ClientAccountComponent, NoticesComponent, KeyDatesComponent, LegalComponent, InboxComponent],
   template: `
   <ion-header>
     <ion-toolbar><ion-buttons slot="start"><ion-menu-button /></ion-buttons><app-top [title]="b()?.name || 'Building'" [sub]="bsub()" /></ion-toolbar>
@@ -107,6 +111,7 @@ type Tab = 'info' | 'mydetails' | 'overview' | 'works' | 'inspection' | 'site' |
               <ion-item><ion-label>Building inbox</ion-label><ion-note slot="end">{{ bl.inbox_email }}</ion-note></ion-item>
               <ion-item><ion-label>Service charge year end</ion-label><ion-note slot="end">{{ bl.year_end }}</ion-note></ion-item>
             </ion-list>
+            <app-setup-card [b]="bl.id" />
             <app-facts [b]="bl" [people]="people()" />
             <app-keydates [b]="bl" [units]="units()" />
           }
@@ -141,7 +146,7 @@ type Tab = 'info' | 'mydetails' | 'overview' | 'works' | 'inspection' | 'site' |
               @if (u.unit_code) { <div class="tile"><span>Unit code</span><b>{{ u.unit_code }}</b></div> }
             </div>
             <app-charge [unitId]="u.id" [yearEnd]="ye" [code]="u.unit_code" [mine]="true" />
-            <div class="actions"><ion-button (click)="myStatement(bl, u)">Download my statement of account</ion-button></div>
+            <div class="actions"><ion-button (click)="myStatement(bl, u)">Download my statement of account</ion-button>@if (adminForm(); as f) { <ion-button fill="outline" (click)="myAdmin(f)">Administration charges, PDF</ion-button> }</div>
             @if (myDemands().length) {
               <div class="card-pad"><h2>My demands</h2>
                 @for (d of myDemands(); track d.id) {
@@ -227,7 +232,7 @@ export class BuildingPage implements OnInit, OnDestroy {
   /** V19.5: ?spot=<id> highlights that item on the tab (from a notification). */
   readonly focusPo = signal<string | null>(null);
   readonly qspot = input<string | undefined>(undefined, { alias: 'spot' });
-  readonly bsub = computed(() => { const m = this.session.me(); if (!m) return ''; return this.session.staff() ? `${m.short_name}, ${m.title || 'JFM'}` : `${this.myUnit() ? 'Flat ' + this.myUnit()!.unit + ' · ' : ''}${m.role === 'leaseholder' ? 'Leaseholder' : 'Resident'}`; });
+  readonly bsub = computed(() => { const m = this.session.me(); if (!m) return ''; return this.session.staff() ? `${m.short_name}, ${m.title || CO.short}` : `${this.myUnit() ? 'Flat ' + this.myUnit()!.unit + ' · ' : ''}${m.role === 'leaseholder' ? 'Leaseholder' : 'Resident'}`; });
   readonly tab = signal<Tab>('overview');
   readonly focusContract = signal<string | null>(null);
   readonly q = signal('');
@@ -276,9 +281,12 @@ export class BuildingPage implements OnInit, OnDestroy {
   repSubject = ''; repBody = '';
   async worksExcel(b: Building) { await worksExcel(this.api, [b], this.people(), this.session.label(), this.period); }
   readonly myDemands = signal<Demand[]>([]);
+  /** The administration charge schedule, once every part of it is filled in. */
+  readonly adminForm = signal<Record<string, any> | null>(null);
+  myAdmin(f: Record<string, any>) { return formsPdf(`Administration_charge_schedule_${fileSafeD(this.b()?.name ?? '')}`, [adminJob(f)], null, this.session.label()); }
   async myDemandPdf(b: Building, u: Unit, d: Demand) {
     const st = await this.api.demandSettings().catch(() => null);
-    await demandsPdf(`Demand_${fileSafeD(d.ref)}`, [{ d, b, u, bank: this.bank(), ref: payRef(b, u), summary: (u.use ?? 'Residential') === 'Residential' && d.amount > 0 ? st?.summary ?? null : null }], this.session.label());
+    await demandFiles(this.api, `Demand_${fileSafeD(d.ref)}`, [{ d, b, u, bank: this.bank(), ref: payRef(b, u), summary: (u.use ?? 'Residential') === 'Residential' && d.amount > 0 ? st?.summary ?? null : null }], this.session.label());
   }
   async myStatement(b: Building, u: Unit) {
     const d = await statementData(this.api, b);
@@ -322,7 +330,7 @@ export class BuildingPage implements OnInit, OnDestroy {
     this.miss = 0;
     this.b.set(found); this.loaded.set(true); this.tasks.set(t); this.units.set(u); this.budget.set(bud); this.people.set(p);
     if (!this.session.staff()) this.myNotes.set((await this.api.notices().catch(() => [])).filter(n => !n.read_at).slice(0, 5));
-    if (this.session.me()?.role === 'leaseholder') { this.bank.set(await this.api.bankAccount(id)); this.spend.set(await this.api.buildingSpend(id)); this.myShares.set(await this.api.apportionments(id).catch(() => [])); this.myDemands.set(await this.api.demands(id).catch(() => [])); }
+    if (this.session.me()?.role === 'leaseholder') { this.api.forms(id).then(F => { const f = formOf(F, 'admin'); this.adminForm.set(Object.keys(f).length && !missing(ADMIN, f).length ? f : null); }).catch(() => {}); this.bank.set(await this.api.bankAccount(id)); this.spend.set(await this.api.buildingSpend(id)); this.myShares.set(await this.api.apportionments(id).catch(() => [])); this.myDemands.set(await this.api.demands(id).catch(() => [])); }
     if (this.session.canEdit()) { this.complaints.set(await this.api.list<Complaint>('complaints', id).catch(() => [])); this.reportsList.set(await this.api.reports(id).catch(() => [])); }
     if (this.staff()) this.history.set((await this.api.activity({ buildingId: id, limit: 150 })).filter(a => !(a.table_name === 'inspections' && a.action === 'update' && a.after?.status === a.before?.status)));
   }
@@ -366,7 +374,7 @@ export class BuildingPage implements OnInit, OnDestroy {
     if (a.table_name === 'letters') return `Letter to Flat ${this.units().find(u => u.id === a.after?.unit_id)?.unit ?? ''}: ${a.after?.subject ?? ''}`;
     if (a.table_name === 'units') return a.before?.balance !== a.after?.balance ? `Flat ${a.after?.unit}: balance ${money(a.after?.balance)}` : `Flat ${a.after?.unit}: details updated`;
     if (a.table_name === 'invoices') return a.action === 'insert' ? `Invoice entered: ${money(a.after?.amount)} from ${a.after?.supplier}` : a.before?.status !== a.after?.status ? `Invoice ${money(a.after?.amount)} from ${a.after?.supplier}: ${String(a.after?.status).toLowerCase()}` : 'Invoice updated';
-    if ((a.table_name === 'adjustments' || a.table_name === 'payment_runs') && a.after?.summary) return a.after.summary;
+    if (['adjustments', 'payment_runs', 'building_forms', 'future_notices'].includes(a.table_name) && a.after?.summary) return a.after.summary;
     if (a.table_name === 'purchase_orders') return a.action === 'insert' ? `Order ${a.after?.ref} raised: ${money(a.after?.amount)}` : `Order ${a.after?.ref}: ${String(a.after?.status).toLowerCase()}`;
     if (a.table_name === 'budget_lines' && a.after?.summary) return a.after.summary;
     if (a.table_name === 'budget_lines' && Array.isArray(a.after)) return 'Accounts updated from an Excel upload';

@@ -1,9 +1,7 @@
+import { CO, coLines, coLogo } from './company';
 import { Building, Contractor, PurchaseOrder, WoLine } from '../core/models';
 import { fmtDate } from './format';
 import { fileSafe, newDoc, pageNumbers, save } from './pdf';
-
-/** JFM's office details, as printed on their works orders. */
-export const JFM_OFFICE = { lines: ['Middlesex House', '130 College Road', 'Harrow', 'HA1 1BQ'], tel: '0203 865 7789', email: 'info@jfm-management.co.uk', web: 'www.jfm-management.co.uk', invoices: 'invoices@jfm-management.co.uk' };
 
 const n2 = (n: number) => n.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const longDate = (d: string) => { const t = new Date(d + 'T12:00:00Z'), day = t.getUTCDate(), s = [1, 21, 31].includes(day) ? 'st' : [2, 22].includes(day) ? 'nd' : [3, 23].includes(day) ? 'rd' : 'th';
@@ -11,24 +9,19 @@ const longDate = (d: string) => { const t = new Date(d + 'T12:00:00Z'), day = t.
 export const conCode = (c: Contractor | null) => (c?.name ?? 'CONTRACTOR').replace(/\b(ltd|limited|plc|llp)\b/gi, '').replace(/[^A-Za-z]/g, '').toUpperCase().slice(0, 12);
 export const woLines = (p: PurchaseOrder): WoLine[] => p.lines?.length ? p.lines : [{ d: p.scope, qty: 1, price: +p.amount }];
 
-let logo: Promise<string | null> | null = null;
-function loadLogo() {
-  return logo ??= fetch('jfm-logo.jpg').then(r => r.ok ? r.blob() : null).then(b => b ? new Promise<string>(res => { const fr = new FileReader(); fr.onload = () => res(String(fr.result)); fr.readAsDataURL(b); }) : null).catch(() => null);
-}
-
 export interface WoInfo { p: PurchaseOrder; b: Building; c: Contractor | null; issuedBy: { name: string; phone?: string | null; email?: string | null }; authorisedBy?: string | null; }
 
 /** A works order in the same layout as JFM's own: letterhead, contractor, WORKS ORDER number, lines, totals, deadline, terms, expense account, invoice to. */
 export async function worksOrderPdf(w: WoInfo) {
-  const doc = await newDoc(), img = await loadLogo(), { p, b, c } = w;
+  const doc = await newDoc(), img = await coLogo(), { p, b, c } = w;
   const L = 40, R = 555, grey = [204, 204, 204] as const, blue = [0, 51, 204] as const;
   const head = () => {
-    if (img) doc.addImage(img, 'JPEG', 380, 26, 175, 74);
-    else { doc.setFont('helvetica', 'bold'); doc.setFontSize(26); doc.setTextColor(110); doc.text('jFM', 470, 70); doc.setFontSize(9); doc.text('BLOCK & ESTATE MANAGEMENT', R, 92, { align: 'right' }); }
+    if (img) { const h = Math.min(74, 175 / img.ratio), w = h * img.ratio; doc.addImage(img.data, img.type, R - w, 26, w, h); }
+    else { doc.setFont('helvetica', 'bold'); doc.setFontSize(18); doc.setTextColor(90); doc.text(doc.splitTextToSize(CO.trading, 230), R, 60, { align: 'right' }); }
     doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(120);
-    [...JFM_OFFICE.lines, '', 'Tel: ' + JFM_OFFICE.tel, JFM_OFFICE.email, JFM_OFFICE.web].forEach((t, i) => doc.text(t, R, 112 + i * 11, { align: 'right' }));
+    [...coLines(), '', CO.tel ? 'Tel: ' + CO.tel : '', CO.email, CO.web].forEach((t, i) => doc.text(t, R, 112 + i * 11, { align: 'right' }));
     doc.setFontSize(11); doc.setTextColor(130); doc.text('Please send all invoices in PDF format to ', 300, 812, { align: 'right' });
-    doc.setFont('helvetica', 'bold'); doc.text(JFM_OFFICE.invoices, 300, 812); doc.setFont('helvetica', 'normal');
+    doc.setFont('helvetica', 'bold'); doc.text(CO.invoices || CO.email, 300, 812); doc.setFont('helvetica', 'normal');
   };
   const bar = (y: number, cols: [string, number, number][]) => { cols.forEach(([t, x, wd]) => { doc.setFillColor(...grey); doc.rect(x, y - 11, wd, 16, 'F'); doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(0); doc.text(t, x + 3, y); }); doc.setFont('helvetica', 'normal'); };
   head();

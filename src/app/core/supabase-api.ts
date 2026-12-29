@@ -2,7 +2,7 @@ import { VERSION } from '../version';
 import { emailDraft } from '../shared/email-draft';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { DataApi } from './api';
-import { LedgerEntry, LedgerStatus, TrialRow, GroundRentRow, UnitFunds, Fund, CommercialLease, YearEndFigures, YearEndAccount, YearEndCheck, Adjustment, ContractorBank, PaymentRun, Demand, DemandRow, DemandSettings, Apportionment, ChargeLine, Schedule, Activity, BankAccount, Building, Client, Contractor, Invoice, Email, Notice, NoticeRead, StaffLink, BudgetLine, BuildingFacts, NewTask, Profile, Table, Task, TaskFile, TaskNote, TaskStep, Unit , AccFigs, AccountsVersion, LedgerCheck, Complaint, Spend, ResidentReport, Poll, isStaff } from './models';
+import { LedgerEntry, LedgerStatus, TrialRow, GroundRentRow, UnitFunds, Fund, CommercialLease, YearEndFigures, YearEndAccount, YearEndCheck, SetupStatus, BuildingForm, FutureItem, FutureNotice, Adjustment, ContractorBank, PaymentRun, Demand, DemandRow, DemandSettings, Apportionment, ChargeLine, Schedule, Activity, BankAccount, Building, Client, Contractor, Invoice, Email, Notice, NoticeRead, StaffLink, BudgetLine, BuildingFacts, NewTask, Profile, Table, Task, TaskFile, TaskNote, TaskStep, Unit , AccFigs, AccountsVersion, LedgerCheck, Complaint, Spend, ResidentReport, Poll, isStaff } from './models';
 
 const yeNum = (f: any): YearEndFigures | null => f ? ({ year_end: f.year_end, schedules: (f.schedules ?? []).map((x: any) => ({ ...x, budget: +x.budget, reserve: +x.reserve, actual: +x.actual, variance: +x.variance })), flats: (f.flats ?? []).map((x: any) => ({ ...x, amount: +x.amount, lines: (x.lines ?? []).map((l: any) => ({ ...l, amount: +l.amount })) })) }) : null;
 
@@ -253,6 +253,17 @@ export class SupabaseApi extends DataApi {
   adjustRaise(u: string, kind: string, amt: number, why: string, dem: string | null) { return this.must<string>(this.sb.rpc('adjust_raise', { u, kind, amt, why, dem })); }
   async adjustDecide(a: string, yes: boolean, why = '') { await this.must(this.sb.rpc('adjust_decide', { a, yes, why })); }
   async adjustReverse(a: string, why: string) { await this.must(this.sb.rpc('adjust_reverse', { a, why })); }
+  companyInfo() { return this.must<any>(this.sb.rpc('company_info')); }
+  async companySave(d: Record<string, any>) { await this.must(this.sb.rpc('company_save', { d })); }
+  setupStatus() { return this.must<SetupStatus | null>(this.sb.rpc('setup_status')); }
+  setupImport(data: any) { return this.must<any>(this.sb.rpc('setup_import', { data })); }
+  setupCopy(src: string, dst: string[]) { return this.must<number>(this.sb.rpc('setup_copy', { src, dst })); }
+  forms(b: string) { return this.must<BuildingForm[]>(this.sb.from('building_forms').select('*').eq('building_id', b)); }
+  async saveForm(b: string, k: string, ky: string, d: Record<string, any>) { await this.must(this.sb.rpc('save_building_form', { b, k, ky, d })); }
+  futureNotices(b: string) { return this.must<FutureNotice[]>(this.sb.from('future_notices').select('*').eq('building_id', b).order('given_at', { ascending: false })); }
+  futureShares(b: string, items: FutureItem[]) { return this.must<Record<string, number[]>>(this.sb.rpc('future_shares_preview', { b, items })); }
+  futureGive(b: string, items: FutureItem[], why: string, extra: string, issued: string, orig: string | null) { return this.must<string>(this.sb.rpc('future_notice_give', { b, items, why, extra, issued, orig })); }
+  async futureVoid(id_: string, why: string) { await this.must(this.sb.rpc('future_notice_void', { id_, why })); }
   contractorBank() { return this.must<ContractorBank[]>(this.sb.from('contractor_bank').select('*')); }
   async setContractorBank(c: string, name_: string, sort_: string, no_: string) { await this.must(this.sb.rpc('set_contractor_bank', { c, name_, sort_, no_ })); }
   async checkContractorBank(c: string, how: string) { await this.must(this.sb.rpc('check_contractor_bank', { c, how })); }
@@ -395,7 +406,7 @@ export class SupabaseApi extends DataApi {
     'compliance', 'inspections', 'documents', 'letters', 'invoices', 'purchase_orders', 'contractors', 'contracts', 'budget_lines', 'schedules', 'apportionments',
     'accounts_versions', 'bank_accounts', 'bank_tx', 'manual_payments', 'reconciliations', 'demands', 'commercial_leases', 'year_end_accounts', 'notifications',
     'profiles', 'clients', 'emails', 'notices', 'notice_reads', 'complaints', 'legal_matters', 'detail_requests', 'quotes', 'quote_requests', 'resident_reports',
-    'polls', 'poll_votes', 'cx_msgs', 'rmc_access', 'rmc_members', 'rmc_comments', 'work_flats', 'work_comments', 'privacy_notice', 'adjustments', 'payment_runs'];
+    'polls', 'poll_votes', 'cx_msgs', 'rmc_access', 'rmc_members', 'rmc_comments', 'work_flats', 'work_comments', 'privacy_notice', 'adjustments', 'payment_runs', 'building_forms', 'future_notices'];
   onChange(cb: (table: string, info?: { b: string[] | null; ids: string[]; rows?: any[] }) => void) {
     this.liveCbs.add(cb);
     if (!this.live) {

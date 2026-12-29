@@ -1,10 +1,11 @@
+import { CO } from './company';
 import { Adjustment, PaymentRun, BankTx, Building, BudgetLine, Invoice, ManualPayment, TxStatus, Unit } from '../core/models';
 import { addDays } from './dates';
 import { today } from './format';
 
 /** Each flat's payment reference, e.g. JFM SAF 42. Leaseholders quote it on standing orders. */
 export const bCode = (b: Building) => b.name.replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase();
-export const payRef = (b: Building, u: Unit) => `JFM ${bCode(b)} ${u.unit}`;
+export const payRef = (b: Building, u: Unit) => `${CO.ref} ${bCode(b)} ${u.unit}`;
 
 export interface Line { date: string; desc: string; amount: number; }
 function csvRows(t: string) {
@@ -55,7 +56,7 @@ export function matchLine(l: Line, b: Building, units: Unit[], invoices: Invoice
     const m = manual.find(p => !p.reversed_at && !p.bank_tx_id && !taken.has(p.id) && Math.abs(p.amount - l.amount) < 0.01 && p.received <= l.date && p.received >= addDays(l.date, -30)
       && (p.method !== 'Cheque' || D.includes(String(p.cheque_no ?? '').replace(/^0+/, '')) || /CHQ|CHEQUE/.test(D)) && (p.method !== 'Cash' || /CASH|COUNTER|DEPOSIT/.test(D)));
     if (m) { taken.add(m.id); return { status: 'Matched', how: m.method + ' entered by hand', unit_id: m.unit_id, invoice_id: null, manual_id: m.id }; }
-    const code = bCode(b), re = new RegExp(`JFM\\s*${code}\\s*(\\w+)`), r = D.match(re);
+    const code = bCode(b), re = new RegExp(`${CO.ref}\\s*${code}\\s*(\\w+)`), r = D.match(re);
     const byRef = r && units.find(u => u.unit.toUpperCase() === r[1]);
     if (byRef) return { status: 'Matched', how: 'Reference', unit_id: byRef.id, invoice_id: null, manual_id: null };
     const byName = units.filter(u => u.leaseholder && new RegExp(`\\b${u.leaseholder.toUpperCase()}\\b`).test(D));

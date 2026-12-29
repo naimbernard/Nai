@@ -1,3 +1,4 @@
+import { CO } from '../../shared/company';
 import { TopComponent } from '../../shared/top.component';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -37,7 +38,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
           @switch (sec()) {
             @case ('app') {
               <p class="setgroup">PHONE APP</p>
-              <p class="small">@if (native) { You are using the JFM app. } @else if (installed) { JFM is installed on this device. } @else { Install JFM like an app: on iPhone, tap Share then Add to Home Screen. On Android or a computer, use Install app in the browser menu. }</p>
+              <p class="small">@if (native) { You are using the {{ co.short }} app. } @else if (installed) { {{ co.short }} is installed on this device. } @else { Install {{ co.short }} like an app: on iPhone, tap Share then Add to Home Screen. On Android or a computer, use Install app in the browser menu. }</p>
               @if (canInstall()) { <ion-button size="small" (click)="install()">Install now</ion-button> }
               <p class="setgroup">ALERTS</p>
               <app-alerts />
@@ -90,7 +91,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
             }
             @case ('privacy') {
               @if (pv(); as P) {
-                @if (P.draft) { <p class="small" style="background:#fdf0d9;color:#5e3b00;border-radius:8px;padding:8px 10px">This is still a draft. JFM's data protection lead should check it before real residents use the platform.</p> }
+                @if (P.draft) { <p class="small" style="background:#fdf0d9;color:#5e3b00;border-radius:8px;padding:8px 10px">This is still a draft. {{ co.short }}'s data protection lead should check it before real residents use the platform.</p> }
                 <p class="small muted">Version {{ P.version }}{{ P.by ? ', last changed by ' + P.by : '' }} on {{ P.at?.slice(0, 10) }}.{{ P.accepted_at ? ' You accepted it on ' + P.accepted_at.slice(0, 10) + '.' : '' }}@if (P.count) { {{ P.count.accepted }} of {{ P.count.all }} people have accepted this version. }</p>
                 @if (canPrivacy()) {
                   <label class="lbl">Privacy notice, shown to every resident, contractor and member of staff before they start<textarea rows="18" [(ngModel)]="pvText" maxlength="40000" style="font: inherit; font-size: 13px; padding: 10px; border: 1px solid var(--line); border-radius: 8px;"></textarea></label>
@@ -131,6 +132,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
     .lbl select, .lbl input { font: inherit; font-size: 14px; color: var(--ink); background: var(--surface); padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; }`],
 })
 export class SettingsPage implements OnInit {
+  readonly co = CO;
   private api = inject(DataApi);
   private ui = inject(Ui);
   readonly session = inject(Session);

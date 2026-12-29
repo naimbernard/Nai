@@ -24,7 +24,10 @@ async function databaseReady() {
 // Coming back from Connect Outlook: finish the Microsoft sign in first, then open Inbox.
 (async () => {
   if (outlookReturning()) { const e = await outlookHandleRedirect(); if (e) sessionStorage.setItem('jfm_ol_err', e); history.replaceState(null, '', '/inbox'); }
-  if (!await databaseReady()) (window as any).__jfmNoDb = true;
+  if (!await databaseReady()) {
+    if (environment.companyShort !== 'JFM') { document.body.textContent = 'This platform is not set up yet. Please contact your provider.'; return; } // only JFM's site has a demo to fall back on
+    (window as any).__jfmNoDb = true;
+  }
   bootstrapApplication(App, appConfig).catch((err) => console.error(err));
 })();
 

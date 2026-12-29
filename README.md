@@ -1,4 +1,4 @@
-# JFM Platform (V22, Ionic, Angular and Supabase)
+# JFM Platform (V23, Ionic, Angular and Supabase)
 
 The scalable rebuild of the JFM Property Platform. Standard for every project: **Ionic, Angular, Supabase, TypeScript**.
 
@@ -217,13 +217,28 @@ Before any real resident data: change the demo passwords, and tighten V13's open
 10. Replace Asana and Blockman: live confirmation and the sealed record (alpha 15) ✓
 11. Switch off V13
 
+## Added in V23: one set up for every company
+
+* Migration 0048 `company_setup`: `organisations.settings`, `company_info`, `company_save`, `approval_limit` (now per company), trigger `aa_company_words` on notifications, `setup_import`, `setup_copy`, `setup_status`, `company_first` (never callable from the app).
+* `shared/company.ts`: `CO` is the company. **Never write a company's name, address or limit in the code: use `CO`, `co` in a template, or `limitText()`.** In SQL messages write JFM: `new-company.mjs` and the trigger put in each company's own name.
+* `shared/setup-steps.ts` is the standard: change the steps there and in `setup_status` together. `pages/setup/setup.page.ts`, `pages/building/setup-card.component.ts`, `shared/setup-book.ts` (the workbook). Demo: `core/demo-setup230.ts`.
+* `scripts/brand.mjs` runs before every build and does nothing for JFM. `scripts/new-company.mjs` makes a new company's database file, or an update in its words. `brand/` holds the neutral icons.
+* `npm run test:db` also sets up a second company from nothing (`supabase/tests/new-company.test.mjs`).
+
+## Added in V22.1: official forms (SI 2026/1190)
+
+* Migration 0047 `official_forms`: `building_forms` (one row per building, kind and period), `future_notices` (shares fixed when given; written only by `future_notice_give` and `future_notice_void`), `forms_remind(org, day)` called by `setup_check`.
+* `shared/official-forms.ts` holds the statutory wording as data. Do not reword it. After any change run `node scripts/check-forms.mjs`, which compares it with `scripts/si-2026-1190-forms.txt` (machine read text of the instrument, Open Government Licence).
+* `shared/official-pdf.ts`: `formsPdf` draws any form; `demandFiles` is the one route for demand downloads and picks the official form by date, use and kind; `statementNumbers` works out the statement of account from the ledger.
+* `shared/form-editor.component.ts` builds the form to fill in from the same definitions. `pages/building/official-forms.component.ts` is the screen.
+
 ## Added in V22: year end accounts PDF
 
 * `shared/year-end-pdf.ts`: `yearEndNumbers(doc)` works out every figure from the budget lines, `ledger_trial` for the year and the year before; `yearEndPdf` draws it. Draft unless there is a `year_end_accounts` row that still agrees. Button in `year-end.component.ts`.
 
 ## Added in V21.1: VAT, adjustments, payment runs, auditor
 
-* Migration 0046 `accounts_controls`. SQL: `supabase/JFM_V22_update.sql`, for V20.4 or later (includes 0043 to 0046).
+* Migration 0046 `accounts_controls`. SQL: `supabase/JFM_V23_update.sql`, for V20.4 or later (includes 0043 to 0048).
 * `invoices.vat` (null = not stated). `invoices.amount` is the total to pay, VAT included. `cx_invoice(..., vat)`: `amt` is before VAT.
 * `adjustments`: `adjust_raise`, `adjust_decide`, `adjust_reverse`; ledger `src_type` 'adjust', account 5800. `demand_credit_guard` stops cancelling a credited demand.
 * `contractor_bank` (`set_contractor_bank`, `check_contractor_bank`) and `payment_runs` (`run_create`, `run_decide`, `run_paid`, `run_cancel`); `bank_tx.adj_id`, `bank_tx.run_id`. `log_money_step` writes history without bank details.
@@ -239,7 +254,7 @@ Before any real resident data: change the demo passwords, and tighten V13's open
 * `profiles.finance = 'accountant'` through `set_accountant` (CEO or admin; guarded by trigger `profile_finance_guard`), `is_finance_lead()`, `session.finance`.
 * App: `aged.component.ts`, accrual form in `ledger.component.ts`, check panel in `year-end.component.ts`, Team page. Demo mirrors the rules in `demo-api.ts` and `demo-ledger.ts`.
 * Migration 0045 `lock_functions`: execute revoked from public and anon on every function except `privacy_public`; default privileges changed to match. New functions for signed in people need an explicit `grant execute ... to authenticated`. Tests run with Supabase's default privileges.
-* SQL: now part of `supabase/JFM_V22_update.sql`.
+* SQL: now part of `supabase/JFM_V23_update.sql`.
 
 ## Added in V20.10: alerts with the screen off
 

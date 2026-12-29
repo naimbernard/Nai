@@ -1,3 +1,4 @@
+import { CO } from './company';
 import { DataApi } from '../core/api';
 import { Adjustment, Demand, Apportionment, BankAccount, BankTx, Building, BudgetLine, chargeLines, ManualPayment, quarterStart, Schedule, Unit, yearEndOf, yearStartOf, yeMonth } from '../core/models';
 import { payRef } from './bank';
@@ -36,7 +37,7 @@ export function buildStatement(b: Building, u: Unit, budget: BudgetLine[], tx: B
   adjustments.filter(a => a.unit_id === u.id && a.status === 'Approved' && a.posted_on && a.posted_on >= from).forEach(a => raw.push(a.kind === 'Refund' ? { date: a.posted_on!, detail: `Refund ${a.ref}`, charge: +a.amount, paid: 0 } : { date: a.posted_on!, detail: `${a.kind} ${a.ref}: ${a.reason}`, charge: 0, paid: +a.amount }));
   // Whatever the platform cannot explain: arrears from earlier years (brought forward), or payments made before the account was kept here.
   const gap = r2(u.balance - raw.reduce((s, l) => s + l.charge - l.paid, 0));
-  if (gap < 0) { const d = bank?.opening_date && bank.opening_date > from ? bank.opening_date : from; raw.push({ date: d, detail: 'Payments received before this account was kept on the JFM platform', charge: 0, paid: -gap }); }
+  if (gap < 0) { const d = bank?.opening_date && bank.opening_date > from ? bank.opening_date : from; raw.push({ date: d, detail: 'Payments received before this account was kept on the ' + CO.short + ' platform', charge: 0, paid: -gap }); }
   raw.sort((a, z) => a.date.localeCompare(z.date) || (z.charge - a.charge));
   const charged = r2(raw.reduce((s, l) => s + l.charge, 0)), paid = r2(raw.reduce((s, l) => s + l.paid, 0)), opening = gap > 0 ? gap : 0;
   let run = opening; const lines = raw.map(l => ({ ...l, balance: (run = r2(run + l.charge - l.paid)) }));

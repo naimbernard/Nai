@@ -1,3 +1,4 @@
+import { CO } from '../../shared/company';
 import { concerns, serial } from '../../shared/fresh';
 import { Component, computed, effect, inject, input, OnDestroy, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -15,13 +16,13 @@ import { ResidentComponent } from './resident.component';
 import { buildStatement, statementData, statementPdf } from '../../shared/statement';
 
 const TPL: Record<string, [string, string, boolean]> = {
-  'Arrears reminder': ['Service charge balance, Flat {flat}', 'Dear {name},\n\nOur records show a balance of {balance} on your service charge account for Flat {flat}, {building}.\n\nPlease pay using your reference {reference}. If you have already paid, thank you, and please ignore this letter.\n\nIf you would like to talk about a payment plan, please contact us.\n\nKind regards,\n{manager}\nJFM Block Management', true],
-  'Service charge demand': ['Service charge demand, Flat {flat}', 'Dear {name},\n\nPlease find your service charge demand for Flat {flat}, {building}. Your current balance is {balance}.\n\nPlease pay by standing order or bank transfer using your reference {reference}.\n\nKind regards,\n{manager}\nJFM Block Management', true],
-  'Major works notice': ['Planned works at {building}', 'Dear {name},\n\nWe are writing to let you know about planned works at {building}. We will share full details, timings and any access needs before work starts.\n\nIf you have questions, please reply to this letter or contact us.\n\nKind regards,\n{manager}\nJFM Block Management', false],
-  'Annual meeting invitation': ['Residents meeting, {building}', "Dear {name},\n\nYou are invited to the annual residents meeting for {building}. We will cover the year's works, the budget and your questions.\n\nWe hope to see you there.\n\nKind regards,\n{manager}\nJFM Block Management", false],
-  'Blank letter': ['', 'Dear {name},\n\n\n\nKind regards,\n{manager}\nJFM Block Management', false],
+  'Arrears reminder': ['Service charge balance, Flat {flat}', 'Dear {name},\n\nOur records show a balance of {balance} on your service charge account for Flat {flat}, {building}.\n\nPlease pay using your reference {reference}. If you have already paid, thank you, and please ignore this letter.\n\nIf you would like to talk about a payment plan, please contact us.\n\nKind regards,\n{manager}\n{company}', true],
+  'Service charge demand': ['Service charge demand, Flat {flat}', 'Dear {name},\n\nPlease find your service charge demand for Flat {flat}, {building}. Your current balance is {balance}.\n\nPlease pay by standing order or bank transfer using your reference {reference}.\n\nKind regards,\n{manager}\n{company}', true],
+  'Major works notice': ['Planned works at {building}', 'Dear {name},\n\nWe are writing to let you know about planned works at {building}. We will share full details, timings and any access needs before work starts.\n\nIf you have questions, please reply to this letter or contact us.\n\nKind regards,\n{manager}\n{company}', false],
+  'Annual meeting invitation': ['Residents meeting, {building}', "Dear {name},\n\nYou are invited to the annual residents meeting for {building}. We will cover the year's works, the budget and your questions.\n\nWe hope to see you there.\n\nKind regards,\n{manager}\n{company}", false],
+  'Blank letter': ['', 'Dear {name},\n\n\n\nKind regards,\n{manager}\n{company}', false],
 };
-const FIELDS = ['name', 'flat', 'balance', 'reference', 'building', 'manager', 'date'];
+const FIELDS = ['company', 'name', 'flat', 'balance', 'reference', 'building', 'manager', 'date'];
 type Aud = 'arrears' | 'leaseholders' | 'tenants' | 'everyone' | 'chosen';
 interface Target { u: Unit; kind: 'leaseholder' | 'tenant'; name: string; address: string; }
 
@@ -169,10 +170,10 @@ export class PeopleComponent {
     const m = await this.modal.create({ component: ResidentComponent, componentProps: { building: this.b(), unit: u, budget: this.budget() } });
     await m.present();
   }
-  ref(u: Unit) { return `JFM ${this.b().name.replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase()} ${u.unit}`; }
+  ref(u: Unit) { return `${CO.ref} ${this.b().name.replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase()} ${u.unit}`; }
   fill(s: string, t: Target) {
     const mgr = this.people().find(p => p.id === this.b().lead_id);
-    const v: Record<string, string> = { name: t.name, flat: t.u.unit, balance: money(Math.max(0, t.u.balance)), reference: this.ref(t.u), building: this.b().name, manager: mgr?.full_name ?? 'Your property manager', date: fmtDate(today()) };
+    const v: Record<string, string> = { name: t.name, flat: t.u.unit, balance: money(Math.max(0, t.u.balance)), reference: this.ref(t.u), building: this.b().name, company: CO.trading, manager: mgr?.full_name ?? 'Your property manager', date: fmtDate(today()) };
     return s.replace(/\{(\w+)\}/g, (m, k) => k in v ? v[k] : m);
   }
   useTpl(t: string) { const x = TPL[t]; this.tpl.set(t); this.subject.set(x[0]); this.body.set(x[1]); if (x[2] && (this.aud() === 'tenants' || this.aud() === 'everyone')) this.aud.set('arrears'); }

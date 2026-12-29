@@ -1,3 +1,4 @@
+import { CO } from '../../shared/company';
 import { concerns, serial } from '../../shared/fresh';
 import { Component, computed, effect, inject, input, OnDestroy, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -62,7 +63,7 @@ export class LegalComponent implements OnDestroy {
   ngOnDestroy() { this.off(); }
   async load() { const id = this.b().id; const [l, a] = await Promise.all([this.api.list<LegalMatter>('legal_matters', id), this.api.activity({ buildingId: id, limit: 500 })]); this.list.set(l); this.acts.set(a.filter(x => x.table_name === 'legal_matters')); }
   hist(id: string) { return this.acts().filter(a => a.row_id === id); }
-  name(id: string | null) { const p = this.people().find(x => x.id === id); return p ? `${p.short_name} (${p.title})` : 'JFM'; }
+  name(id: string | null) { const p = this.people().find(x => x.id === id); return p ? `${p.short_name} (${p.title})` : CO.short; }
   say(h: Activity) {
     if (h.action === 'insert') return 'Matter opened';
     const b = h.before ?? {}, a = h.after ?? {}, t = a.type ?? b.type ?? '', out: string[] = [];

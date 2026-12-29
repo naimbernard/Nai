@@ -1,3 +1,4 @@
+import { CO } from './company';
 import { concerns, serial } from './fresh';
 import { Component, computed, effect, inject, input, OnDestroy, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -98,7 +99,7 @@ export class InboxComponent implements OnDestroy {
     const t = EMAIL_TPL[name], b = this.b(); if (!t || !b) return; this.tpl.set(name);
     const d = this.draft() ?? { subject: '', body: '', reply_to: null };
     if (t.to) this.to = [groupPick(b, this.units(), t.to)];
-    this.draft.set({ ...d, subject: fillTpl(t.subject, b, this.session.me()?.short_name ?? 'JFM') + extra, body: fillTpl(t.body, b, this.session.me()?.full_name ?? 'JFM') });
+    this.draft.set({ ...d, subject: fillTpl(t.subject, b, this.session.me()?.short_name ?? CO.short) + extra, body: fillTpl(t.body, b, this.session.me()?.full_name ?? CO.short) });
   }
   constructor() {
     effect(() => { this.b(); this.load(); });
@@ -137,7 +138,7 @@ export class InboxComponent implements OnDestroy {
     if (ok) {
       this.ui.say(`${ids.length} work${ids.length === 1 ? '' : 's'} created`); this.load();
       // A resident's report: tell them it is being handled (as on V9).
-      if (e.dir === 'in' && e.sent_by && e.building_id) await this.api.notify(e.sent_by, `Your report "${e.subject}" is now being handled by ${this.session.me()?.short_name ?? 'JFM'}.`, null).catch(() => undefined);
+      if (e.dir === 'in' && e.sent_by && e.building_id) await this.api.notify(e.sent_by, `Your report "${e.subject}" is now being handled by ${this.session.me()?.short_name ?? CO.short}.`, null).catch(() => undefined);
     }
   }
 }

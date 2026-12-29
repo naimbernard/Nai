@@ -6737,9 +6737,475 @@ begin
 end $$;
 
 
+-- ===== 20261230000047_official_forms.sql =====
+-- JFM V22.1: the forms in the Service and Administration Charges (England) Regulations 2026 (SI 2026/1190).
+-- What staff type into them, and the future demand notices given. The wording of the forms is in the app. Safe to run again.
+
+/* One row per form and period: setup, budget categories, budget notes, annual report, statement of account, administration charges. */
+create table if not exists public.building_forms (
+  org_id uuid not null references public.organisations (id),
+  building_id uuid not null references public.buildings (id) on delete cascade,
+  kind text not null check (kind in ('setup', 'categories', 'budget', 'annual', 'statement', 'admin')),
+  key text not null default '',
+  data jsonb not null default '{}'::jsonb check (jsonb_typeof(data) = 'object'),
+  updated_by uuid references public.profiles (id),
+  updated_at timestamptz not null default now(),
+  primary key (building_id, kind, key)
+);
+alter table public.building_forms enable row level security;
+drop policy if exists building_forms_read on public.building_forms;
+create policy building_forms_read on public.building_forms for select to authenticated using (public.can_see_building(building_id)
+  and (public.is_staff() or (public.my_role()::text = 'leaseholder' and kind in ('setup', 'categories', 'budget', 'admin'))));
+grant select on public.building_forms to authenticated;
+
+create or replace function public.save_building_form(b uuid, k text, ky text, d jsonb) returns void language plpgsql security definer set search_path = public as $$
+declare o uuid; nm text;
+begin
+  if not public.can_edit_building(b) then raise exception 'Only staff on this building can change its forms.'; end if;
+  if jsonb_typeof(coalesce(d, 'null')) <> 'object' then raise exception 'Nothing to save.'; end if;
+  if length(d::text) > 200000 then raise exception 'That is too much text for one form.'; end if;
+  nm := case k when 'setup' then 'Landlord type' when 'categories' then 'Budget categories' when 'budget' then 'Budget notes' when 'annual' then 'Annual report' when 'statement' then 'Statement of account' when 'admin' then 'Administration charge schedule' end;
+  if nm is null then raise exception 'Unknown form.'; end if;
+  select org_id into o from public.buildings where id = b;
+  insert into public.building_forms (org_id, building_id, kind, key, data, updated_by) values (o, b, k, coalesce(ky, ''), d, auth.uid())
+  on conflict (building_id, kind, key) do update set data = excluded.data, updated_by = auth.uid(), updated_at = now();
+  insert into public.activity (org_id, building_id, table_name, row_id, action, actor_id, before, after)
+  values (o, b, 'building_forms', b, 'update', auth.uid(), null, jsonb_build_object('summary', nm || ' saved' || case when coalesce(ky, '') ~ '^\d{4}-\d{2}-\d{2}$' then ', year to ' || to_char(ky::date, 'FMDD FMMonth YYYY') else '' end));
+end $$;
+grant execute on function public.save_building_form(uuid, text, text, jsonb) to authenticated;
+
+/* Future demand notices (section 20B). Kept for good: each flat's estimated share is fixed when the notice is given. */
+create table if not exists public.future_notices (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null references public.organisations (id),
+  building_id uuid not null references public.buildings (id) on delete cascade,
+  ref text not null,
+  original_id uuid references public.future_notices (id),   -- set on a revised notice
+  issued_on date not null,
+  items jsonb not null,     -- original: [{item, cost, incurred, schedule_id, expected}]; revised: [{n, item, was, expected}]
+  shares jsonb not null default '{}'::jsonb,   -- {unit_id: [amount for each item]}
+  reason text not null,
+  extra text,
+  status text not null default 'Given' check (status in ('Given', 'Void')),
+  void_reason text,
+  given_by uuid references public.profiles (id) default auth.uid(),
+  given_at timestamptz not null default now(),
+  unique (org_id, ref)
+);
+create index if not exists future_notices_building on public.future_notices (building_id, issued_on desc);
+alter table public.future_notices enable row level security;
+drop policy if exists future_notices_read on public.future_notices;
+create policy future_notices_read on public.future_notices for select to authenticated using (public.is_staff() and public.can_see_building(building_id));
+grant select on public.future_notices to authenticated;
+
+/* Each home's estimated contribution to a cost: its percentage of the schedule, or an equal share where that is how the
+   schedule is charged or there are no schedules. Homes on a fixed charge, and commercial units, are left out. */
+create or replace function public.future_shares(b uuid, sch uuid, cost numeric) returns table (unit_id uuid, amount numeric) language plpgsql stable security definer set search_path = public as $$
+declare n int;
+begin
+  if sch is null then
+    select count(*) into n from public.units where building_id = b and coalesce(use, 'Residential') = 'Residential';
+    return query select u.id, round(cost / greatest(n, 1), 2) from public.units u where u.building_id = b and coalesce(u.use, 'Residential') = 'Residential';
+  else
+    select count(*) into n from public.apportionments a where a.schedule_id = sch and coalesce(a.charged, true) and a.method = 'Equal';
+    return query select a.unit_id, case when a.method = 'Equal' then round(cost / greatest(n, 1), 2) else round(cost * a.pct / 100, 2) end
+      from public.apportionments a join public.units u on u.id = a.unit_id
+      where a.schedule_id = sch and a.building_id = b and coalesce(a.charged, true) and coalesce(a.method, 'Percentage') <> 'Fixed' and coalesce(u.use, 'Residential') = 'Residential';
+  end if;
+end $$;
+revoke execute on function public.future_shares(uuid, uuid, numeric) from public, anon, authenticated;
+
+create or replace function public.future_shares_preview(b uuid, items jsonb) returns jsonb language plpgsql stable security definer set search_path = public as $$
+begin
+  if not (public.is_staff() and public.can_see_building(b)) then return '{}'; end if;
+  return coalesce((select jsonb_object_agg(q.unit_id, q.a) from (
+    select u.id unit_id, jsonb_agg(coalesce(s.amount, 0) order by x.n) a
+      from public.units u cross join jsonb_array_elements(items) with ordinality x(i, n)
+      left join lateral (select f.amount from public.future_shares(b, nullif(x.i->>'schedule_id', '')::uuid, coalesce(nullif(x.i->>'cost', '')::numeric, 0)) f where f.unit_id = u.id) s on true
+     where u.building_id = b and coalesce(u.use, 'Residential') = 'Residential' group by u.id having sum(coalesce(s.amount, 0)) > 0) q), '{}');
+end $$;
+grant execute on function public.future_shares_preview(uuid, jsonb) to authenticated;
+
+/* The rules, with the day passed in so they can be tested. */
+create or replace function public.future_notice_put(b uuid, items jsonb, why text, extra text, issued date, orig uuid, tod date) returns text language plpgsql security definer set search_path = public as $$
+declare bl public.buildings; r text; x jsonb; o public.future_notices; cur date; out_ jsonb := '[]'; sh jsonb := '{}'; n int; k int := 0;
+begin
+  if not public.can_edit_building(b) then raise exception 'Only staff on this building can give notices.'; end if;
+  select * into bl from public.buildings where id = b;
+  if issued < date '2027-04-01' then raise exception 'This form starts on 1 April 2027. Until then, download the preview only.'; end if;
+  if issued > tod then raise exception 'The date of issue cannot be in the future.'; end if;
+  if coalesce(trim(bl.landlord_name), '') = '' or coalesce(trim(bl.landlord_address), '') = '' then raise exception 'Add the landlord''s name and address for this building first.'; end if;
+  if coalesce(trim(why), '') = '' then raise exception 'Give the reason. The form requires it.'; end if;
+  if jsonb_array_length(coalesce(items, '[]')) = 0 then raise exception 'Add at least one cost.'; end if;
+  if orig is null then
+    for x in select * from jsonb_array_elements(items) loop
+      if coalesce(trim(x->>'item'), '') = '' then raise exception 'Say what each cost is for.'; end if;
+      if coalesce(nullif(x->>'cost', '')::numeric, 0) <= 0 then raise exception 'Enter the estimated cost of "%".', x->>'item'; end if;
+      if nullif(x->>'incurred', '') is null or (x->>'incurred')::date > issued then raise exception 'Enter when "%" was incurred: on or before the notice.', x->>'item'; end if;
+      if nullif(x->>'expected', '') is null or (x->>'expected')::date <= issued then raise exception 'The expected demand date for "%" must be after the notice.', x->>'item'; end if;
+      if nullif(x->>'schedule_id', '') is not null and not exists (select 1 from public.schedules where id = (x->>'schedule_id')::uuid and building_id = b) then raise exception 'That schedule is not in this building.'; end if;
+      out_ := out_ || jsonb_build_array(jsonb_build_object('item', left(trim(x->>'item'), 200), 'cost', round((x->>'cost')::numeric, 2), 'incurred', x->>'incurred', 'schedule_id', nullif(x->>'schedule_id', ''), 'expected', x->>'expected'));
+    end loop;
+    sh := public.future_shares_preview(b, out_);
+    if sh = '{}' then raise exception 'No home pays towards these costs, so there is nobody to notify.'; end if;
+  else
+    select * into o from public.future_notices where id = orig and building_id = b and original_id is null for update;
+    if o.id is null or o.status <> 'Given' then raise exception 'Choose the original notice.'; end if;
+    for x in select * from jsonb_array_elements(items) loop
+      n := (x->>'n')::int;
+      if n is null or o.items->n is null then raise exception 'That cost is not on the original notice.'; end if;
+      select coalesce((select (z->>'expected')::date from public.future_notices v, jsonb_array_elements(v.items) z where v.original_id = orig and v.status = 'Given' and (z->>'n')::int = n order by v.given_at desc limit 1), (o.items->n->>'expected')::date) into cur;
+      if issued > cur then raise exception 'The expected date for "%" was %. A revised notice had to be given on or before it.', o.items->n->>'item', to_char(cur, 'FMDD FMMonth YYYY'); end if;
+      if nullif(x->>'expected', '') is null or (x->>'expected')::date <= cur then raise exception 'The new date for "%" must be later than %.', o.items->n->>'item', to_char(cur, 'FMDD FMMonth YYYY'); end if;
+      out_ := out_ || jsonb_build_array(jsonb_build_object('n', n, 'item', o.items->n->>'item', 'was', cur, 'expected', x->>'expected')); k := k + 1;
+    end loop;
+    sh := o.shares;
+  end if;
+  r := public.next_ref('FD', bl.org_id, 'future_notices');
+  insert into public.future_notices (org_id, building_id, ref, original_id, issued_on, items, shares, reason, extra) values (bl.org_id, b, r, orig, issued, out_, sh, left(trim(why), 2000), nullif(left(trim(coalesce(extra, '')), 2000), ''));
+  insert into public.activity (org_id, building_id, table_name, row_id, action, actor_id, before, after)
+  values (bl.org_id, b, 'future_notices', b, 'insert', auth.uid(), null, jsonb_build_object('summary', format('%s %s given, %s cost%s', case when orig is null then 'Future demand notice' else 'Revised future demand notice' end, r, jsonb_array_length(out_), case when jsonb_array_length(out_) = 1 then '' else 's' end)));
+  return r;
+end $$;
+revoke execute on function public.future_notice_put(uuid, jsonb, text, text, date, uuid, date) from public, anon, authenticated;
+create or replace function public.future_notice_give(b uuid, items jsonb, why text, extra text, issued date, orig uuid default null) returns text language sql security definer set search_path = public as $$
+  select public.future_notice_put(b, items, why, extra, issued, orig, current_date) $$;
+grant execute on function public.future_notice_give(uuid, jsonb, text, text, date, uuid) to authenticated;
+
+/* A notice recorded by mistake and never sent. It stays on record. */
+create or replace function public.future_notice_void(id_ uuid, why text) returns void language plpgsql security definer set search_path = public as $$
+declare r public.future_notices;
+begin
+  select * into r from public.future_notices where id = id_ for update;
+  if r.id is null or not public.can_edit_building(r.building_id) then raise exception 'Only staff on this building can do this.'; end if;
+  if r.status <> 'Given' then raise exception 'That notice is already void.'; end if;
+  if coalesce(trim(why), '') = '' then raise exception 'Say why it was never sent.'; end if;
+  if exists (select 1 from public.future_notices where original_id = id_ and status = 'Given') then raise exception 'A revised notice was given for this one.'; end if;
+  update public.future_notices set status = 'Void', void_reason = left(trim(why), 300) where id = id_;
+  insert into public.activity (org_id, building_id, table_name, row_id, action, actor_id, before, after)
+  values (r.org_id, r.building_id, 'future_notices', r.building_id, 'update', auth.uid(), null, jsonb_build_object('summary', format('Future demand notice %s marked void: %s', r.ref, trim(why))));
+end $$;
+grant execute on function public.future_notice_void(uuid, text) to authenticated;
+
+-- An auditor may read both tables and write to neither.
+do $$ declare t text; begin
+  foreach t in array array['building_forms', 'future_notices'] loop
+    execute format('drop policy if exists auditor_closed on public.%I', t);
+    execute format('drop trigger if exists auditor_no_write on public.%I', t);
+    execute format('create trigger auditor_no_write before insert or update or delete on public.%I for each statement execute function public.auditor_no_write()', t);
+    if exists (select 1 from pg_publication where pubname = 'supabase_realtime') and not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t) then
+      execute format('alter publication supabase_realtime add table public.%I', t); end if;
+  end loop;
+end $$;
+
+/* Urgent alerts. A future demand notice whose date is close goes to the CEO and the building's manager at 60 days and at
+   14 days. From 1 September 2027 the CEO is told, once a week, how many buildings are not set up for November. */
+create or replace function public.forms_remind(o uuid, day date) returns int language plpgsql security definer set search_path = public as $$
+declare n int := 0; r record; p record; m text; cnt int; b1 uuid;
+begin
+  for r in
+    select f.building_id, f.ref, bl.name, bl.lead_id, i.x->>'item' item,
+      coalesce((select (z.y->>'expected')::date from public.future_notices v, jsonb_array_elements(v.items) z(y)
+                where v.original_id = f.id and v.status = 'Given' and (z.y->>'n')::int = i.k - 1 order by v.given_at desc limit 1), (i.x->>'expected')::date) due
+    from public.future_notices f join public.buildings bl on bl.id = f.building_id, jsonb_array_elements(f.items) with ordinality i(x, k)
+    where f.org_id = o and f.original_id is null and f.status = 'Given'
+  loop
+    continue when r.due < day or r.due > day + 60;
+    m := format('%s, %s: demand "%s" by %s, or give a revised notice by then. After that date it cannot be recovered. Ignore this if it has been demanded.%s',
+      r.ref, r.name, left(r.item, 80), to_char(r.due, 'FMDD FMMonth YYYY'), case when r.due <= day + 14 then ' Under 15 days left.' else '' end);
+    for p in select id from public.profiles where org_id = o and coalesce(active, true) and (role = 'ceo' or id = r.lead_id) loop
+      if not exists (select 1 from public.notifications x where x.to_id = p.id and x.body = m) then
+        insert into public.notifications (org_id, to_id, body, urgent, link) values (o, p.id, m, true, '/buildings/' || r.building_id || '?tab=accounts&spot=forms'); n := n + 1;
+      end if;
+    end loop;
+  end loop;
+  if day >= date '2027-09-01' then
+    select count(*), (array_agg(bl.id order by bl.name))[1] into cnt, b1 from public.buildings bl
+    where bl.org_id = o and exists (select 1 from public.units u where u.building_id = bl.id and coalesce(u.use, 'Residential') = 'Residential')
+      and (select count(distinct f.kind) from public.building_forms f where f.building_id = bl.id and f.kind in ('setup', 'categories', 'admin')) < 3
+      and not exists (select 1 from public.building_forms f where f.building_id = bl.id and f.kind = 'setup' and f.data->>'type' = 'Social landlord');
+    if cnt > 0 then
+      m := format('%s building%s still need%s setting up for the service charge forms the law requires from 1 November 2027: landlord, budget categories and administration charges.', cnt, case when cnt = 1 then '' else 's' end, case when cnt = 1 then 's' else '' end);
+      for p in select id from public.profiles where org_id = o and coalesce(active, true) and role = 'ceo' loop
+        if not exists (select 1 from public.notifications x where x.to_id = p.id and x.body like '%setting up for the service charge forms%' and (x.read_at is null or x.created_at > now() - interval '7 days')) then
+          insert into public.notifications (org_id, to_id, body, urgent, link) values (o, p.id, m, true, '/buildings/' || b1 || '?tab=accounts&spot=forms'); n := n + 1;
+        end if;
+      end loop;
+    end if;
+  end if;
+  return n;
+end $$;
+revoke execute on function public.forms_remind(uuid, date) from public, anon, authenticated;
+
+create or replace function public.setup_check() returns int language plpgsql security definer set search_path = public as $$
+declare o uuid; n int := 0; p record; msg constant text := 'Action needed before any demand can be issued: enter the Summary of tenants'' rights and obligations. Tap to do it now.';
+begin
+  if not public.is_staff() then return 0; end if;
+  select org_id into o from public.profiles where id = auth.uid();
+  n := public.forms_remind(o, current_date);
+  if coalesce(trim((select demand_summary from public.organisations where id = o)), '') <> '' then return n; end if;
+  for p in select id from public.profiles where org_id = o and role = 'ceo' and coalesce(active, true) loop
+    if not exists (select 1 from public.notifications x where x.to_id = p.id and x.link = '/settings?sec=demands' and x.read_at is null) then
+      insert into public.notifications (org_id, to_id, body, urgent, link) values (o, p.id, msg, true, '/settings?sec=demands'); n := n + 1;
+    end if;
+  end loop;
+  return n;
+end $$;
+
+-- Who may run each function, set again now that there are new ones.
+do $$ declare f record; auth_ boolean; srv boolean; has_srv boolean := exists (select 1 from pg_roles where rolname = 'service_role');
+begin
+  for f in select p.oid, p.oid::regprocedure sig, p.proname from pg_proc p
+            where p.pronamespace = 'public'::regnamespace and p.prokind = 'f' and pg_has_role(current_user, p.proowner, 'usage')
+              and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e') loop
+    auth_ := has_function_privilege('authenticated', f.oid, 'execute');
+    srv := has_srv and has_function_privilege('service_role', f.oid, 'execute');
+    execute format('revoke execute on function %s from public, anon', f.sig);
+    if auth_ then execute format('grant execute on function %s to authenticated', f.sig); end if;
+    if srv then execute format('grant execute on function %s to service_role', f.sig); end if;
+    if f.proname = 'privacy_public' then execute format('grant execute on function %s to anon', f.sig); end if;
+  end loop;
+end $$;
+
+
+-- ===== 20261231000048_company_setup.sql =====
+-- V23: one set up for every company. Company details, the approval limit and the letterhead are settings, not code; buildings,
+-- flats and their figures come in from one workbook; the platform works out from the data what is still missing. Safe to run again.
+alter table public.organisations add column if not exists settings jsonb not null default '{}'::jsonb check (jsonb_typeof(settings) = 'object');
+
+-- The first company keeps what was in the code until now.
+update public.organisations set settings = jsonb_build_object('short', 'JFM', 'trading', 'JFM Block Management', 'legal', 'JFM Block Management Ltd', 'number', '16012074',
+  'address', E'Middlesex House\n130 College Road\nHarrow\nHA1 1BQ', 'tel', '0203 865 7789', 'email', 'info@jfm-management.co.uk', 'web', 'www.jfm-management.co.uk',
+  'invoices', 'invoices@jfm-management.co.uk', 'ref', 'JFM', 'limit', 5000, 'logo', 'jfm-logo.jpg')
+where name = 'JFM Management' and settings = '{}'::jsonb;
+
+/* What everyone signed in may know about the company: it is printed on their letters. */
+create or replace function public.company_info() returns jsonb language sql stable security definer set search_path = public as $$
+  select settings || jsonb_build_object('name', name) from public.organisations where id = public.my_org() $$;
+grant execute on function public.company_info() to authenticated;
+
+create or replace function public.company_save(d jsonb) returns void language plpgsql security definer set search_path = public as $$
+declare o uuid := public.my_org(); k text; s jsonb; lim numeric; was jsonb; ch text;
+begin
+  if not public.is_ceo_level() then raise exception 'Only the CEO or a master admin can change the company details.'; end if;
+  for k in select jsonb_object_keys(d) loop
+    if k not in ('short', 'trading', 'legal', 'number', 'address', 'tel', 'email', 'web', 'invoices', 'ref', 'limit', 'logo') then raise exception 'Unknown detail: %', k; end if;
+  end loop;
+  select settings into was from public.organisations where id = o for update; s := was || d;
+  foreach k in array array['short', 'trading', 'legal', 'address', 'email'] loop
+    if coalesce(trim(s->>k), '') = '' then raise exception 'Fill in the %.', case k when 'short' then 'short name' when 'trading' then 'trading name' when 'legal' then 'legal name' else k end; end if;
+  end loop;
+  if length(s->>'short') > 20 then raise exception 'The short name can be up to 20 letters.'; end if;
+  if coalesce(s->>'ref', '') !~ '^[A-Z0-9]{2,6}$' then raise exception 'The payment reference must start with 2 to 6 capital letters or numbers.'; end if;
+  begin lim := (s->>'limit')::numeric; exception when others then lim := null; end;
+  if lim is null or lim < 0 or lim > 1000000 then raise exception 'Enter the approval limit in pounds.'; end if;
+  if length(coalesce(s->>'logo', '')) > 400000 then raise exception 'The logo is too large. Use one under 300 KB.'; end if;
+  if coalesce(s->>'logo', '') !~ '^(|data:image/(png|jpeg);base64,[A-Za-z0-9+/=]+|jfm-logo\.jpg)$' then raise exception 'The logo must be a PNG or JPG picture.'; end if;
+  if s->>'ref' is distinct from was->>'ref' and was ? 'ref' and exists (select 1 from public.bank_tx where org_id = o and unit_id is not null) then
+    raise exception 'Leaseholders already pay with the reference %, so it cannot change.', was->>'ref'; end if;
+  update public.organisations set settings = s, name = s->>'trading' where id = o;
+  select string_agg(x, ', ' order by x) into ch from jsonb_object_keys(d) x where d->x is distinct from was->x;
+  if ch is not null then
+    insert into public.activity (org_id, building_id, table_name, row_id, action, actor_id, before, after)
+    values (o, null, 'organisations', o, 'update', auth.uid(), null, jsonb_build_object('summary', 'Company details changed: ' || ch || case when d ? 'limit' and d->'limit' is distinct from was->'limit' then format('. Approval limit now £%s', to_char(lim, 'FM999,999,990')) else '' end));
+  end if;
+end $$;
+grant execute on function public.company_save(jsonb) to authenticated;
+
+/* The amount above which the CEO or a senior manager decides. Each company sets its own. */
+create or replace function public.approval_limit() returns numeric language sql stable security definer set search_path = public as $$
+  select coalesce((select nullif(settings->>'limit', '')::numeric from public.organisations where id = public.my_org()), 5000) $$;
+
+/* Messages written with the first company's name go out with this company's own. */
+create or replace function public.company_words() returns trigger language plpgsql security definer set search_path = public as $$
+declare s text;
+begin
+  if new.body ~ '\mJFM\M' then
+    select nullif(settings->>'short', '') into s from public.organisations where id = new.org_id;
+    if s is null then select name into s from public.organisations where id = new.org_id; end if;
+    if s <> 'JFM' then new.body := regexp_replace(new.body, '\mJFM\M', replace(s, '\', '\\'), 'g'); end if;
+  end if;
+  return new;
+end $$;
+drop trigger if exists aa_company_words on public.notifications;
+create trigger aa_company_words before insert on public.notifications for each row execute function public.company_words();
+
+/* Every building starts with the same compliance register. Dates are left empty, so each one shows until it is filled in. */
+create or replace function public.standard_compliance() returns text[] language sql immutable as $$
+  select array['Fire risk assessment','Fire door inspection','Fire alarm service','Emergency lighting test','Lift inspection (LOLER)','Electrical inspection (EICR)','Legionella risk assessment','Asbestos survey','Buildings insurance','Health and safety risk assessment'] $$;
+
+/* Buildings and flats from the company's workbook. New ones are added. On ones already here only the blanks are filled in:
+   nothing recorded is ever overwritten. Opening balances are taken for new flats and new bank accounts only, and go into the ledger. */
+create or replace function public.setup_import(data jsonb) returns jsonb language plpgsql security definer set search_path = public as $$
+declare o uuid := public.my_org(); r jsonb; bid uuid; cid uuid; nb int := 0; nu int := 0; fb int := 0; fu int := 0; bl public.buildings; un public.units; mo int; det jsonb; touched uuid[] := '{}'; x uuid; bal numeric; isnew boolean; nr int := 0; lead uuid;
+begin
+  if not public.is_ceo_level() then raise exception 'Only the CEO or a master admin can add buildings.'; end if;
+  if jsonb_typeof(data->'buildings') is distinct from 'array' or jsonb_typeof(data->'flats') is distinct from 'array' then raise exception 'The workbook could not be read.'; end if;
+  if jsonb_array_length(data->'buildings') > 500 or jsonb_array_length(data->'flats') > 20000 then raise exception 'Too many rows for one upload.'; end if;
+  for r in select * from jsonb_array_elements(data->'buildings') loop
+    if coalesce(trim(r->>'name'), '') = '' then raise exception 'Every building needs a name.'; end if;
+    mo := nullif(r->>'ye_month', '')::int; if mo is not null and mo not between 1 and 12 then raise exception '%: the year end month must be 1 to 12.', r->>'name'; end if;
+    cid := null;
+    if coalesce(trim(r->>'client'), '') <> '' then
+      select id into cid from public.clients where org_id = o and lower(name) = lower(trim(r->>'client')) limit 1;
+      if cid is null then insert into public.clients (org_id, name, kind) values (o, trim(r->>'client'), nullif(trim(r->>'client_kind'), '')) returning id into cid; end if;
+    end if;
+    lead := null; if coalesce(trim(r->>'lead'), '') <> '' then
+      select id into lead from public.profiles where org_id = o and coalesce(active, true) and role::text not in ('leaseholder', 'tenant', 'contractor') and coalesce(finance, '') <> 'auditor'
+        and lower(trim(r->>'lead')) in (lower(full_name), lower(short_name), lower(coalesce(email, ''))) order by created_at limit 1;
+      if lead is null then raise exception '%: no colleague called "%". Add them on the Team page first, or leave the manager empty.', r->>'name', r->>'lead'; end if; end if;
+    select * into bl from public.buildings where org_id = o and lower(name) = lower(trim(r->>'name'));
+    if bl.id is null then
+      insert into public.buildings (org_id, client_id, name, address, units_count, lead_id, inbox_email, landlord_name, landlord_address, notices_address, site)
+      values (o, cid, trim(r->>'name'), nullif(trim(r->>'address'), ''), 0, lead, nullif(trim(r->>'inbox'), ''), nullif(trim(r->>'landlord_name'), ''), nullif(trim(r->>'landlord_address'), ''), nullif(trim(r->>'notices_address'), ''),
+              case when coalesce(trim(r->>'address'), '') = '' then '{}'::jsonb else jsonb_build_object('address', trim(r->>'address')) end) returning id into bid;
+      if mo is not null then update public.buildings set ye_month = mo, year_end = to_char(make_date(2001, mo, 1) + interval '1 month - 1 day', 'FMDD FMMonth') where id = bid; end if;
+      insert into public.compliance (org_id, building_id, item) select o, bid, i from unnest(public.standard_compliance()) i on conflict do nothing;
+      nb := nb + 1;
+    else
+      bid := bl.id;
+      update public.buildings set client_id = coalesce(client_id, cid), address = coalesce(nullif(trim(address), ''), nullif(trim(r->>'address'), '')), lead_id = coalesce(lead_id, lead), inbox_email = coalesce(nullif(trim(inbox_email), ''), nullif(trim(r->>'inbox'), '')),
+        landlord_name = coalesce(nullif(trim(landlord_name), ''), nullif(trim(r->>'landlord_name'), '')), landlord_address = coalesce(nullif(trim(landlord_address), ''), nullif(trim(r->>'landlord_address'), '')), notices_address = coalesce(nullif(trim(notices_address), ''), nullif(trim(r->>'notices_address'), '')),
+        site = case when coalesce(trim(site->>'address'), '') = '' and coalesce(trim(r->>'address'), '') <> '' then site || jsonb_build_object('address', trim(r->>'address')) else site end
+      where id = bid; fb := fb + 1;
+    end if;
+    if coalesce(trim(r->>'account_no'), '') <> '' and not exists (select 1 from public.bank_accounts where building_id = bid) then
+      insert into public.bank_accounts (building_id, org_id, bank, account_name, sort_code, account_no, opening_balance, opening_date)
+      values (bid, o, nullif(trim(r->>'bank'), ''), nullif(trim(r->>'account_name'), ''), trim(r->>'sort_code'), trim(r->>'account_no'), round(coalesce(nullif(r->>'bank_balance', '')::numeric, 0), 2), current_date);
+    end if;
+    if r->>'social' in ('Social landlord', 'Not a social landlord') or r->>'hrb' in ('Yes', 'No') then
+      insert into public.building_forms (org_id, building_id, kind, key, data, updated_by) values (o, bid, 'setup', '', jsonb_strip_nulls(jsonb_build_object('type', nullif(r->>'social', ''), 'hrb', nullif(r->>'hrb', ''))), auth.uid())
+      on conflict (building_id, kind, key) do update set data = excluded.data || public.building_forms.data;
+    end if;
+    touched := touched || bid;
+  end loop;
+  for r in select * from jsonb_array_elements(data->'flats') loop
+    if coalesce(trim(r->>'unit'), '') = '' then raise exception 'Every flat needs a number or name.'; end if;
+    select id into bid from public.buildings where org_id = o and lower(name) = lower(trim(r->>'building'));
+    if bid is null then raise exception 'Flat %: there is no building called "%".', r->>'unit', r->>'building'; end if;
+    det := jsonb_strip_nulls(jsonb_build_object('lh_email', nullif(trim(r->>'lh_email'), ''), 'lh_phone', nullif(trim(r->>'lh_phone'), ''), 'lh_addr', nullif(trim(r->>'lh_addr'), ''), 't_email', nullif(trim(r->>'t_email'), ''), 't_phone', nullif(trim(r->>'t_phone'), '')));
+    select * into un from public.units where building_id = bid and lower(unit) = lower(trim(r->>'unit')); isnew := un.id is null;
+    if isnew then
+      bal := round(coalesce(nullif(r->>'balance', '')::numeric, 0), 2);
+      insert into public.units (org_id, building_id, unit, unit_code, use, leaseholder, tenant, balance, lease_start, lease_term, ground_rent, details)
+      values (o, bid, trim(r->>'unit'), nullif(trim(r->>'unit_code'), ''), case when lower(coalesce(r->>'use', '')) like 'comm%' then 'Commercial' else 'Residential' end, nullif(trim(r->>'leaseholder'), ''), nullif(trim(r->>'tenant'), ''), bal,
+              nullif(r->>'lease_start', '')::date, nullif(r->>'lease_term', '')::int, nullif(r->>'ground_rent', '')::numeric, det);
+      nu := nu + 1; if bal <> 0 then nr := nr + 1; end if;
+    else
+      update public.units set leaseholder = coalesce(nullif(trim(leaseholder), ''), nullif(trim(r->>'leaseholder'), '')), tenant = coalesce(nullif(trim(tenant), ''), nullif(trim(r->>'tenant'), '')),
+        lease_start = coalesce(lease_start, nullif(r->>'lease_start', '')::date), lease_term = coalesce(lease_term, nullif(r->>'lease_term', '')::int), ground_rent = coalesce(ground_rent, nullif(r->>'ground_rent', '')::numeric), details = det || details where id = un.id; fu := fu + 1;
+    end if;
+    if not bid = any(touched) then touched := touched || bid; end if;
+  end loop;
+  foreach x in array touched loop
+    update public.buildings set units_count = (select count(*) from public.units where building_id = x) where id = x and units_count is distinct from (select count(*) from public.units where building_id = x);
+    perform public.ledger_bring_in(x, 'Opening balance brought in');
+  end loop;
+  insert into public.activity (org_id, building_id, table_name, row_id, action, actor_id, before, after)
+  values (o, null, 'organisations', o, 'insert', auth.uid(), null, jsonb_build_object('summary', format('Set up workbook: %s buildings and %s flats added, %s opening balances', nb, nu, nr)));
+  return jsonb_build_object('buildings', nb, 'flats', nu, 'buildings_updated', fb, 'flats_updated', fu, 'balances', nr);
+end $$;
+grant execute on function public.setup_import(jsonb) to authenticated;
+
+/* Copy the answers that are the same everywhere from one building to others: landlord type, budget categories and administration
+   charges. Never the higher-risk answer, which is about the building itself. Buildings with their own answer keep it. */
+create or replace function public.setup_copy(src uuid, dst uuid[]) returns int language plpgsql security definer set search_path = public as $$
+declare x uuid; o uuid := public.my_org(); n int := 0; c jsonb; a jsonb; t text; bl record; did boolean; k int;
+begin
+  if not public.can_edit_building(src) then raise exception 'Only staff on this building can do this.'; end if;
+  select data into c from public.building_forms where building_id = src and kind = 'categories' and key = '';
+  select data into a from public.building_forms where building_id = src and kind = 'admin' and key = '';
+  select data->>'type' into t from public.building_forms where building_id = src and kind = 'setup' and key = '';
+  if c is null and a is null and t is null then raise exception 'Save this building''s set up first.'; end if;
+  foreach x in array dst loop
+    continue when x = src; if not public.can_edit_building(x) then raise exception 'You cannot change one of those buildings.'; end if;
+    select * into bl from public.buildings where id = x; did := false;
+    if t is not null then insert into public.building_forms (org_id, building_id, kind, key, data, updated_by) values (o, x, 'setup', '', jsonb_build_object('type', t), auth.uid())
+      on conflict (building_id, kind, key) do update set data = excluded.data || public.building_forms.data where not public.building_forms.data ? 'type'; get diagnostics k = row_count; did := did or k > 0; end if;
+    if c is not null then insert into public.building_forms (org_id, building_id, kind, key, data, updated_by) values (o, x, 'categories', '', c, auth.uid()) on conflict (building_id, kind, key) do nothing; get diagnostics k = row_count; did := did or k > 0; end if;
+    if a is not null then insert into public.building_forms (org_id, building_id, kind, key, data, updated_by)
+      values (o, x, 'admin', '', a || jsonb_build_object('landlord', coalesce(bl.landlord_name, ''), 'building', concat_ws(', ', bl.name, nullif(bl.address, ''))), auth.uid()) on conflict (building_id, kind, key) do nothing; get diagnostics k = row_count; did := did or k > 0; end if;
+    if did then n := n + 1;
+      insert into public.activity (org_id, building_id, table_name, row_id, action, actor_id, before, after)
+      values (o, x, 'building_forms', x, 'update', auth.uid(), null, jsonb_build_object('summary', 'Official forms set up copied from ' || (select name from public.buildings where id = src))); end if;
+  end loop;
+  return n;
+end $$;
+grant execute on function public.setup_copy(uuid, uuid[]) to authenticated;
+
+/* What is done and what is missing, worked out from the data. true = done. */
+create or replace function public.setup_status() returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare o uuid := public.my_org(); s jsonb; org public.organisations; B jsonb;
+begin
+  if not public.is_staff() or public.is_auditor() then return null; end if;
+  select * into org from public.organisations where id = o; s := org.settings;
+  select coalesce(jsonb_agg(jsonb_build_object('id', b.id, 'name', b.name, 'steps', jsonb_build_object(
+      'address', coalesce(trim(b.address), trim(b.site->>'address'), '') <> '',
+      'lead', b.lead_id is not null,
+      'flats', coalesce(u.n, 0) > 0 and u.nameless = 0,
+      'landlord', coalesce(trim(b.landlord_name), '') <> '' and coalesce(trim(b.landlord_address), '') <> '',
+      'bank', exists (select 1 from public.bank_accounts a where a.building_id = b.id and coalesce(trim(a.account_no), '') <> '' and coalesce(trim(a.sort_code), '') <> ''),
+      'budget', exists (select 1 from public.budget_lines l where l.building_id = b.id and l.year_end = public.year_end_m(current_date, b.ye_month) and l.budget > 0),
+      'shares', not exists (select 1 from public.schedules sc where sc.building_id = b.id and exists (select 1 from public.budget_lines l where l.schedule_id = sc.id and l.budget > 0)
+                  and not exists (select 1 from public.apportionments a where a.schedule_id = sc.id and a.method in ('Fixed', 'Equal'))
+                  and abs(coalesce((select sum(a.pct) from public.apportionments a where a.schedule_id = sc.id), 0) - 100) > 0.01),
+      'compliance', exists (select 1 from public.compliance c where c.building_id = b.id) and not exists (select 1 from public.compliance c where c.building_id = b.id and c.due is null),
+      'residents', b.resident_info <> '{}'::jsonb,
+      'forms', coalesce(f.social, false) or (coalesce(f.n, 0) = 3 and coalesce(f.hrb, false))
+    ), 'flats', coalesce(u.n, 0), 'emails', coalesce(u.em, 0)) order by b.name), '[]') into B
+  from public.buildings b
+  left join lateral (select count(*) n, count(*) filter (where coalesce(trim(x.leaseholder), '') = '') nameless, count(*) filter (where coalesce(trim(x.details->>'lh_email'), '') <> '') em from public.units x where x.building_id = b.id) u on true
+  left join lateral (select count(distinct kind) filter (where kind in ('setup', 'categories', 'admin')) n, bool_or(kind = 'setup' and data->>'type' = 'Social landlord') social, bool_or(kind = 'setup' and data ? 'hrb') hrb from public.building_forms x where x.building_id = b.id) f on true
+  where b.org_id = o;
+  return jsonb_build_object('company', jsonb_build_object(
+      'details', coalesce(s->>'legal', '') <> '' and coalesce(s->>'address', '') <> '' and coalesce(s->>'email', '') <> '' and coalesce(s->>'tel', '') <> '',
+      'logo', coalesce(s->>'logo', '') <> '',
+      'summary', coalesce(trim(org.demand_summary), '') <> '',
+      'ground_rent', coalesce(trim(org.ground_rent_notes), '') <> '' or not exists (select 1 from public.units where org_id = o and coalesce(ground_rent, 0) > 0),
+      'privacy', exists (select 1 from public.privacy_notice p where p.org_id = o and not p.draft),
+      'ceo', exists (select 1 from public.profiles p where p.org_id = o and p.role = 'ceo' and coalesce(p.active, true)),
+      'alerts', exists (select 1 from public.push_config where coalesce(fn_url, '') <> ''),
+      'buildings', jsonb_array_length(B) > 0), 'buildings', B);
+end $$;
+grant execute on function public.setup_status() to authenticated;
+
+/* A new company's first people. Run once from its set up file, never from the app: their sign ins are made in Supabase first. */
+create or replace function public.company_first(org_name text, short text, people jsonb) returns text language plpgsql security definer set search_path = public as $$
+declare o uuid; p jsonb; u uuid; made int := 0;
+begin
+  select id into o from public.organisations limit 1;
+  if o is null then insert into public.organisations (name, settings) values (org_name, jsonb_build_object('short', short, 'trading', org_name, 'ref', left(upper(regexp_replace(short, '[^A-Za-z0-9]', '', 'g')), 6), 'limit', 5000)) returning id into o; end if;
+  for p in select * from jsonb_array_elements(people) loop
+    select id into u from auth.users where lower(email) = lower(p->>'email');
+    if u is null then raise exception 'No sign in yet for %. In Supabase: Authentication, Users, Add user, then run this again.', p->>'email'; end if;
+    insert into public.profiles (id, org_id, full_name, short_name, role, title, email) values (u, o, p->>'name', split_part(p->>'name', ' ', 1), (p->>'role')::public.app_role, p->>'title', lower(p->>'email')) on conflict (id) do nothing; made := made + 1;
+  end loop;
+  return format('%s is ready with %s people.', org_name, made);
+end $$;
+revoke execute on function public.company_first(text, text, jsonb) from public, anon, authenticated;
+
+-- Who may run each function, set again now that there are new ones.
+do $$ declare f record; auth_ boolean; srv boolean; has_srv boolean := exists (select 1 from pg_roles where rolname = 'service_role');
+begin
+  for f in select p.oid, p.oid::regprocedure sig, p.proname from pg_proc p
+            where p.pronamespace = 'public'::regnamespace and p.prokind = 'f' and pg_has_role(current_user, p.proowner, 'usage')
+              and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e') loop
+    auth_ := has_function_privilege('authenticated', f.oid, 'execute');
+    srv := has_srv and has_function_privilege('service_role', f.oid, 'execute');
+    execute format('revoke execute on function %s from public, anon', f.sig);
+    if auth_ then execute format('grant execute on function %s to authenticated', f.sig); end if;
+    if srv then execute format('grant execute on function %s to service_role', f.sig); end if;
+    if f.proname = 'privacy_public' then execute format('grant execute on function %s to anon', f.sig); end if;
+  end loop;
+end $$;
+
+
 -- ===== seed.sql =====
 -- Demo data, the same fictional buildings and figures as V13. People are created by scripts/demo-users.mjs.
 insert into public.organisations (id, name) values ('00000000-0000-0000-0000-00000000a001', 'JFM Management') on conflict do nothing;
+update public.organisations set settings = jsonb_build_object('short', 'JFM', 'trading', 'JFM Block Management', 'legal', 'JFM Block Management Ltd', 'number', '16012074',
+  'address', E'Middlesex House\n130 College Road\nHarrow\nHA1 1BQ', 'tel', '0203 865 7789', 'email', 'info@jfm-management.co.uk', 'web', 'www.jfm-management.co.uk',
+  'invoices', 'invoices@jfm-management.co.uk', 'ref', 'JFM', 'limit', 5000, 'logo', 'jfm-logo.jpg') where id = '00000000-0000-0000-0000-00000000a001' and settings = '{}'::jsonb;
 
 insert into public.clients (id, org_id, name, kind) values
  ('00000000-0000-0000-0000-0000000c0001','00000000-0000-0000-0000-00000000a001','Saffron Square RMC Ltd','Residents management company'),

@@ -1,3 +1,4 @@
+import { CO } from './company';
 import { Component, effect, inject, signal } from '@angular/core';
 import { DataApi } from '../core/api';
 import { Session } from '../core/session';
@@ -13,9 +14,9 @@ import { Session } from '../core/session';
         <h1 id="pgh">Before you start</h1>
         <p class="lead">Please read how your information is used{{ p()?.staff ? ', and the rules for staff' : '' }}.</p>
         @if (p()?.staff) {
-          <section class="rules"><h2>Rules for everyone working at JFM</h2>
+          <section class="rules"><h2>Rules for everyone working at {{ co.short }}</h2>
             <ul><li>You can open every building, so you can cover for a colleague. Only open a building's records when your work needs it.</li>
-              <li>Never share residents' details, door codes, key safe or alarm codes outside JFM, or with other residents.</li>
+              <li>Never share residents' details, door codes, key safe or alarm codes outside {{ co.short }}, or with other residents.</li>
               <li>PEEP information is for keeping people safe in an emergency only.</li>
               <li>Every change you make is recorded with your name and the time, and cannot be removed.</li>
               <li>If information goes to the wrong person, tell your manager the same day.</li></ul></section>
@@ -39,6 +40,7 @@ import { Session } from '../core/session';
   `],
 })
 export class PrivacyGateComponent {
+  readonly co = CO;
   private api = inject(DataApi); readonly session = inject(Session);
   readonly p = signal<any>(null); readonly show = signal(false); readonly tick = signal(false); readonly busy = signal(false); readonly err = signal('');
   private seen = '';

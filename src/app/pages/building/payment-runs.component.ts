@@ -1,3 +1,4 @@
+import { CO, limitText } from '../../shared/company';
 import { Component, computed, effect, inject, input, OnDestroy, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { IonButton, IonInput } from '@ionic/angular';
@@ -42,7 +43,7 @@ const sc = (s: string) => s.replace(/(\d{2})(?=\d)/g, '$1-');
       </div>
     } @empty { <p class="muted small">No approved invoices waiting to be paid.</p> }
     @if (picked().size) {
-      <div class="mk"><ion-input fill="outline" type="date" label="Pay on" labelPlacement="stacked" [min]="today()" [(ngModel)]="payOn" /><div><b class="big">{{ gbp(pickedSum()) }}</b><br><span class="small muted">{{ picked().size }} invoice{{ picked().size === 1 ? '' : 's' }}. {{ pickedSum() > limit ? 'Over £5,000: the CEO or a senior manager approves it.' : 'Someone else approves it.' }}</span></div><ion-button (click)="make()" [disabled]="busy()">Make payment run</ion-button></div>
+      <div class="mk"><ion-input fill="outline" type="date" label="Pay on" labelPlacement="stacked" [min]="today()" [(ngModel)]="payOn" /><div><b class="big">{{ gbp(pickedSum()) }}</b><br><span class="small muted">{{ picked().size }} invoice{{ picked().size === 1 ? '' : 's' }}. {{ pickedSum() > limit ? 'Over ' + limitText() + ': the CEO or a senior manager approves it.' : 'Someone else approves it.' }}</span></div><ion-button (click)="make()" [disabled]="busy()">Make payment run</ion-button></div>
     }
     @if (runs().length) { <h3>Payment runs</h3> }
     @for (p of shown(); track p.id) {
@@ -74,7 +75,7 @@ export class PaymentRunsComponent implements OnDestroy {
   private api = inject(DataApi); private ui = inject(Ui); readonly session = inject(Session);
   readonly b = input.required<Building>(); readonly invoices = input.required<Invoice[]>(); readonly people = input<Profile[]>([]);
   readonly changed = output<void>();
-  readonly gbp = gbp; readonly sc = sc; readonly fmtDate = fmtDate; readonly today = today; readonly limit = LIMIT;
+  readonly gbp = gbp; readonly sc = sc; readonly fmtDate = fmtDate; readonly today = today; readonly limit = LIMIT; readonly limitText = limitText;
   readonly runs = signal<PaymentRun[]>([]); readonly banks = signal<ContractorBank[]>([]); readonly picked = signal(new Set<string>()); readonly busy = signal(false); readonly more = signal(5);
   readonly bk = signal<{ id: string; inv: string; name: string; sort: string; no: string } | null>(null);
   payOn = today();
@@ -105,7 +106,7 @@ export class PaymentRunsComponent implements OnDestroy {
     if (await this.ui.run(() => this.api.setContractorBank(f.id, f.name, f.sort, String(f.no)).then(() => true), 'Saved. Ask someone else to check them.')) { this.bk.set(null); this.load(); }
   }
   async check(v: Invoice, k: ContractorBank) {
-    const how = await this.ui.ask(`Are these right for ${v.supplier}?`, `${k.account_name}, sort code ${sc(k.sort_code)}, account ${k.account_no}. Ring the supplier on a number JFM already had. Say who confirmed them.`, { placeholder: 'e.g. Rang the office, spoke to Jo' }, 'Yes, checked');
+    const how = await this.ui.ask(`Are these right for ${v.supplier}?`, `${k.account_name}, sort code ${sc(k.sort_code)}, account ${k.account_no}. Ring the supplier on a number ${CO.short} already had. Say who confirmed them.`, { placeholder: 'e.g. Rang the office, spoke to Jo' }, 'Yes, checked');
     if (how === null) return; if (!how) return this.ui.say('Say how you checked.', true);
     if (await this.ui.run(() => this.api.checkContractorBank(k.contractor_id, how).then(() => true), 'Bank details checked')) this.load();
   }
@@ -142,7 +143,7 @@ export class PaymentRunsComponent implements OnDestroy {
     S.forEach((s, k) => {
       if (k) doc.addPage(); const L = p.items.filter(i => i.supplier === s);
       doc.setFillColor(58, 62, 66); doc.rect(0, 0, 595, 64, 'F'); doc.setFillColor(157, 195, 60); doc.rect(0, 64, 595, 4, 'F');
-      doc.setTextColor(255); doc.setFontSize(16); doc.text('JFM Block Management', 40, 30); doc.setFontSize(11); doc.text('Remittance advice', 40, 48);
+      doc.setTextColor(255); doc.setFontSize(16); doc.text(CO.trading, 40, 30); doc.setFontSize(11); doc.text('Remittance advice', 40, 48);
       doc.setTextColor(30); doc.setFontSize(11); doc.text(s, 40, 100); doc.setFontSize(10); doc.text(`Payment run ${p.ref}, ${p.paid_on ? 'paid on ' + fmtDate(p.paid_on) : 'to be paid on ' + fmtDate(p.pay_on)}`, 40, 118); doc.text(`For work at ${this.b().name}`, 40, 133);
       doc.text(`To ${L[0].account_name}, account ending ${L[0].account_no.slice(-4)}`, 40, 148);
       (doc as any).autoTable({ startY: 166, margin: { left: 40, right: 40 }, head: [['Your invoice', 'Amount paid']], body: L.map(i => [i.inv_no || 'No number', gbp(+i.amount)]), foot: [['Total', gbp(r2(L.reduce((n, i) => n + +i.amount, 0)))]], styles: { fontSize: 10, cellPadding: 6 }, headStyles: { fillColor: [58, 62, 66] }, footStyles: { fillColor: [237, 243, 224], textColor: [30, 30, 30], fontStyle: 'bold' }, columnStyles: { 1: { halign: 'right' } },

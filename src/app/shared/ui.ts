@@ -1,3 +1,4 @@
+import { coWords } from './company';
 import { inject, Injectable } from '@angular/core';
 import { AlertController, ToastController } from '@ionic/angular';
 import { buzz, confirmFx } from './feel';
@@ -22,7 +23,7 @@ export class Ui {
     const a = await this.alert.create({ header, message, buttons: [...options.map(o => ({ text: o.text, role: 'pick', handler: () => { (a as any)._v = o.value; } })), { text: 'Go back', role: 'cancel' }] });
     await a.present(); const r = await a.onDidDismiss(); return r.role === 'pick' ? (a as any)._v ?? null : null;
   }
-  async say(message: string, bad = false) { (await this.toastCtrl.create({ message, duration: bad ? 3500 : 2200, color: bad ? 'danger' : undefined, position: 'bottom' })).present(); }
+  async say(message: string, bad = false) { message = coWords(message); (await this.toastCtrl.create({ message, duration: bad ? 3500 : 2200, color: bad ? 'danger' : undefined, position: 'bottom' })).present(); }
   /** A saved change with an Undo button for 6 seconds. */
   async undo(message: string, back: () => Promise<unknown>, undone = 'Undone') {
     const t = await this.toastCtrl.create({ message, duration: 6000, position: 'bottom', cssClass: 'undo', buttons: [{ text: 'Undo', role: 'undo' }] });

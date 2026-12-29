@@ -1,5 +1,6 @@
 import { unsubscribeClosedAlerts } from '../shared/native';
 import { applyPrefs } from '../shared/prefs';
+import { setCompany } from '../shared/company';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { DataApi } from './api';
@@ -21,8 +22,14 @@ export class Session {
   readonly finance = computed(() => isFinanceLead(this.me()));
   readonly label = computed(() => { const m = this.me(); return m ? `${m.short_name} (${m.title || ROLE_NAME[m.role]})` : ''; });
 
-  async restore() { if (!this.ready()) { this.me.set(await this.api.restore()); this.ready.set(true); if (this.me()?.prefs) applyPrefs(this.me()!.prefs); } return this.me(); }
-  async signIn(user: string, password: string, keep = false) { this.me.set(await this.api.signIn(user, password, keep)); if (this.me()?.prefs) applyPrefs(this.me()!.prefs); }
+  /** V23: whose platform this is. What was read last time shows at once and is checked in the background. */
+  async company(fresh = false) {
+    const get = this.api.companyInfo().then(d => { if (d) { setCompany(d); try { localStorage.setItem('jfm_company', JSON.stringify(d)); } catch { /* fine */ } } }).catch(() => {});
+    let had: any = null; try { had = JSON.parse(localStorage.getItem('jfm_company') ?? 'null'); } catch { /* fine */ }
+    if (had && !fresh) setCompany(had); else await get;
+  }
+  async restore() { if (!this.ready()) { const m = await this.api.restore(); if (m) await this.company(); this.me.set(m); this.ready.set(true); if (this.me()?.prefs) applyPrefs(this.me()!.prefs); } return this.me(); }
+  async signIn(user: string, password: string, keep = false) { const m = await this.api.signIn(user, password, keep); await this.company(true); this.me.set(m); if (this.me()?.prefs) applyPrefs(this.me()!.prefs); }
   /** Master admins: switch to another account and back. Pages reload so every list follows that account's access. */
   async viewAs(id: string) {
     const was = this.api.viewingFrom();

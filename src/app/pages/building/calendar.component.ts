@@ -1,3 +1,4 @@
+import { CO } from '../../shared/company';
 import { concerns, serial } from '../../shared/fresh';
 import { Component, computed, effect, inject, input, OnDestroy, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -70,7 +71,7 @@ export interface CalGo { tab: string; id: string; }
             <ion-input fill="outline" label="End date (for a period, optional)" labelPlacement="stacked" type="date" [min]="d.date" [(ngModel)]="d.ends" />
           </div>
           @if (d.kind === 'Section 20 consultation' && d.date && !d.ends) { <p class="small"><a (click)="d.ends = plus30(d.date)">Set the end 30 days after the start</a> (the usual consultation period).</p> }
-          <ion-textarea fill="outline" label="Note for residents (optional)" labelPlacement="stacked" [(ngModel)]="d.details" [autoGrow]="true" maxlength="500" placeholder="e.g. Please send observations to JFM by the end date" />
+          <ion-textarea fill="outline" label="Note for residents (optional)" labelPlacement="stacked" [(ngModel)]="d.details" [autoGrow]="true" maxlength="500" placeholder="e.g. Please send observations to {{ co.short }} by the end date" />
           <div class="grid2">
             <ion-select fill="outline" label="Who can see it" labelPlacement="stacked" interface="popover" [(ngModel)]="d.audience">
               <ion-select-option value="Staff">Staff only</ion-select-option><ion-select-option value="All residents">All residents (leaseholders and tenants)</ion-select-option><ion-select-option value="Leaseholders">Leaseholders only</ion-select-option>
@@ -106,6 +107,7 @@ export interface CalGo { tab: string; id: string; }
     @media (max-width: 640px) { .day { min-height: 46px; } .ev { font-size: 0; height: 6px; padding: 0; } }`],
 })
 export class CalendarComponent implements OnDestroy {
+  readonly co = CO;
   /** V20.4: loads never overlap, so the newest answer always wins. */
   private readonly _serial_load = serial(this, 'load' as any);
   private api = inject(DataApi);

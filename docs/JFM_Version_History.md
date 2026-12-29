@@ -1,6 +1,6 @@
 # JFM Property Platform: version history
 
-**Current version: V22** (29 Dec 2026). Built and checked, not pushed yet. Live now: V21 (pushed 29 Dec 2026, 21:32, Nai commit d3b3416). V22 needs JFM_V22_update.sql, which includes V20.10, V21 and V21.1. V13.13 is the last V13 version: it stays available at nai-jet.vercel.app/v13/.
+**Current version: V23** (29 Dec 2026). Built and checked, not pushed yet. Live now: V22 (pushed 29 Dec 2026, 22:18, Nai commit a277592). V23 needs JFM_V23_update.sql, which includes V20.10, V21, V21.1, V22 and V22.1. V13.13 is the last V13 version: it stays available at nai-jet.vercel.app/v13/.
 
 ## How versions are numbered
 
@@ -624,13 +624,61 @@ From Kadri's MyBlockman screenshot (unit P11CEF/023).
 * Unit codes in the MyBlockman style (P11CEF/023) work as they are.
 * 222 automatic database checks pass.
 
+### V23: one set up for every company (29 Dec 2026, major)
+
+Asked for by Naim: the platform is built for JFM and then sold to other companies one by one, so there must be a set way to set it up.
+
+**What was missing**: JFM's name, letterhead, invoice address and £5,000 limit were in the code, about 150 places. Buildings, flats and leaseholders could only be put in by a script.
+
+**Company set up** (menu, CEO and senior managers)
+* Eight steps for the company, then the same ten steps for every building. Each ticks itself from the data. Tapping a missing step goes straight to it.
+* Each building's Overview shows what it still needs, and who does it, until nothing is missing.
+* Company details, logo, payment reference and approval limit are settings. Every letter, PDF, demand, form, email, alert and message uses them. The payment reference cannot change once leaseholders have paid with it.
+* Buildings and flats come in from one Excel workbook, with bank accounts and opening balances. Mistakes are listed by row and nothing is saved until all are fixed. Uploading again adds what is new and fills blanks; it never changes what is there.
+* A new building gets the standard compliance register, with empty dates to fill in.
+* Official forms: answer once on one building, then Copy to other buildings.
+
+**For each new company**
+* `scripts/new-company.mjs` makes one file that sets up an empty database: no demo data, its own name in every message, its first people.
+* `scripts/brand.mjs` builds its site with its own name, icon and database. The build stops if it is pointed at JFM's database or given the secret key.
+* Written down in the project: Company_Setup_Standard.md.
+
+**Checked**: a second, fictional company set up from an empty database to a working building, with nothing of JFM's in it. JFM's own works order is the same as before. On a copy of JFM's database no figure changes.
+
+* Database: 0048, in JFM_V23_update.sql.
+* Still to do: sign ins for leaseholders and tenants from inside the platform.
+
+### V22.1: the new official forms for service and administration charges (29 Dec 2026)
+
+Built from the regulations Naim supplied (SI 2026/1190). The wording is copied from the law, not written by us, and a script checks it against the document.
+
+**Accounts, Official forms**
+* **Set up**: whether the landlord is a social landlord, whether it is a higher-risk building, and which official category each budget heading belongs to. Headings that look like two categories are flagged, because the law does not allow categories to be combined.
+* **Future demand notice** (from 1 April 2027): for costs that will be demanded more than 18 months after they were incurred. One PDF for each home with its own share, fixed on the day. The date can be moved once or more with a revised notice, only up to the day it was due. It can be filled from an older invoice.
+* **Service charge demand** (from 1 November 2027): service charge and balancing demands to homes switch to the new form by date. The first demand of each accounting period carries the budget by category, with last year beside it. Shops, ground rent and earlier demands keep the present layout.
+* **Annual report** (periods ending on or after 1 November 2027): one for each home, filled in once for the building.
+* **Statement of account** with the accountant's statement (same date): figures from the ledger, one income and expenditure page for each schedule, balance sheet and notes 1 to 9. "No record" where the platform has nothing. The accountant's part is left for the accountant.
+* **Administration charge schedule** (from 1 November 2027): leaseholders can download it once every part is filled in.
+* Before its start date a form prints PREVIEW across every page. With answers missing it prints DRAFT.
+
+**Alerts**
+* The CEO and the building's manager get an urgent alert 60 days and again 14 days before a future demand date. A demand after that date cannot be recovered.
+* From 1 September 2027 the CEO is told each week how many buildings are not set up.
+
+**Other**
+* From 1 November 2027 the platform will not email the new demand as plain text. It says to download the form and post it, because email is allowed only where the lease says so or the leaseholder agreed in writing.
+* In the statement of account, reserve contributions are what was really demanded, not the budget.
+* Database: 0047, now in JFM_V23_update.sql.
+
+**Not included**: social landlords' forms (from 1 November 2028), a register of leaseholders' information requests (new rules from 1 April 2027), and a record of who agreed to email. JFM's solicitor should read one of each form before first use.
+
 ### V22: finished year end accounts as a PDF (29 Dec 2026, major)
 
 * Accounts, Year end accounts, Year end accounts PDF: cover, income and expenditure (budget, actual, difference and last year side by side), balance sheet, reserve fund and service charge fund, notes, a page for JFM to sign, and a page for the accountant's own report. The platform does not write the accountant's report.
 * It says DRAFT on every page until the accounts are certified, and goes back to draft if the figures change afterwards.
 * A heading that moved into a schedule since last year still lines up with last year's figure. Where the platform has nothing for a year it says "No record" instead of showing nil.
 * No database change of its own.
-* Not in this version: the new official forms (SI 2026/1190). The published page shows the forms as pictures and the file itself could not be opened from here, so nothing was guessed. Needed from Naim: the PDF of the regulations. In force from 1 April 2027 (future demand notices) and 1 November 2027 (demands, annual report, accounts, administration charge schedule).
+* The new official forms followed in V22.1.
 
 ### V21.1: VAT on supplier invoices, credit notes, refunds, write offs, payment runs, auditor login (29 Dec 2026)
 

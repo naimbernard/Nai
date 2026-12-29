@@ -1,3 +1,4 @@
+import { CO } from '../../shared/company';
 import { Component, computed, inject, Input, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { IonButton, IonButtons, IonContent, IonHeader, IonInput, IonItem, IonLabel, IonList, IonSegment, IonSegmentButton, IonSelect, IonSelectOption, IonTitle, IonToolbar, ModalController } from '@ionic/angular';
@@ -7,7 +8,7 @@ import { ChargeBreakdownComponent } from '../../shared/charge-breakdown.componen
 import { Session } from '../../core/session';
 import { fmtDate, money, today } from '../../shared/format';
 import { leaseOf, leaseTone } from '../../shared/lease';
-import { demandsPdf } from '../../shared/pdf';
+import { demandFiles } from '../../shared/official-pdf';
 import { payRef } from '../../shared/bank';
 import { buildStatement, statementData, statementExcel, statementPdf } from '../../shared/statement';
 import { fileSafe, lettersPdf } from '../../shared/pdf';
@@ -36,7 +37,7 @@ type View = 'details' | 'account' | 'documents';
           @if (!editing()) {
             <h3>Unit</h3>
             <ion-list lines="full">
-              <ion-item><ion-label><p>Unit code (unique across JFM)</p><h3>{{ u().unit_code || 'Not set' }}</h3></ion-label></ion-item>
+              <ion-item><ion-label><p>Unit code (unique across {{ co.short }})</p><h3>{{ u().unit_code || 'Not set' }}</h3></ion-label></ion-item>
               @if (u().unit_type || u().area_sqft) { <ion-item><ion-label><p>Type and size</p><h3>{{ u().unit_type || '' }}{{ u().unit_type && u().area_sqft ? ' · ' : '' }}{{ u().area_sqft ? (+u().area_sqft!).toLocaleString('en-GB', { maximumFractionDigits: 0 }) + ' sq ft' : '' }}</h3></ion-label></ion-item> }
             </ion-list>
             <h3>Leaseholder</h3>
@@ -64,11 +65,11 @@ type View = 'details' | 'account' | 'documents';
             <h3>Lease</h3>
             <p>Started {{ fmtDate(lease().start) }} · {{ lease().term ? lease().term + ' years' : 'term not recorded' }} · ends {{ lease().end ? fmtDate(lease().end) : 'not recorded' }}</p>
             <p><span [class]="'pill ' + leaseTone(lease())">{{ lease().left == null ? 'Not recorded' : lease().left + ' years left' }}</span>@if (lease().left != null && lease().left! < 80) { <span class="small"> Under 80 years: lease extension gets more expensive.</span> } · ground rent {{ lease().groundRent ? money(lease().groundRent) + ' a year' : 'none' }}</p>
-            <p class="muted small">Details last checked {{ fmtDate(d().checked) }}. Only JFM staff can see this.</p>
+            <p class="muted small">Details last checked {{ fmtDate(d().checked) }}. Only {{ co.short }} staff can see this.</p>
             @if (staff()) { <ion-button (click)="edit()">Edit details</ion-button> }
           } @else {
             <div class="grid2">
-              <ion-input label="Unit code (unique across JFM)" labelPlacement="stacked" [(ngModel)]="f.unit_code" maxlength="40" />
+              <ion-input label="Unit code (unique across {{ co.short }})" labelPlacement="stacked" [(ngModel)]="f.unit_code" maxlength="40" />
               <ion-input label="Leaseholder name" labelPlacement="stacked" [(ngModel)]="f.leaseholder" />
               <ion-input label="Leaseholder phone" labelPlacement="stacked" type="tel" [(ngModel)]="fd.lh_phone" />
               <ion-input label="Leaseholder email" labelPlacement="stacked" type="email" [(ngModel)]="fd.lh_email" />
@@ -122,6 +123,7 @@ type View = 'details' | 'account' | 'documents';
     .lbl { font-size: 11px; letter-spacing: .06em; color: var(--ion-color-medium); margin: 0 0 4px; } .num { text-align: right; font-weight: 600; } .paid { color: var(--good); } .num small { font-weight: 400; color: var(--ion-color-medium); }`],
 })
 export class ResidentComponent implements OnInit {
+  readonly co = CO;
   readonly m = inject(ModalController);
   private api = inject(DataApi);
   private ui = inject(Ui);
@@ -163,7 +165,7 @@ export class ResidentComponent implements OnInit {
   count(c: string) { return c === 'All' ? this.allDocs().length : this.allDocs().filter(x => x.group === c).length; }
   async demandPdf(d: any) {
     const st = await this.api.demandSettings().catch(() => null), u = this.u();
-    await demandsPdf(`Demand_${String(d.ref).replace(/[^\w-]+/g, '_')}`, [{ d, b: this.building, u, bank: this.sd()?.bank ?? null, ref: payRef(this.building, u), summary: d.kind === 'Ground rent' ? st?.gr_notes ?? null : (u.use ?? 'Residential') === 'Residential' && d.kind !== 'Rent' && d.amount > 0 ? st?.summary ?? null : null }], this.session.label());
+    await demandFiles(this.api, `Demand_${String(d.ref).replace(/[^\w-]+/g, '_')}`, [{ d, b: this.building, u, bank: this.sd()?.bank ?? null, ref: payRef(this.building, u), summary: d.kind === 'Ground rent' ? st?.gr_notes ?? null : (u.use ?? 'Residential') === 'Residential' && d.kind !== 'Rent' && d.amount > 0 ? st?.summary ?? null : null }], this.session.label());
   }
   stPdf() { statementPdf([this.st()!], this.session.label()); }
   stXlsx() { statementExcel(this.st()!, this.session.label()); }

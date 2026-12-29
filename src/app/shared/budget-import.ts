@@ -1,3 +1,4 @@
+import { CO } from './company';
 /* V14.4: reads a budget and apportionment workbook. Three layouts are understood:
    1. The JFM platform template (sheets "Budget" and "Apportionments"), downloaded from Accounts.
    2. A development budget with schedules side by side ("Schedule 1", "Schedule 2"… across, headings down), such as Battersea Reach,
@@ -48,7 +49,7 @@ function template(G: Grid[], R: ImpResult): boolean {
   const hi = B.rows.findIndex(r => r.some(c => /^schedule no/i.test(txt(c))) && r.some(c => /^heading$/i.test(txt(c)))); if (hi < 0) return false;
   const H = B.rows[hi].map(txt), ix = (re: RegExp) => H.findIndex(h => re.test(h));
   const cNo = ix(/^schedule no/i), cName = ix(/^schedule name/i), cGrp = ix(/^group/i), cHead = ix(/^heading$/i), cCode = ix(/^expense code/i), cBud = ix(/^budget/i), cRes = ix(/^reserve/i);
-  R.layout = 'JFM platform template';
+  R.layout = CO.short + ' platform template';
   for (const r of B.rows.slice(hi + 1)) {
     const no = num(r[cNo]), head = txt(r[cHead]); if (!no || !head) continue;
     if (!R.sched.some(s => s.no === no)) R.sched.push({ no, name: txt(r[cName]) || `Schedule ${no}` });

@@ -1,3 +1,4 @@
+import { limitText } from './company';
 import { Component, computed, inject, Input, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { IonButton, IonButtons, IonContent, IonHeader, IonInput, IonSelect, IonSelectOption, IonTextarea, IonTitle, IonToolbar, ModalController } from '@ionic/angular';
@@ -33,7 +34,7 @@ interface Part { heading: string; schedule: string; other: string; amount: numbe
           @for (p of orders(); track p.id) { <ion-select-option [value]="p.id">{{ p.ref }}{{ p.retro ? ' (retrospective)' : '' }} · {{ conName(p.contractor_id) }} · {{ m2(+p.amount) }}{{ p.status === 'Invoiced' ? ' · already invoiced' : p.status === 'Awaiting approval' ? ' · waiting for approval' : '' }}</ion-select-option> }
           <ion-select-option [value]="RETRO">No order: raise one retrospectively</ion-select-option>
         </ion-select>
-        @if (+(f.amount || 0) > limit) { <ion-select fill="outline" label="Approver (over £5,000)" labelPlacement="stacked" interface="popover" [(ngModel)]="f.approver_id">@for (p of approvers(); track p.id) { <ion-select-option [value]="p.id">{{ p.short_name }} ({{ p.title }})</ion-select-option> }</ion-select> }
+        @if (+(f.amount || 0) > limit) { <ion-select fill="outline" label="Approver (over {{ limitText() }})" labelPlacement="stacked" interface="popover" [(ngModel)]="f.approver_id">@for (p of approvers(); track p.id) { <ion-select-option [value]="p.id">{{ p.short_name }} ({{ p.title }})</ion-select-option> }</ion-select> }
       </div>
       <ion-textarea fill="outline" label="What it is for" labelPlacement="stacked" [(ngModel)]="f.description" [autoGrow]="true" maxlength="500" />
       <ion-select fill="outline" label="Paid from" labelPlacement="stacked" interface="popover" [(ngModel)]="f.fund"><ion-select-option value="SC">Service charge</ion-select-option><ion-select-option value="RF">Reserve fund (major works, replacements)</ion-select-option></ion-select>
@@ -95,7 +96,7 @@ interface Part { heading: string; schedule: string; other: string; amount: numbe
 export class InvoiceEditComponent implements OnInit {
   private api = inject(DataApi); private ui = inject(Ui); private mc = inject(ModalController); private session = inject(Session);
   @Input() buildingId = ''; @Input() inv: Invoice | null = null; @Input() poId: string | null = null;
-  readonly m2 = m2; readonly fmtDate = fmtDate; readonly limit = LIMIT; readonly today = today(); readonly RETRO = RETRO; readonly OTHER = OTHER;
+  readonly m2 = m2; readonly fmtDate = fmtDate; readonly limit = LIMIT; readonly limitText = limitText; readonly today = today(); readonly RETRO = RETRO; readonly OTHER = OTHER;
   readonly b = signal<Building | null>(null); readonly contractors = signal<Contractor[]>([]); readonly pos = signal<PurchaseOrder[]>([]);
   readonly budget = signal<BudgetLine[]>([]); readonly people = signal<Profile[]>([]); readonly invoices = signal<Invoice[]>([]); readonly busy = signal(false);
   f: any = { contractor_id: '', supplier: '', inv_no: '', date: today(), amount: null, vat: null, po_id: null, approver_id: null, description: '', retro_reason: '', note: '', fund: 'SC' };
@@ -171,7 +172,7 @@ export class InvoiceEditComponent implements OnInit {
     if (!f.date || f.date > today()) return this.ui.say('The invoice date cannot be in the future.', true);
     if (!f.po_id) return this.ui.say('Choose the works order it is against, or raise one retrospectively.', true);
     if (retro && !String(f.retro_reason ?? '').trim()) return this.ui.say('Say why there was no works order.', true);
-    if (amount > LIMIT && !f.approver_id) return this.ui.say('Choose who approves it: over £5,000 needs the CEO or a senior manager.', true);
+    if (amount > LIMIT && !f.approver_id) return this.ui.say('Choose who approves it: over ' + limitText() + ' needs the CEO or a senior manager.', true);
     if (this.invoices().some(x => x.id !== this.inv?.id && x.inv_no && x.inv_no.toLowerCase() === invNo.toLowerCase() && ((x.contractor_id && x.contractor_id === f.contractor_id) || x.supplier.toLowerCase() === supplier.toLowerCase())))
       return this.ui.say(`Invoice ${invNo} from ${supplier} is already entered. It cannot be entered twice.`, true);
     const parts = this.parts.map(p => ({ heading: p.heading, schedule: (p.schedule === OTHER ? p.other : p.schedule).trim() || null, amount: r2(+(p.amount ?? 0)) }));

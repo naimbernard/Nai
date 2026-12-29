@@ -1,3 +1,4 @@
+import { CO } from '../../shared/company';
 import { concerns, serial } from '../../shared/fresh';
 import { openApproval } from '../../shared/approval-detail.component';
 import { LatLng, locate, miles, postcodeOf } from '../../shared/geo';
@@ -7,6 +8,7 @@ import { YearEndComponent } from './year-end.component';
 import { LedgerComponent } from './ledger.component';
 import { AgedComponent } from './aged.component';
 import { AdjustmentsComponent } from './adjustments.component';
+import { OfficialFormsComponent } from './official-forms.component';
 import { buildStatement, statementData, statementPdf } from '../../shared/statement';
 import { CommercialComponent } from './commercial.component';
 import { spotlight } from '../../shared/spot';
@@ -35,7 +37,7 @@ import { payRef } from '../../shared/bank';
 import { worksOrderPdf } from '../../shared/works-order-pdf';
 @Component({
   selector: 'app-accounts',
-  imports: [FormsModule, IonList, IonItem, IonLabel, IonButton, IonInput, IonSelect, IonSelectOption, IonTextarea, SchedulesComponent, DemandsComponent, YearEndComponent, LedgerComponent, AgedComponent, AdjustmentsComponent, CommercialComponent, RouterLink],
+  imports: [FormsModule, IonList, IonItem, IonLabel, IonButton, IonInput, IonSelect, IonSelectOption, IonTextarea, SchedulesComponent, DemandsComponent, YearEndComponent, LedgerComponent, AgedComponent, AdjustmentsComponent, OfficialFormsComponent, CommercialComponent, RouterLink],
   template: `
   <div class="tiles">
     @for (t of tileList(); track t.k) {
@@ -143,7 +145,7 @@ import { worksOrderPdf } from '../../shared/works-order-pdf';
     <p class="muted small">{{ live() ? 'This year updates as invoices are approved.' : 'Previous year: figures as closed in the accounts.' }} Tap a heading for its detail. Invoices and orders below are for the year chosen.</p>
   </div>
 
-  @if (live()) { <app-schedules [b]="b()" [units]="units()" [lines]="budget()" [schedules]="schedules()" [shares]="shares()" [yearEnd]="thisYear" (changed)="load()" /> <app-demands [b]="b()" [units]="units()" [bank]="bankAcc()" (changed)="load(); changed.emit()" /> <app-aged [b]="b()" [units]="units()" [demands]="demandsNet()" [invoices]="invoices()" (flat)="openFlat($event)" /> <app-adjustments [b]="b()" [units]="units()" [people]="people()" (changed)="load(); changed.emit()" /> <app-year-end [b]="b()" [lines]="budget()" [units]="units()" (changed)="load(); changed.emit()" /> <app-ledger [b]="b()" [units]="units()" [lines]="budget()" [schedules]="schedules()" (changed)="load(); changed.emit()" /> <app-commercial [b]="b()" [units]="units()" (changed)="load(); changed.emit()" /> }
+  @if (live()) { <app-schedules [b]="b()" [units]="units()" [lines]="budget()" [schedules]="schedules()" [shares]="shares()" [yearEnd]="thisYear" (changed)="load()" /> <app-demands [b]="b()" [units]="units()" [bank]="bankAcc()" (changed)="load(); changed.emit()" /> <app-aged [b]="b()" [units]="units()" [demands]="demandsNet()" [invoices]="invoices()" (flat)="openFlat($event)" /> <app-adjustments [b]="b()" [units]="units()" [people]="people()" (changed)="load(); changed.emit()" /> <app-year-end [b]="b()" [lines]="budget()" [units]="units()" (changed)="load(); changed.emit()" /> <app-official-forms [b]="b()" [units]="units()" [lines]="budget()" [schedules]="schedules()" [invoices]="invoices()" [bank]="bankAcc()" /> <app-ledger [b]="b()" [units]="units()" [lines]="budget()" [schedules]="schedules()" (changed)="load(); changed.emit()" /> <app-commercial [b]="b()" [units]="units()" (changed)="load(); changed.emit()" /> }
   @if (live()) {
     <div class="card-pad">
       <div class="row-head"><h2>Upload accounts</h2><div class="actions" style="margin:0"><ion-button size="small" fill="outline" (click)="excel()">Download to edit</ion-button><ion-button size="small" (click)="pick.click()">Upload Excel</ion-button></div></div>
@@ -485,7 +487,7 @@ export class AccountsComponent implements OnDestroy {
     if (!c?.email) return this.ui.say(`Order ${p.ref} issued. ${c?.name ?? 'The contractor'} has no email address, so send the order PDF yourself.`);
     const body = [`Dear ${c.name},`, '', `Please accept purchase order ${p.ref} for ${this.b().name}${this.b().site?.['address'] ? ', ' + this.b().site['address'] : ''}.`, '',
       `Work: ${p.scope}`, `Amount: ${m2(+p.amount)} plus VAT of ${m2(vat)}, total ${m2(+p.amount + vat)}`, `Needed by: ${p.needed_by ? fmtDate(p.needed_by) : 'as agreed'}`, '',
-      'Quote this order number on your invoice. Work beyond this order needs a new order before it starts.', `Send your invoice to ${this.b().inbox_email ?? 'this inbox'}.`, '', 'Kind regards,', this.session.me()?.full_name ?? 'JFM', 'JFM Property Management'].join('\n');
+      'Quote this order number on your invoice. Work beyond this order needs a new order before it starts.', `Send your invoice to ${this.b().inbox_email ?? 'this inbox'}.`, '', 'Kind regards,', this.session.me()?.full_name ?? CO.short, CO.trading].join('\n');
     await this.ui.run(() => this.api.sendEmail({ building_id: this.b().id, to_text: c.email, rcpts: [{ name: c.name, email: c.email, kind: 'other' }], subject: `Purchase order ${p.ref}, ${this.b().name}`, body }), `Order ${p.ref} emailed to ${c.name} from the building inbox`);
   }
   sum(L: Invoice[]) { return L.reduce((s, v) => s + +v.amount, 0); }
@@ -549,7 +551,7 @@ export class AccountsComponent implements OnDestroy {
   }
   poPdf(p: PurchaseOrder) {
     const me = this.people().find(x => x.id === p.raised_by) ?? this.session.me();
-    return worksOrderPdf({ p, b: this.b(), c: this.conOf(p.contractor_id), issuedBy: { name: me?.full_name ?? 'JFM', phone: me?.phone ?? null, email: (me as any)?.email ?? null }, authorisedBy: p.decided_by && p.decided_by !== p.raised_by ? this.name(p.decided_by) : null });
+    return worksOrderPdf({ p, b: this.b(), c: this.conOf(p.contractor_id), issuedBy: { name: me?.full_name ?? CO.short, phone: me?.phone ?? null, email: (me as any)?.email ?? null }, authorisedBy: p.decided_by && p.decided_by !== p.raised_by ? this.name(p.decided_by) : null });
   }
   /** Raise a works order in the JFM format, linked to a work if given. */
   async raise(taskId: string | null) {

@@ -165,7 +165,9 @@ export interface Letter {
 export const MONEY = /£|\bservice charge\b|\bbalance\b|\barrears\b|\binvoice\b|\bpayment\b|\bbudget\b/i;
 
 /* ---------- V14 alpha 4: accounts ---------- */
-export const LIMIT = 5000;
+export let LIMIT = 5000;
+/** V23: set from the company's own details when someone signs in. */
+export function setLimit(n: number) { LIMIT = n; }
 export interface Contractor { id: string; org_id?: string; name: string; trade: string | null; email: string | null; phone: string | null; insurance_expiry: string | null; created_at?: string; details?: Record<string, any>; workers?: Record<string, any>[]; }
 export interface PurchaseOrder {
   id: string; org_id?: string; building_id: string; ref: string | null; task_id: string | null; contractor_id: string; scope: string; heading: string; amount: number; needed_by: string | null;
@@ -180,6 +182,12 @@ export interface WoLine { d: string; qty: number; price: number; }
 export const vatText = (v: { vat?: number | null }) => v.vat == null ? '+ VAT' : +v.vat ? 'including VAT' : 'no VAT';
 export interface Adjustment { id: string; building_id: string; unit_id: string; ref: string; kind: 'Credit note' | 'Refund' | 'Write off'; demand_id: string | null; amount: number; reason: string; status: 'Awaiting approval' | 'Approved' | 'Rejected' | 'Reversed';
   raised_by: string | null; raised_at: string; decided_by: string | null; decided_at: string | null; decided_reason: string | null; posted_on: string | null; reversed_at: string | null; reversed_reason: string | null; }
+/** V23: what is set up and what is missing, worked out from the data. true = done. */
+export interface SetupStatus { company: Record<string, boolean>; buildings: { id: string; name: string; steps: Record<string, boolean>; flats: number; emails: number }[]; }
+/** V22.1: what staff typed into an official form, and future demand notices given. */
+export interface BuildingForm { building_id: string; kind: 'setup' | 'categories' | 'budget' | 'annual' | 'statement' | 'admin'; key: string; data: Record<string, any>; updated_by: string | null; updated_at: string; }
+export interface FutureItem { item: string; cost?: number; incurred?: string; schedule_id?: string | null; expected: string; n?: number; was?: string; }
+export interface FutureNotice { id: string; building_id: string; ref: string; original_id: string | null; issued_on: string; items: FutureItem[]; shares: Record<string, number[]>; reason: string; extra: string | null; status: 'Given' | 'Void'; void_reason: string | null; given_by: string | null; given_at: string; }
 export interface ContractorBank { contractor_id: string; account_name: string; sort_code: string; account_no: string; set_by: string | null; set_at: string; checked_by: string | null; checked_at: string | null; checked_how: string | null; }
 export interface RunItem { invoice_id: string; contractor_id: string; supplier: string; inv_no: string; amount: number; account_name: string; sort_code: string; account_no: string; }
 export interface PaymentRun { id: string; building_id: string; ref: string; pay_on: string; status: 'Awaiting approval' | 'Approved' | 'Paid' | 'Rejected' | 'Cancelled'; total: number; items: RunItem[]; created_by: string | null; created_at: string; decided_by: string | null; decided_at: string | null; reason: string | null; paid_on: string | null; }

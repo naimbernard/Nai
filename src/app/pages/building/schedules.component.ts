@@ -1,3 +1,4 @@
+import { CO } from '../../shared/company';
 import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { IonButton, IonCheckbox, IonSelect, IonSelectOption } from '@ionic/angular';
@@ -19,7 +20,7 @@ const pc = (n: number) => (Math.round(n * 10000) / 10000).toLocaleString('en-GB'
   imports: [FormsModule, IonButton, IonCheckbox, IonSelect, IonSelectOption],
   template: `
   <div class="card-pad">
-    <div class="row-head"><h2>Schedules and apportionments</h2>
+    <div class="row-head" data-spot="schedules"><h2>Schedules and apportionments</h2>
       <div class="actions" style="margin:0"><ion-button class="vw" size="small" fill="outline" (click)="template()">Download budget template</ion-button><ion-button size="small" (click)="pick.click()" [disabled]="busy()">Upload budget</ion-button></div></div>
     <input #pick type="file" accept=".xlsx" hidden (change)="read($any($event.target))" />
     <div class="ye">
@@ -145,7 +146,7 @@ export class SchedulesComponent {
       { name: 'How to fill in', title: 'How to fill in this template', head: ['Step'], rows: [
         ['Budget: one row per heading in each schedule. Schedule no is 1, 2, 3… Put the reserve fund contribution as its own heading with Reserve = Yes.'],
         ['Apportionments: one row per flat, by its unit code. One column per schedule, headed S1, S2… Enter the flat\'s percentage (for example 2.5 for 2.5%). Leave it empty if the flat does not pay towards that schedule.'],
-        ['Every unit code must be unique across JFM. Uploading replaces this year\'s budget and every flat\'s shares for this building. Spend already recorded is kept.']] }]);
+        ['Every unit code must be unique across ' + CO.short + '. Uploading replaces this year\'s budget and every flat\'s shares for this building. Spend already recorded is kept.']] }]);
   }
 
   async read(el: HTMLInputElement) {

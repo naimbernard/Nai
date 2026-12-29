@@ -1,3 +1,4 @@
+import { CO } from './company';
 /** JFM styled Excel downloads: charcoal title bar, lime headings, striped rows, money in pounds, statuses in colour. Loaded only when needed. */
 export interface XSheet { name: string; title: string; head: string[]; rows: (string | number | null)[][]; money?: number[]; total?: boolean; }
 const GOOD = /^(OK|Paid|Approved|Issued|Valid|In date|Under budget|Surplus|Live|Live, rolling|In force|Resolved)$/, BAD = /^(Issue|Overdue|Missing|Rejected|Over budget|Deficit|Expired|Lapsed|No policy)$/, WARN = /^(Due soon|Awaiting approval|Approved, not paid|Expiring soon|Give notice|Renewal due|Ends within 30 days|Received)$/;
@@ -7,7 +8,7 @@ export const lastExcel = () => last;
 export async function styledExcel(file: string, by: string, sheets: XSheet[], meta?: Record<string, string | number>) {
   last = { file, sheets, meta }; (window as any).JFM_LAST_XLSX = last;
   const ExcelJS: any = (await import('exceljs')).default ?? (await import('exceljs'));
-  const wb = new ExcelJS.Workbook(); wb.creator = 'JFM Property Platform';
+  const wb = new ExcelJS.Workbook(); wb.creator = CO.short + ' Property Platform';
   for (const sh of sheets) {
     const ws = wb.addWorksheet(sh.name.slice(0, 31), { views: [{ state: 'frozen', ySplit: 4 }], pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
     const n = sh.head.length;
@@ -29,7 +30,7 @@ export async function styledExcel(file: string, by: string, sheets: XSheet[], me
       sh.money?.forEach(i => { const col = ws.getColumn(i + 1).letter; const c = row.getCell(i + 1); c.value = { formula: `SUM(${col}5:${col}${4 + sh.rows.length})` }; c.numFmt = '"£"#,##0.00;[Red]-"£"#,##0.00'; c.border = { top: { style: 'thin' } }; });
     }
     sh.head.forEach((h, i) => { const w = Math.max(h.length, ...sh.rows.map(r => String(r[i] ?? '').length)); ws.getColumn(i + 1).width = Math.min(50, Math.max(10, w + 2)); });
-    ws.headerFooter.oddFooter = '&LJFM Property Platform&RPage &P of &N';
+    ws.headerFooter.oddFooter = '&L' + CO.short.replace(/&/g, '&&') + ' Property Platform&RPage &P of &N';
   }
   if (meta) { const m = wb.addWorksheet('_jfm', { state: 'veryHidden' }); Object.entries(meta).forEach(([k, v], i) => { m.getCell(i + 1, 1).value = k; m.getCell(i + 1, 2).value = v; }); }
   const buf = await wb.xlsx.writeBuffer(), blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });

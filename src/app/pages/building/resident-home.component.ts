@@ -1,3 +1,4 @@
+import { CO } from '../../shared/company';
 import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { DataApi } from '../../core/api';
 import { BoardNotice, Building, Notice, NoticeRead, Poll, reportLabel, ResidentReport, STAGES, Task, Unit } from '../../core/models';
@@ -12,7 +13,7 @@ import { Ico } from '../../shared/ico.component';
   template: `
   <section class="hero">
     <div><h1>{{ greet() }}, {{ first() }}</h1><p>{{ unit()?.unit ? 'Flat ' + unit()!.unit + ', ' : '' }}{{ b().name }}</p></div>
-    <div class="team"><span class="small">Your building team</span><b>{{ lead() || 'JFM Management' }}</b>@if (b().inbox_email) { <a [href]="'mailto:' + b().inbox_email">{{ b().inbox_email }}</a> }</div>
+    <div class="team"><span class="small">Your building team</span><b>{{ lead() || co.trading }}</b>@if (b().inbox_email) { <a [href]="'mailto:' + b().inbox_email">{{ b().inbox_email }}</a> }</div>
   </section>
 
   <section class="card">
@@ -62,6 +63,7 @@ import { Ico } from '../../shared/ico.component';
   `],
 })
 export class ResidentHomeComponent {
+  readonly co = CO;
   private api = inject(DataApi); readonly session = inject(Session);
   readonly b = input.required<Building>();
   readonly unit = input<Unit | null>(null);

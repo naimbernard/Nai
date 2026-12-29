@@ -1,3 +1,4 @@
+import { CO } from './company';
 /** JFM branded PDF downloads: charcoal header with a lime line, tables, page numbers, who downloaded it. Loaded only when needed. */
 export interface PdfSection { title?: string; head: string[]; body: (string | number)[][]; }
 export interface PdfLetter { to: string; address: string[]; date: string; subject: string; body: string; footer: string; }
@@ -9,7 +10,7 @@ export async function tablePdf(file: string, title: string, sub: string, by: str
   last = { type: 'table', file, title, sections }; (window as any).JFM_LAST_PDF = last;
   const doc = await newDoc();
   doc.setFillColor(58, 62, 66); doc.rect(0, 0, 595, 64, 'F'); doc.setFillColor(157, 195, 60); doc.rect(0, 64, 595, 4, 'F');
-  doc.setTextColor(255); doc.setFontSize(16); doc.text('JFM Property Platform', 40, 30); doc.setFontSize(11); doc.text(title, 40, 48);
+  doc.setTextColor(255); doc.setFontSize(16); doc.text(CO.short + ' Property Platform', 40, 30); doc.setFontSize(11); doc.text(title, 40, 48);
   doc.setTextColor(60); doc.setFontSize(9); doc.text(sub, 40, 84); doc.text(`Downloaded by ${by} on ${new Date().toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}`, 40, 97);
   let y = 112;
   for (const s of sections) {
@@ -30,7 +31,7 @@ export async function lettersPdf(file: string, letters: PdfLetter[]) {
   letters.forEach((l, k) => {
     if (k) doc.addPage();
     doc.setFillColor(58, 62, 66); doc.rect(0, 0, 595, 54, 'F'); doc.setFillColor(157, 195, 60); doc.rect(0, 54, 595, 4, 'F');
-    doc.setTextColor(255); doc.setFontSize(15); doc.text('JFM Block Management', 40, 34);
+    doc.setTextColor(255); doc.setFontSize(15); doc.text(CO.trading, 40, 34);
     doc.setTextColor(30); doc.setFontSize(10); let y = 96;
     [l.to, ...l.address].filter(Boolean).forEach(s => { doc.text(s, 40, y); y += 14; }); doc.text(l.date, 555, 96, { align: 'right' });
     y += 20; doc.setFontSize(11); doc.setFont('helvetica', 'bold'); doc.splitTextToSize(l.subject, 515).forEach((s: string) => { doc.text(s, 40, y); y += 15; });
@@ -48,7 +49,7 @@ export async function statementsPdf(file: string, list: import('./statement').St
   list.forEach((s, k) => {
     if (k) doc.addPage();
     doc.setFillColor(58, 62, 66); doc.rect(0, 0, 595, 64, 'F'); doc.setFillColor(157, 195, 60); doc.rect(0, 64, 595, 4, 'F');
-    doc.setTextColor(255); doc.setFontSize(16); doc.text('JFM Block Management', 40, 30); doc.setFontSize(11); doc.text('Statement of account, service charge', 40, 48);
+    doc.setTextColor(255); doc.setFontSize(16); doc.text(CO.trading, 40, 30); doc.setFontSize(11); doc.text('Statement of account, service charge', 40, 48);
     doc.setTextColor(30); doc.setFontSize(10); let y = 96;
     [s.u.leaseholder ?? 'Leaseholder', ...(s.u.details?.lh_addr ? s.u.details.lh_addr.split(/,\s*/) : [`Flat ${s.u.unit}`, s.b.name])].forEach(t => { doc.text(t, 40, y); y += 14; });
     const right: [string, string][] = [['Statement date', d(s.to)], ['Property', `Flat ${s.u.unit}, ${s.b.name}`], ...(s.u.unit_code ? [['Unit code', s.u.unit_code] as [string, string]] : []), ['Period', `${d(s.from)} to ${d(s.to)}`], ['Your reference', s.ref]];
@@ -69,7 +70,7 @@ export async function statementsPdf(file: string, list: import('./statement').St
       doc.text('How to pay', 40, y); y += 14; doc.setFontSize(9.5);
       [`Bank transfer or standing order to ${s.bank.account_name}, ${s.bank.bank}`, `Sort code ${s.bank.sort_code}   Account number ${s.bank.account_no}`, `Always quote your reference ${s.ref} so your payment is matched to your flat.`].forEach(t => { doc.text(t, 40, y); y += 13; });
     }
-    doc.setFontSize(8); doc.setTextColor(120); doc.text(`Issued by JFM Block Management on behalf of the landlord. Downloaded by ${by}.`, 40, 808);
+    doc.setFontSize(8); doc.setTextColor(120); doc.text(`Issued by ${CO.trading} on behalf of the landlord. Downloaded by ${by}.`, 40, 808);
   });
   pageNumbers(doc); save(doc, file);
 }
@@ -97,7 +98,7 @@ export async function demandsPdf(file: string, list: DemandDoc[], by: string) {
     const { d, b, u } = x, unitWord = u.use === 'Commercial' ? 'Unit' : 'Flat';
     if (k) doc.addPage();
     doc.setFillColor(58, 62, 66); doc.rect(0, 0, 595, 64, 'F'); doc.setFillColor(157, 195, 60); doc.rect(0, 64, 595, 4, 'F');
-    doc.setTextColor(255); doc.setFontSize(16); doc.text('JFM Block Management', 40, 30); doc.setFontSize(11); doc.text(d.kind === 'Ground rent' ? 'Notice to long leaseholder of rent due (Commonhold and Leasehold Reform Act 2002, s166)' : d.amount < 0 ? 'Year end balancing credit' : d.kind === 'Balancing charge' ? 'Year end balancing charge' : `${d.kind} demand`, 40, 48);
+    doc.setTextColor(255); doc.setFontSize(16); doc.text(CO.trading, 40, 30); doc.setFontSize(11); doc.text(d.kind === 'Ground rent' ? 'Notice to long leaseholder of rent due (Commonhold and Leasehold Reform Act 2002, s166)' : d.amount < 0 ? 'Year end balancing credit' : d.kind === 'Balancing charge' ? 'Year end balancing charge' : `${d.kind} demand`, 40, 48);
     if (d.status === 'Cancelled') { doc.setTextColor(180, 20, 20); doc.setFontSize(12); doc.text(`CANCELLED ${d.cancelled_at ? dt(d.cancelled_at) : ''}: ${d.cancelled_reason ?? ''}`.slice(0, 90), 555, 48, { align: 'right' }); }
     doc.setTextColor(30); doc.setFontSize(10); let y = 96;
     [u.leaseholder ?? 'The leaseholder', ...(u.details?.lh_addr ? u.details.lh_addr.split(/,\s*/) : [`${unitWord} ${u.unit}`, b.name, ...(b.address ? b.address.split(/,\s*/) : [])])].forEach(t => { doc.text(t, 40, y); y += 13; });
@@ -119,7 +120,7 @@ export async function demandsPdf(file: string, list: DemandDoc[], by: string) {
     doc.splitTextToSize(`Name and address of the landlord (Landlord and Tenant Act 1987, section 47): ${b.landlord_name ?? ''}, ${b.landlord_address ?? ''}`, 515).forEach((t: string) => { doc.text(t, 40, y); y += 13; });
     doc.splitTextToSize(`Address at which notices (including notices in proceedings) may be served on the landlord (section 48): ${b.notices_address || b.landlord_address || ''}`, 515).forEach((t: string) => { doc.text(t, 40, y); y += 13; });
     if (x.summary) { y += 4; doc.setTextColor(90); doc.text(d.kind === 'Ground rent' ? 'The notes on the next page form part of this notice.' : "The Summary of tenants' rights and obligations is on the next page and forms part of this demand.", 40, y); }
-    doc.setFontSize(8); doc.setTextColor(120); doc.text(`Issued by JFM Block Management on behalf of the landlord. Downloaded by ${by}.`, 40, 808);
+    doc.setFontSize(8); doc.setTextColor(120); doc.text(`Issued by ${CO.trading} on behalf of the landlord. Downloaded by ${by}.`, 40, 808);
     if (x.summary) {
       doc.addPage(); doc.setTextColor(30); doc.setFontSize(10); let s = 50; // at least 10 point, as the regulations require
       doc.splitTextToSize(x.summary, 515).forEach((t: string) => { if (s > 800) { doc.addPage(); s = 50; } doc.text(t, 40, s); s += 13; });

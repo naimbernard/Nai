@@ -1,3 +1,4 @@
+import { CO } from '../../shared/company';
 import { RouterLink } from '@angular/router';
 import { Component, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -20,7 +21,7 @@ import { VERSION } from '../../version';
     <div class="login">
       <div class="lside">
         <div>
-          <p class="brand">JFM <span>Platform</span></p>
+          <p class="brand">{{ co.short }} <span>Platform</span></p>
           <h2>Every building, one place.</h2>
           <p>Works, accounts, compliance, legal and resident updates, all under the building name.</p>
           <ul class="lfeat"><li>Update once, and Outlook and residents all hear about it</li><li>Approvals and arrears in one view</li><li>Residents see what matters to them</li></ul>
@@ -30,10 +31,10 @@ import { VERSION } from '../../version';
       <div class="lmain">
         <div class="lcard">
           <h1>Sign in</h1>
-          <p class="muted">Use your JFM account to continue.</p>
+          <p class="muted">Use your {{ co.short }} account to continue.</p>
           <form (ngSubmit)="go()" novalidate>
             <label for="lUser">{{ demo ? 'Username' : 'Email' }}</label>
-            <input id="lUser" name="user" [(ngModel)]="user" autocomplete="username" autocapitalize="none" spellcheck="false" [placeholder]="demo ? 'e.g. kadri' : 'you@jfm-management.co.uk'" />
+            <input id="lUser" name="user" [(ngModel)]="user" autocomplete="username" autocapitalize="none" spellcheck="false" [placeholder]="demo ? 'e.g. kadri' : 'Your work email'" />
             <label for="lPass">Password</label>
             <div class="pw"><input id="lPass" name="pw" [type]="show() ? 'text' : 'password'" [(ngModel)]="pw" autocomplete="current-password" /><button type="button" class="pwtoggle" (click)="show.set(!show())" [attr.aria-pressed]="show()">{{ show() ? 'Hide' : 'Show' }}</button></div>
             <input name="website" class="hp" tabindex="-1" autocomplete="off" aria-hidden="true" [(ngModel)]="web" />
@@ -88,6 +89,7 @@ import { VERSION } from '../../version';
     @media (max-width: 860px) { .login { grid-template-columns: 1fr; } .lside { padding: 22px 20px; gap: 0; } .lside h2 { font-size: 26px; margin-top: 16px; } .lfeat, .lfoot, .lside p:not(.brand) { display: none; } }`],
 })
 export class LoginPage {
+  readonly co = CO;
   private session = inject(Session);
   private router = inject(Router);
   private ui = inject(Ui);
@@ -103,7 +105,7 @@ export class LoginPage {
   private fails = 0; private lockUntil = 0;
   private err(m: string, info = false) { this.error.set(m); this.info.set(info); }
   forgot() {
-    if (this.demo || !/@/.test(this.user)) return this.err(this.demo ? 'Ask your JFM administrator to reset it. The live version emails you a reset link.' : 'Type your email above, then press Forgot password again.', true);
+    if (this.demo || !/@/.test(this.user)) return this.err(this.demo ? 'Ask your ' + CO.short + ' administrator to reset it. The live version emails you a reset link.' : 'Type your email above, then press Forgot password again.', true);
     this.api.resetPassword(this.user.trim()).then(() => this.err('If that email has an account, a reset link is on its way.', true)).catch(() => this.err('Could not send the reset email. Try again in a minute.'));
   }
   async go() {

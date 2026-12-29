@@ -1,3 +1,4 @@
+import { CO } from '../../shared/company';
 import { applyPrefs } from '../../shared/prefs';
 import { concerns, serial } from '../../shared/fresh';
 import { Component, computed, inject, OnDestroy, OnInit, signal } from '@angular/core';
@@ -33,7 +34,7 @@ type Tab = 'jobs' | 'quotes' | 'done' | 'invoices' | 'messages' | 'company';
   template: `
   <ion-content>
     <header class="head">
-      <div class="brand"><div>JFM <span>Contractor</span></div><small>{{ d()?.c?.name }} · {{ d()?.me?.full_name }}</small></div>
+      <div class="brand"><div>{{ firm.short }} <span>Contractor</span></div><small>{{ d()?.c?.name }} · {{ d()?.me?.full_name }}</small></div>
       <div class="hr">
         <button class="bell" (click)="bell.set(!bell())" [class.on]="bell()" [attr.aria-label]="unread().length + ' new notifications'"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>@if (unread().length) { <b>{{ unread().length }}</b> }</button>
         <button class="menu-btn" (click)="menu.set(!menu())" [attr.aria-expanded]="menu()" aria-haspopup="menu" aria-label="Menu: settings and sign out">
@@ -78,7 +79,7 @@ type Tab = 'jobs' | 'quotes' | 'done' | 'invoices' | 'messages' | 'company';
           <button class="tile" [class.hot]="newJobs().length" (click)="go('jobs')"><i><app-ico name="new" /></i><span>New jobs</span><b>{{ newJobs().length }}</b><em>{{ newJobs().length ? 'Accept or decline' : 'Nothing waiting' }}</em></button>
           <button class="tile" [class.hot]="toPrice().length" (click)="go('quotes')"><i><app-ico name="quote" /></i><span>Quotes to price</span><b>{{ toPrice().length }}</b><em>{{ toPrice().length ? 'Next due ' + fd(toPrice()[0].due_by) : 'Nothing to price' }}</em></button>
           <button class="tile" (click)="go('jobs')"><i><app-ico name="cal" /></i><span>Next visit</span><b class="sm">{{ nextVisit() ? ft(nextVisit()!) : 'None booked' }}</b><em>{{ open().length }} open job{{ open().length === 1 ? '' : 's' }}</em></button>
-          <button class="tile" (click)="go('invoices')"><i><app-ico name="pound" /></i><span>Waiting for payment</span><b>{{ gbp(owed()) }}</b><em>{{ unpaid().length ? 'Paid? Tap to tell JFM' : 'Nothing waiting' }}</em></button>
+          <button class="tile" (click)="go('invoices')"><i><app-ico name="pound" /></i><span>Waiting for payment</span><b>{{ gbp(owed()) }}</b><em>{{ unpaid().length ? 'Paid? Tap to tell ' + firm.short  : 'Nothing waiting' }}</em></button>
         </div>
         @if (unpaid().length && tab() !== 'invoices') {
           <button class="paidbar" (click)="go('invoices')"><span class="pb-i"><app-ico name="pound" [size]="22" /></span><span class="pb-t"><b>Been paid?</b><span>{{ unpaid().length === 1 ? 'Invoice ' + unpaid()[0].inv_no + ', ' + gbp(unpaid()[0].amount) : unpaid().length + ' invoices, ' + gbp(owed()) }}. Tap here, then press the green button.</span></span><span class="pb-go">Mark as paid</span></button>
@@ -99,13 +100,13 @@ type Tab = 'jobs' | 'quotes' | 'done' | 'invoices' | 'messages' | 'company';
               </button>
               @if (sel() === p.id) {
                 <ol class="stepper">@for (s of STEPS; track s; let i = $index) { <li [class.done]="i < stepOf(p)" [class.now]="i === stepOf(p)"><i>@if (i < stepOf(p)) { <app-ico name="check" [size]="12" /> } @else { {{ i + 1 }} }</i><span>{{ s }}</span></li> }</ol>
-                @if (p.cx_status === 'Declined') { <p class="note">You declined this job: {{ p.cx_declined }}. JFM will send it to someone else.</p> }
+                @if (p.cx_status === 'Declined') { <p class="note">You declined this job: {{ p.cx_declined }}. {{ firm.short }} will send it to someone else.</p> }
 
                 @if (p.cx_status !== 'Declined') {
                   <section class="next">
                     <div class="nhead"><span class="ntag">Next step</span><b>{{ nextText(p) }}</b></div>
                     @if (p.cx_status === 'New') {
-                      <p class="small">Accept the job to see it through, or decline it with a reason so JFM can send it to someone else.</p>
+                      <p class="small">Accept the job to see it through, or decline it with a reason so {{ firm.short }} can send it to someone else.</p>
                       <div class="actions"><ion-button (click)="accept(p)" [disabled]="busy()">Accept job</ion-button><ion-button fill="outline" color="danger" (click)="decline(p)" [disabled]="busy()">Decline</ion-button></div>
                     } @else if (p.cx_status === 'Completed') {
                       <p class="small">Signed off by {{ p.cx_signoff?.name }} on {{ ft(p.cx_signoff?.at) }}. Send your invoice to close the order.</p>
@@ -117,8 +118,8 @@ type Tab = 'jobs' | 'quotes' | 'done' | 'invoices' | 'messages' | 'company';
                         <p class="invtotal">Total to pay <b>{{ gbp((+inv.amount || 0) + (+(inv.vat ?? 0) || 0)) }}</b></p>
                       </div>
                       <label class="upload" [class.has]="inv.file"><app-ico [name]="inv.file ? 'check' : 'up'" /><span>{{ inv.file ? inv.file.name : 'Attach the invoice (PDF or photo)' }}</span><input type="file" accept="application/pdf,.pdf,image/*" (change)="inv.file = $any($event.target).files?.[0] ?? null"></label>
-                      @if (+inv.amount > net(p) * 1.1) { <p class="warn small">That is {{ pctOver(p) }}% more than the order. JFM will be told; add a note explaining why.</p> }
-                      <ion-textarea fill="outline" label="Note for JFM (optional)" labelPlacement="stacked" [(ngModel)]="inv.note" [autoGrow]="true" maxlength="200" />
+                      @if (+inv.amount > net(p) * 1.1) { <p class="warn small">That is {{ pctOver(p) }}% more than the order. {{ firm.short }} will be told; add a note explaining why.</p> }
+                      <ion-textarea fill="outline" label="Note for {{ firm.short }} (optional)" labelPlacement="stacked" [(ngModel)]="inv.note" [autoGrow]="true" maxlength="200" />
                       <div class="actions"><ion-button (click)="invoice(p)" [disabled]="busy()">Send invoice and close order</ion-button></div>
                     } @else {
                         <ol class="fin" aria-label="To finish this job">
@@ -130,7 +131,7 @@ type Tab = 'jobs' | 'quotes' | 'done' | 'invoices' | 'messages' | 'company';
                       @switch (mode()) {
                         @case ('visit') {
                           <app-when label="Day of the visit" [(value)]="visit.at" />
-                          <ion-input fill="outline" label="Who is coming, anything JFM should know (optional)" labelPlacement="stacked" [(ngModel)]="visit.note" maxlength="300" placeholder="e.g. Two engineers, van needs parking" />
+                          <ion-input fill="outline" label="Who is coming, anything {{ firm.short }} should know (optional)" labelPlacement="stacked" [(ngModel)]="visit.note" maxlength="300" placeholder="e.g. Two engineers, van needs parking" />
                           <div class="actions"><ion-button (click)="book(p)" [disabled]="busy() || !visit.at">{{ p.cx_visit ? 'Change the visit' : 'Book visit' }}</ion-button>@if (['Accepted', 'Scheduled'].includes(p.cx_status)) { <ion-button fill="clear" color="danger" (click)="decline(p)" [disabled]="busy()">Decline the job</ion-button> }</div>
                         }
                         @case ('progress') {
@@ -145,7 +146,7 @@ type Tab = 'jobs' | 'quotes' | 'done' | 'invoices' | 'messages' | 'company';
                           <div class="lbl">What the photos show</div>
                           <div class="seg">@for (k of KINDS; track k.v) { <button [class.on]="photoKind === k.v" (click)="photoKind = k.v">{{ k.t }}</button> }</div>
                           <label class="upload big" [class.busy]="busy()"><app-ico name="camera" [size]="22" /><span>{{ busy() ? 'Uploading…' : 'Take a photo or choose files' }}</span><input type="file" multiple accept="image/*,application/pdf" capture="environment" (change)="addFiles(p, $event)" [disabled]="busy()"></label>
-                          <p class="small muted">Up to 15 MB each. They are added straight away and JFM can see them.</p>
+                          <p class="small muted">Up to 15 MB each. They are added straight away and {{ firm.short }} can see them.</p>
                         }
                         @case ('done') {
                           <p class="small" [class.warn]="!afterCount(p)">@if (afterCount(p)) { <app-ico name="check" [size]="14" /> {{ afterCount(p) }} photo{{ afterCount(p) === 1 ? '' : 's' }} of the finished work. } @else { You need at least one photo of the finished work first (Add photos, then After). }</p>
@@ -171,7 +172,7 @@ type Tab = 'jobs' | 'quotes' | 'done' | 'invoices' | 'messages' | 'company';
                         @if (S.notes) { <dt>Notes</dt><dd>{{ S.notes }}</dd> }
                       </dl>
                     }
-                    @if (p.issued_by; as I) { <p class="small contact"><b>JFM contact:</b> {{ I.name }}@if (I.phone) { · <a [href]="'tel:' + I.phone">{{ I.phone }}</a> }@if (I.email) { · {{ I.email }} }</p> }
+                    @if (p.issued_by; as I) { <p class="small contact"><b>{{ firm.short }} contact:</b> {{ I.name }}@if (I.phone) { · <a [href]="'tel:' + I.phone">{{ I.phone }}</a> }@if (I.email) { · {{ I.email }} }</p> }
                   </div>
                   <div class="box">
                     <h3><app-ico name="quote" [size]="16" /> The order</h3>
@@ -189,7 +190,7 @@ type Tab = 'jobs' | 'quotes' | 'done' | 'invoices' | 'messages' | 'company';
                 <h3>History</h3>
                 <div class="time">@for (u of (p.cx_updates ?? []).slice().reverse(); track $index) { <div><span class="pill">{{ u.status }}</span> <span class="small muted">{{ ft(u.at) }} · {{ u.by }}</span>@if (u.note) { <div>{{ u.note }}</div> }</div> } @empty { <p class="small muted">Nothing yet.</p> }</div>
               }
-            </div> } @empty { <section class="card empty"><app-ico name="jobs" [size]="28" /><p>No open jobs. New works orders show here as soon as JFM issues them{{ d()!.alerts ? ', and you get an alert' : '' }}.</p></section> } }
+            </div> } @empty { <section class="card empty"><app-ico name="jobs" [size]="28" /><p>No open jobs. New works orders show here as soon as {{ firm.short }} issues them{{ d()!.alerts ? ', and you get an alert' : '' }}.</p></section> } }
           @case ('done') {
             @for (p of done(); track p.id) {
               <div class="card lrow"><div><div class="jtop"><span class="pill ok">{{ p.status === 'Issued' ? p.cx_status : 'Closed' }}</span><span class="ref">Works order {{ p.ref }}</span></div><div class="scope">{{ p.scope }}</div><div class="meta"><span><app-ico name="pin" [size]="14" />{{ p.b_name }}</span></div>
@@ -213,18 +214,18 @@ type Tab = 'jobs' | 'quotes' | 'done' | 'invoices' | 'messages' | 'company';
                       <p class="small muted">{{ q.b_addr }}{{ q.by ? ' · asked by ' + q.by : '' }}</p>
                       @if (q.reason) { <p class="small muted">{{ q.reason }}</p> }</div>
                     @if (q.req_status === 'Open' && ['Invited', 'Submitted', 'Declined'].includes(q.status)) {
-                      @if (q.visit_at) { <p class="vstate" [class.ok]="q.visit_ok"><app-ico [name]="q.visit_ok ? 'check' : 'clock'" [size]="16" /><span><b>{{ q.visit_ok ? 'Visit confirmed' : 'Visit proposed, waiting for JFM' }}:</b> {{ fdt(q.visit_at) }}{{ q.visit_note ? ' · ' + q.visit_note : '' }}</span></p> }
+                      @if (q.visit_at) { <p class="vstate" [class.ok]="q.visit_ok"><app-ico [name]="q.visit_ok ? 'check' : 'clock'" [size]="16" /><span><b>{{ q.visit_ok ? 'Visit confirmed' : 'Visit proposed, waiting for ' + firm.short }}:</b> {{ fdt(q.visit_at) }}{{ q.visit_note ? ' · ' + q.visit_note : '' }}</span></p> }
                       <div class="lbl">How do you want to answer?</div>
                       <div class="route">
                         <button [class.on]="qMode() === 'price'" (click)="qMode.set('price')"><app-ico name="pound" [size]="20" /><b>{{ q.status === 'Submitted' ? 'Change my price' : 'Send my price' }}</b><small>I can price it now</small></button>
                         @if (q.status !== 'Declined') { <button [class.on]="qMode() === 'visit'" (click)="qMode.set('visit')"><app-ico name="eye" [size]="20" /><b>{{ q.visit_at ? 'Change the visit' : 'Visit first' }}</b><small>I need to see it before I price</small></button> }
-                        @if (q.status !== 'Declined') { <button class="no" (click)="qDecline(q)" [disabled]="busy()"><app-ico name="x" [size]="20" /><b>Cannot quote</b><small>Tell JFM so they ask someone else</small></button> }
+                        @if (q.status !== 'Declined') { <button class="no" (click)="qDecline(q)" [disabled]="busy()"><app-ico name="x" [size]="20" /><b>Cannot quote</b><small>Tell {{ firm.short }} so they ask someone else</small></button> }
                       </div>
                       @if (qMode() === 'visit') {
                         <section class="next">
-                          <p class="small muted">Choose when you would like to visit. JFM confirms it or asks for another time. After the visit, come back here and send your price.</p>
+                          <p class="small muted">Choose when you would like to visit. {{ firm.short }} confirms it or asks for another time. After the visit, come back here and send your price.</p>
                           <app-when label="Day of the visit" [(value)]="qv.at" />
-                          <ion-input fill="outline" label="Note for JFM (optional)" labelPlacement="stacked" [(ngModel)]="qv.note" maxlength="500" placeholder="e.g. Need access to the plant room" />
+                          <ion-input fill="outline" label="Note for {{ firm.short }} (optional)" labelPlacement="stacked" [(ngModel)]="qv.note" maxlength="500" placeholder="e.g. Need access to the plant room" />
                           <div class="actions"><ion-button (click)="qVisit(q)" [disabled]="busy() || !qv.at">{{ q.visit_at ? 'Propose this new time' : 'Propose this visit' }}</ion-button></div>
                         </section>
                       } @else {
@@ -244,23 +245,23 @@ type Tab = 'jobs' | 'quotes' | 'done' | 'invoices' | 'messages' | 'company';
                             <ion-input fill="outline" label="How long the job takes" labelPlacement="stacked" [(ngModel)]="qf.takes" maxlength="60" placeholder="e.g. 2 days" />
                             <ion-input fill="outline" label="Quote valid until" labelPlacement="stacked" type="date" [min]="today" [(ngModel)]="qf.valid_until" />
                           </div>
-                          <ion-textarea fill="outline" label="Notes for JFM" labelPlacement="stacked" placeholder="What is included, exclusions, access needed" [(ngModel)]="qf.note" [autoGrow]="true" maxlength="1000" />
+                          <ion-textarea fill="outline" label="Notes for {{ firm.short }}" labelPlacement="stacked" placeholder="What is included, exclusions, access needed" [(ngModel)]="qf.note" [autoGrow]="true" maxlength="1000" />
                           <label class="upload" [class.has]="qf.file"><app-ico [name]="qf.file ? 'check' : 'up'" /><span>{{ qf.file ? qf.file.name : 'Attach your quote PDF (optional)' }}</span><input type="file" accept="application/pdf,.pdf,image/*" (change)="qf.file = $any($event.target).files?.[0] ?? null"></label>
                           <div class="actions"><ion-button (click)="qSend(q)" [disabled]="busy()">{{ q.status === 'Submitted' ? 'Send new quote' : 'Send quote' }}</ion-button></div>
                         </section>
                       }
-                    } @else if (q.status === 'Accepted') { <p class="vstate ok"><app-ico name="check" [size]="16" /><span>JFM accepted this quote. The works order will appear in Jobs once it is issued.</span></p> }
+                    } @else if (q.status === 'Accepted') { <p class="vstate ok"><app-ico name="check" [size]="16" /><span>{{ firm.short }} accepted this quote. The works order will appear in Jobs once it is issued.</span></p> }
                   </div>
                 }
               </div>
-            } @empty { <section class="card empty"><app-ico name="quote" [size]="28" /><p>Nothing to price right now. When JFM asks you to price a job it appears here, with an alert.</p></section> }
+            } @empty { <section class="card empty"><app-ico name="quote" [size]="28" /><p>Nothing to price right now. When {{ firm.short }} asks you to price a job it appears here, with an alert.</p></section> }
             @if (qPast().length) { <button class="linkish past" (click)="showPast.set(!showPast())">{{ showPast() ? 'Hide earlier quotes' : 'Earlier quotes not taken forward (' + qPast().length + ')' }}</button> }
           }
           @case ('invoices') {
             <section class="card">
               <h2>Your invoices</h2>
               @if (unpaid().length) {
-                <p class="paidhelp"><b>When the money reaches your bank, press the green button.</b> JFM is told straight away.</p>
+                <p class="paidhelp"><b>When the money reaches your bank, press the green button.</b> {{ firm.short }} is told straight away.</p>
                 @for (v of unpaid(); track v.id) {
                   <div class="paycard">
                     <div class="pc-top"><div><b class="pc-no">Invoice {{ v.inv_no }}</b><div class="small muted">{{ jobRef(v.po_id) }} · sent {{ fd(v.created_at) }}</div></div><div class="pc-amt">{{ gbp(v.amount) }}<span>{{ vatText(v) }}</span></div></div>
@@ -274,14 +275,14 @@ type Tab = 'jobs' | 'quotes' | 'done' | 'invoices' | 'messages' | 'company';
               @for (v of invs(); track v.id) {
                 <div class="irow"><div><b>{{ v.inv_no }}</b><div class="small muted">{{ jobRef(v.po_id) }} · sent {{ fd(v.created_at) }}</div></div><div class="amt"><b>{{ gbp(v.amount) }}</b><span class="small muted">{{ vatText(v) }}</span></div><span [class]="'pill ' + invTone(v)">{{ invState(v) }}</span></div>
               } @empty { <p class="muted">No invoices yet.</p> }
-              <p class="small muted">You are told when JFM approves an invoice and when it is paid.</p>
+              <p class="small muted">You are told when {{ firm.short }} approves an invoice and when it is paid.</p>
             </section>
           }
           @case ('messages') {
             <section class="card">
-              <h2>Messages with JFM</h2>
+              <h2>Messages with {{ firm.short }}</h2>
               <div class="msgs">@for (m of D.msgs; track m.id) { <div [class.me]="m.side === 'contractor'"><span class="small muted">{{ m.from_name }} · {{ ft(m.at) }}</span><p>{{ m.body }}</p></div> } @empty { <p class="muted">No messages yet.</p> }</div>
-              <ion-textarea fill="outline" label="Message" labelPlacement="stacked" [(ngModel)]="msg" [autoGrow]="true" maxlength="2000" placeholder="Write to the JFM team" />
+              <ion-textarea fill="outline" label="Message" labelPlacement="stacked" [(ngModel)]="msg" [autoGrow]="true" maxlength="2000" placeholder="Write to the {{ firm.short }} team" />
               <div class="actions"><ion-button (click)="send()" [disabled]="busy() || !msg.trim()">Send</ion-button></div>
             </section>
           }
@@ -294,7 +295,7 @@ type Tab = 'jobs' | 'quotes' | 'done' | 'invoices' | 'messages' | 'company';
             <section class="card">
               <h2>Insurance</h2>
               <div class="insum"><div [class]="'insrow ' + exp(ins.pl_expiry)[1]"><b>Public liability</b><span>{{ cover(ins.pl_cover) || 'Cover not recorded' }}</span><span [class]="'pill ' + exp(ins.pl_expiry)[1]">{{ exp(ins.pl_expiry)[0] }}</span></div><div [class]="'insrow ' + exp(ins.el_expiry)[1]"><b>Employers liability</b><span>{{ cover(ins.el_cover) || 'Cover not recorded' }}</span><span [class]="'pill ' + exp(ins.el_expiry)[1]">{{ exp(ins.el_expiry)[0] }}</span></div></div>
-              <p class="small muted">JFM cannot send you work if your public liability insurance has expired. You and JFM are warned 30 days before.</p>
+              <p class="small muted">{{ firm.short }} cannot send you work if your public liability insurance has expired. You and {{ firm.short }} are warned 30 days before.</p>
               <div class="form">
                 <ion-input fill="outline" label="Insurer" labelPlacement="stacked" [(ngModel)]="ins.insurer" /><ion-input fill="outline" label="Policy number" labelPlacement="stacked" [(ngModel)]="ins.policy" />
                 <ion-input fill="outline" type="number" inputmode="numeric" label="Public liability cover (£)" labelPlacement="stacked" [helperText]="cover(ins.pl_cover)" [(ngModel)]="ins.pl_cover" /><ion-input fill="outline" type="date" label="Public liability expiry" labelPlacement="stacked" [(ngModel)]="ins.pl_expiry" />
@@ -313,7 +314,7 @@ type Tab = 'jobs' | 'quotes' | 'done' | 'invoices' | 'messages' | 'company';
             </section>
             <section class="card">
               <h2>Your workers</h2>
-              <p class="small muted">JFM sees this list. Keep names, phone numbers and site cards up to date; you are warned before a site card expires.</p>
+              <p class="small muted">{{ firm.short }} sees this list. Keep names, phone numbers and site cards up to date; you are warned before a site card expires.</p>
               @for (w of workers; track $index) { <div class="form cert"><ion-input fill="outline" label="Name" labelPlacement="stacked" [(ngModel)]="w.name" /><ion-input fill="outline" label="Role" labelPlacement="stacked" [(ngModel)]="w.role" /><ion-input fill="outline" label="Phone" labelPlacement="stacked" [(ngModel)]="w.phone" /><ion-input fill="outline" label="Site card (CSCS etc.)" labelPlacement="stacked" [(ngModel)]="w.card" /><ion-input fill="outline" type="date" label="Card expiry" labelPlacement="stacked" [(ngModel)]="w.card_expiry" /><div class="cx"><ion-button size="small" fill="clear" color="danger" (click)="workers.splice($index, 1)">Remove</ion-button></div></div> }
               <div class="actions"><ion-button size="small" fill="clear" (click)="workers.push({ name: '', role: '', phone: '', card: '', card_expiry: '' })">+ Add a worker</ion-button><ion-button size="small" (click)="saveWorkers()" [disabled]="busy()">Save workers</ion-button></div>
             </section>
@@ -440,6 +441,7 @@ type Tab = 'jobs' | 'quotes' | 'done' | 'invoices' | 'messages' | 'company';
   `],
 })
 export class CxPortalPage implements OnInit, OnDestroy {
+  readonly firm = CO;
   /** V20.4: loads never overlap, so the newest answer always wins. */
   private readonly _serial_load = serial(this, 'load' as any);
   private api = inject(DataApi); private ui = inject(Ui); readonly session = inject(Session);
@@ -489,7 +491,7 @@ export class CxPortalPage implements OnInit, OnDestroy {
   /** V19.9: what is still needed to finish a job, ticked off as it is done. */
   toFinish(p: any) {
     return [{ t: p.cx_visit ? `Visit booked, ${ft(p.cx_visit)}` : 'Book the visit', ok: !!p.cx_visit, go: 'visit', b: 'Book it' },
-      { t: ['On site', 'In progress', 'Waiting for parts'].includes(p.cx_status) ? `Progress posted: ${p.cx_status}${p.cx_pct ? ', ' + p.cx_pct + '%' : ''}` : 'Tell JFM you are on site', ok: ['On site', 'In progress', 'Waiting for parts'].includes(p.cx_status), go: 'progress', b: 'Update progress' },
+      { t: ['On site', 'In progress', 'Waiting for parts'].includes(p.cx_status) ? `Progress posted: ${p.cx_status}${p.cx_pct ? ', ' + p.cx_pct + '%' : ''}` : 'Tell ' + CO.short + ' you are on site', ok: ['On site', 'In progress', 'Waiting for parts'].includes(p.cx_status), go: 'progress', b: 'Update progress' },
       { t: this.afterCount(p) ? `${this.afterCount(p)} photo${this.afterCount(p) === 1 ? '' : 's'} of the finished work` : 'Add a photo of the finished work (After)', ok: this.afterCount(p) > 0, go: 'after', b: 'Add it' },
       { t: 'Job done: who signed it off on site', ok: false, go: 'done', b: 'Finish' }];
   }
@@ -568,7 +570,7 @@ export class CxPortalPage implements OnInit, OnDestroy {
   nowLocal() { const d = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4); return d.toISOString().slice(0, 16); }
   invFor(p: any) { return (this.d()?.invoices ?? []).find((v: any) => v.po_id === p.id); }
   jobRef(id: string) { const p = this.allOrders().find(x => x.id === id); return p ? `${p.ref}, ${p.b_name}` : ''; }
-  invState(v: any) { return v.cx_received_on && v.status !== 'Paid' ? `You said paid ${fd(v.cx_received_on)}. JFM to approve` : v.status === 'Awaiting approval' ? 'With JFM for approval' : v.status === 'Approved' ? `Approved ${fd(v.decided_at)}, payment follows` : v.status === 'Paid' ? `Paid ${fd(v.paid_on)}` : v.status === 'Rejected' ? `Not approved: ${v.reason ?? ''}` : v.status; }
+  invState(v: any) { return v.cx_received_on && v.status !== 'Paid' ? `You said paid ${fd(v.cx_received_on)}. ${CO.short} to approve` : v.status === 'Awaiting approval' ? 'With ' + CO.short + ' for approval' : v.status === 'Approved' ? `Approved ${fd(v.decided_at)}, payment follows` : v.status === 'Paid' ? `Paid ${fd(v.paid_on)}` : v.status === 'Rejected' ? `Not approved: ${v.reason ?? ''}` : v.status; }
   invTone(v: any) { return v.status === 'Paid' || v.cx_received_on ? 'ok' : v.status === 'Rejected' ? 'bad' : v.status === 'Approved' ? 'info' : 'warn'; }
   stepOf(p: any) {
     const v = this.invFor(p); if (v?.status === 'Paid') return 7; if (v?.status === 'Approved') return 6; if (p.status !== 'Issued') return 5;
@@ -589,46 +591,46 @@ export class CxPortalPage implements OnInit, OnDestroy {
   async qSend(q: any) {
     const amt = this.qf.itemise ? this.qTotal() : Math.round((+this.qf.amount || 0) * 100) / 100;
     if (!(amt > 0)) { this.ui.say('Enter your price.', true); return; }
-    if (!await this.ui.sure(`Send your quote for ${q.title}?`, [['Job', `${q.title} (${q.ref})`], ['Where', q.b_name], ['Price', `${gbp(amt)} + VAT`], ['Valid until', this.qf.valid_until ? fd(this.qf.valid_until) : 'Not given'], ['Can start', this.qf.start_by ? fd(this.qf.start_by) : 'Not given'], ['Takes', this.qf.takes.trim() || 'Not given'], ['Then', 'JFM sees it straight away, next to the other quotes. You hear when they decide.']], 'Yes, send')) return;
+    if (!await this.ui.sure(`Send your quote for ${q.title}?`, [['Job', `${q.title} (${q.ref})`], ['Where', q.b_name], ['Price', `${gbp(amt)} + VAT`], ['Valid until', this.qf.valid_until ? fd(this.qf.valid_until) : 'Not given'], ['Can start', this.qf.start_by ? fd(this.qf.start_by) : 'Not given'], ['Takes', this.qf.takes.trim() || 'Not given'], ['Then', CO.short + ' sees it straight away, next to the other quotes. You hear when they decide.']], 'Yes, send')) return;
     const f = this.qf;
-    if (await this.act('Quote sent. JFM has been told.', () => this.api.cxQuoteSubmit(q.id, { amount: amt, lines: f.itemise ? f.lines.map(l => ({ d: l.d, qty: +l.qty, price: +l.price })) : [], note: f.note, valid_until: f.valid_until || null, start_by: f.start_by || null, takes: f.takes.trim() || null, file: f.file }))) this.qSel.set(null);
+    if (await this.act('Quote sent. ' + CO.short + ' has been told.', () => this.api.cxQuoteSubmit(q.id, { amount: amt, lines: f.itemise ? f.lines.map(l => ({ d: l.d, qty: +l.qty, price: +l.price })) : [], note: f.note, valid_until: f.valid_until || null, start_by: f.start_by || null, takes: f.takes.trim() || null, file: f.file }))) this.qSel.set(null);
   }
   async qVisit(q: any) {
     const t = new Date(this.qv.at); if (!this.qv.at || isNaN(+t)) return;
-    if (!await this.ui.sure('Propose this visit?', [['Job', `${q.title} (${q.ref})`], ['Where', q.b_name], ['When', this.fdt(t.toISOString())], ['Then', 'JFM confirms it or suggests another time. After the visit, send your price here.']], 'Yes, propose')) return;
-    if (await this.act('Visit proposed. JFM has been told.', () => this.api.cxQuoteVisit(q.id, this.qv.at, this.qv.note))) { this.qv = { at: '', note: '' }; this.qMode.set('price'); }
+    if (!await this.ui.sure('Propose this visit?', [['Job', `${q.title} (${q.ref})`], ['Where', q.b_name], ['When', this.fdt(t.toISOString())], ['Then', CO.short + ' confirms it or suggests another time. After the visit, send your price here.']], 'Yes, propose')) return;
+    if (await this.act('Visit proposed. ' + CO.short + ' has been told.', () => this.api.cxQuoteVisit(q.id, this.qv.at, this.qv.note))) { this.qv = { at: '', note: '' }; this.qMode.set('price'); }
   }
   async qDecline(q: any) {
-    const why = await this.ui.ask('Cannot quote?', 'JFM is told, so they can ask someone else. Say why in a few words.', { placeholder: 'e.g. Fully booked until March' }, 'Tell JFM');
+    const why = await this.ui.ask('Cannot quote?', CO.short + ' is told, so they can ask someone else. Say why in a few words.', { placeholder: 'e.g. Fully booked until March' }, 'Tell ' + CO.short);
     if (!why) return;
-    if (await this.act('JFM has been told.', () => this.api.cxQuoteDecline(q.id, why))) this.qSel.set(null);
+    if (await this.act(CO.short + ' has been told.', () => this.api.cxQuoteDecline(q.id, why))) this.qSel.set(null);
   }
   async paid(v: any) {
     const day = this.paidOn[v.id] || this.today, late = v.status !== 'Approved';
-    if (!await this.ui.sure(`Paid ${gbp(v.amount)}?`, [['Invoice', `${v.inv_no}, ${this.jobRef(v.po_id)}`], ['Amount', `${gbp(v.amount)} ${vatText(v)}`], ['Paid on', fd(day)], ['What happens', late ? 'JFM is told you have been paid and approves the invoice.' : 'The invoice is marked as paid and JFM is told.']], 'Yes, I have been paid')) return;
-    await this.act(late ? 'Thanks. JFM has been told you were paid.' : 'Marked as paid. JFM has been told.', () => this.api.cxPaid(v.id, day).then(() => true));
+    if (!await this.ui.sure(`Paid ${gbp(v.amount)}?`, [['Invoice', `${v.inv_no}, ${this.jobRef(v.po_id)}`], ['Amount', `${gbp(v.amount)} ${vatText(v)}`], ['Paid on', fd(day)], ['What happens', late ? CO.short + ' is told you have been paid and approves the invoice.' : 'The invoice is marked as paid and ' + CO.short + ' is told.']], 'Yes, I have been paid')) return;
+    await this.act(late ? 'Thanks. ' + CO.short + ' has been told you were paid.' : 'Marked as paid. ' + CO.short + ' has been told.', () => this.api.cxPaid(v.id, day).then(() => true));
   }
   private async act(msg: string, fn: () => Promise<unknown>) {
     this.busy.set(true);
     try { const r = await this.ui.run(fn, msg); if (r !== undefined) await this.load(); return r !== undefined; } finally { this.busy.set(false); }
   }
   async accept(p: any) {
-    if (!await this.ui.sure(`Accept works order ${p.ref}?`, [['Job', p.scope], ['Where', p.b_name], ['Value', `${gbp(p.amount)} + VAT`], ['Needed by', p.needed_by ? fd(p.needed_by) : 'No date given'], ['Then', 'JFM is told. Book the visit next.']], 'Yes, accept')) return;
-    if (await this.act('Job accepted. JFM has been told.', () => this.api.cxProgress(p.id, 'Accepted', 'Job accepted', 0))) this.mode.set('visit');
+    if (!await this.ui.sure(`Accept works order ${p.ref}?`, [['Job', p.scope], ['Where', p.b_name], ['Value', `${gbp(p.amount)} + VAT`], ['Needed by', p.needed_by ? fd(p.needed_by) : 'No date given'], ['Then', CO.short + ' is told. Book the visit next.']], 'Yes, accept')) return;
+    if (await this.act('Job accepted. ' + CO.short + ' has been told.', () => this.api.cxProgress(p.id, 'Accepted', 'Job accepted', 0))) this.mode.set('visit');
   }
   async decline(p: any) {
-    const why = await this.ui.ask(`Decline works order ${p.ref}?`, 'Say why, so JFM can send it to someone else straight away.', { placeholder: 'e.g. No engineer free before the date needed' }, 'Decline the job');
+    const why = await this.ui.ask(`Decline works order ${p.ref}?`, 'Say why, so ' + CO.short + ' can send it to someone else straight away.', { placeholder: 'e.g. No engineer free before the date needed' }, 'Decline the job');
     if (why == null) return; if (why.length < 3) { this.ui.say('Say why you cannot take this job.', true); return; }
-    await this.act('Job declined. JFM has been told.', () => this.api.cxDecline(p.id, why));
+    await this.act('Job declined. ' + CO.short + ' has been told.', () => this.api.cxDecline(p.id, why));
   }
   async book(p: any) {
     if (!this.visit.at) { this.ui.say('Choose the date and time of the visit.', true); return; }
-    if (!await this.ui.sure('Book this visit?', [['Job', `${p.ref}, ${p.b_name}`], ['When', ft(this.visit.at)], ['Note', this.visit.note || 'None'], ['Then', 'JFM is told and it goes on the building calendar.']], 'Yes, book it')) return;
-    if (await this.act('Visit booked. JFM has been told.', () => this.api.cxBook(p.id, this.visit.at, this.visit.note))) { this.visit = { at: '', note: '' }; this.mode.set('progress'); }
+    if (!await this.ui.sure('Book this visit?', [['Job', `${p.ref}, ${p.b_name}`], ['When', ft(this.visit.at)], ['Note', this.visit.note || 'None'], ['Then', CO.short + ' is told and it goes on the building calendar.']], 'Yes, book it')) return;
+    if (await this.act('Visit booked. ' + CO.short + ' has been told.', () => this.api.cxBook(p.id, this.visit.at, this.visit.note))) { this.visit = { at: '', note: '' }; this.mode.set('progress'); }
   }
   async progress(p: any) {
     if (!await this.ui.sure('Post this update?', [['Job', p.ref], ['Status', this.prog.st], ['Done', `${+this.prog.pct || 0}%`], ['Note', this.prog.note || 'None']], 'Yes, post it')) return;
-    if (await this.act('Update posted. JFM has been told.', () => this.api.cxProgress(p.id, this.prog.st, this.prog.note, +this.prog.pct || 0))) this.prog.note = '';
+    if (await this.act('Update posted. ' + CO.short + ' has been told.', () => this.api.cxProgress(p.id, this.prog.st, this.prog.note, +this.prog.pct || 0))) this.prog.note = '';
   }
   async addFiles(p: any, e: Event) {
     const input = e.target as HTMLInputElement, files = [...(input.files ?? [])]; if (!files.length) return;
@@ -638,8 +640,8 @@ export class CxPortalPage implements OnInit, OnDestroy {
   }
   async finish(p: any) {
     if (!this.afterCount(p)) { this.ui.say('Add at least one photo of the finished work first.', true); this.mode.set('photos'); this.photoKind = 'after'; return; }
-    if (!await this.ui.sure(`Mark works order ${p.ref} done?`, [['Signed off by', this.sign.name || 'Not given'], ['Photos', `${(p.cx_photos ?? []).length}`], ['Then', 'JFM is told. Send your invoice next.']], 'Yes, job done')) return;
-    await this.act('Job done. JFM has been told.', () => this.api.cxDone(p.id, this.sign.name, this.sign.note));
+    if (!await this.ui.sure(`Mark works order ${p.ref} done?`, [['Signed off by', this.sign.name || 'Not given'], ['Photos', `${(p.cx_photos ?? []).length}`], ['Then', CO.short + ' is told. Send your invoice next.']], 'Yes, job done')) return;
+    await this.act('Job done. ' + CO.short + ' has been told.', () => this.api.cxDone(p.id, this.sign.name, this.sign.note));
   }
   async invoice(p: any) {
     const f = this.inv.file, amt = Math.round(+this.inv.amount * 100) / 100, vat = Math.round((+(this.inv.vat ?? 0) || 0) * 100) / 100;
@@ -648,9 +650,9 @@ export class CxPortalPage implements OnInit, OnDestroy {
     if (vat < 0 || this.inv.vat === null || this.inv.vat === '') { this.ui.say('Enter the VAT, or 0 if you are not registered.', true); return; }
     if (!f) { this.ui.say('Attach the invoice as a PDF.', true); return; }
     const over = amt > this.net(p) * 1.1;
-    if (!await this.ui.sure('Send this invoice?', [['Invoice', this.inv.no.trim()], ['Job', `${p.ref}, ${p.b_name}`], ['Before VAT', gbp(amt)], ['VAT', gbp(vat)], ['Total to pay', gbp(amt + vat)], ...(over ? [['Over the order', `${this.pctOver(p)}%: JFM is told`] as [string, string]] : []), ['File', f.name], ['Then', 'The order closes and the invoice goes to JFM for approval. You are told when it is approved and paid.']], 'Yes, send it')) return;
+    if (!await this.ui.sure('Send this invoice?', [['Invoice', this.inv.no.trim()], ['Job', `${p.ref}, ${p.b_name}`], ['Before VAT', gbp(amt)], ['VAT', gbp(vat)], ['Total to pay', gbp(amt + vat)], ...(over ? [['Over the order', `${this.pctOver(p)}%: ${CO.short} is told`] as [string, string]] : []), ['File', f.name], ['Then', 'The order closes and the invoice goes to ' + CO.short + ' for approval. You are told when it is approved and paid.']], 'Yes, send it')) return;
     const data = f.size <= 7e5 ? await new Promise<string | null>(r => { const x = new FileReader(); x.onload = () => r(x.result as string); x.onerror = () => r(null); x.readAsDataURL(f); }) : null;
-    if (await this.act('Invoice sent. JFM has been told.', () => this.api.cxInvoice(p.id, { inv_no: this.inv.no.trim(), date: this.inv.date, amount: amt, vat, note: this.inv.note, file_name: f.name, file: f, file_data: data } as any))) { this.sel.set(null); this.tab.set('invoices'); }
+    if (await this.act('Invoice sent. ' + CO.short + ' has been told.', () => this.api.cxInvoice(p.id, { inv_no: this.inv.no.trim(), date: this.inv.date, amount: amt, vat, note: this.inv.note, file_name: f.name, file: f, file_data: data } as any))) { this.sel.set(null); this.tab.set('invoices'); }
   }
   async openFile(f: any) {
     const url = await this.api.cxFile(f.path).catch(() => null);
@@ -659,7 +661,7 @@ export class CxPortalPage implements OnInit, OnDestroy {
   }
   async pdf(p: any) {
     const c = this.d()!.c;
-    await worksOrderPdf({ p, b: { name: p.b_name, site: { address: p.b_addr } } as any, c, issuedBy: { name: p.issued_by?.name ?? 'JFM', phone: p.issued_by?.phone ?? null, email: p.issued_by?.email ?? null } });
+    await worksOrderPdf({ p, b: { name: p.b_name, site: { address: p.b_addr } } as any, c, issuedBy: { name: p.issued_by?.name ?? CO.short, phone: p.issued_by?.phone ?? null, email: p.issued_by?.email ?? null } });
   }
   async send() { if (await this.act('Message sent', () => this.api.cxMsg(this.msg.trim()))) this.msg = ''; }
   async seen() { await this.api.cxSeen(); await this.load(); }
@@ -670,8 +672,8 @@ export class CxPortalPage implements OnInit, OnDestroy {
   }
   async saveCompliance() {
     const pl = exp(this.ins.pl_expiry);
-    if (!await this.ui.sure('Save insurance, certificates and documents?', [['Public liability', pl[0]], ['Certificates', String(this.certs.filter(c => c.name?.trim()).length)], ['New documents', String(this.newDocs.length)], ['Then', 'JFM is told what changed.']], 'Yes, save')) return;
-    if (await this.act('Insurance and certificates updated. JFM has been told.', () => this.api.cxCompliance(this.ins, this.certs, this.newDocs))) { this.newDocs = []; await this.load(true); }
+    if (!await this.ui.sure('Save insurance, certificates and documents?', [['Public liability', pl[0]], ['Certificates', String(this.certs.filter(c => c.name?.trim()).length)], ['New documents', String(this.newDocs.length)], ['Then', CO.short + ' is told what changed.']], 'Yes, save')) return;
+    if (await this.act('Insurance and certificates updated. ' + CO.short + ' has been told.', () => this.api.cxCompliance(this.ins, this.certs, this.newDocs))) { this.newDocs = []; await this.load(true); }
   }
   async saveWorkers() {
     if (!await this.ui.sure('Save your workers list?', [['Workers', String(this.workers.filter(w => w.name?.trim()).length)]], 'Yes, save')) return;

@@ -1,3 +1,4 @@
+import { CO } from '../../shared/company';
 import { Component, computed, input } from '@angular/core';
 import { Building, RES_INFO } from '../../core/models';
 import { Ico } from '../../shared/ico.component';
@@ -20,7 +21,7 @@ import { Ico } from '../../shared/ico.component';
       @for (s of shown(); track s.k) { <section class="card sec" [class.key]="s.k === 'emergency' || s.k === 'out_of_hours'"><h3>{{ s.t }}</h3><p>{{ s.v }}</p></section> }
     </div>
   } @else { <section class="card muted">Your building team is adding this information. Until then, email {{ b().inbox_email || 'your building team' }} with any question.</section> }
-  <section class="card"><h3>Your building team</h3><p><b>{{ lead() || 'JFM Management' }}</b>@if (b().inbox_email) { · <a [href]="'mailto:' + b().inbox_email">{{ b().inbox_email }}</a> }</p><p class="small muted">For repairs, use Report a repair so you can follow it.</p></section>`,
+  <section class="card"><h3>Your building team</h3><p><b>{{ lead() || co.trading }}</b>@if (b().inbox_email) { · <a [href]="'mailto:' + b().inbox_email">{{ b().inbox_email }}</a> }</p><p class="small muted">For repairs, use Report a repair so you can follow it.</p></section>`,
   styles: [`
     :host { display: block; max-width: 920px; }
     .card { background: var(--surface, #fff); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; margin-bottom: 12px; }
@@ -33,6 +34,7 @@ import { Ico } from '../../shared/ico.component';
   `],
 })
 export class ResidentInfoComponent {
+  readonly co = CO;
   readonly b = input.required<Building>();
   readonly lead = input('');
   readonly shown = computed(() => RES_INFO.map(([k, t]) => ({ k, t, v: String(this.b().resident_info?.[k] ?? '').trim() })).filter(x => x.v));

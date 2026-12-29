@@ -1,3 +1,4 @@
+import { CO } from './company';
 import { Component, computed, inject, Input, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { IonButton, IonButtons, IonContent, IonHeader, IonInput, IonNote, IonSelect, IonSelectOption, IonTextarea, IonTitle, IonToolbar, ModalController } from '@ionic/angular';
@@ -45,7 +46,7 @@ import { today } from './format';
       }
       @if (buildingId) {
         <ion-select label="Who can see it" labelPlacement="stacked" fill="outline" [(ngModel)]="f.visibility" interface="popover">
-          <ion-select-option value="Internal">JFM staff only</ion-select-option>
+          <ion-select-option value="Internal">{{ co.short }} staff only</ion-select-option>
           <ion-select-option value="Residents">Staff and residents</ion-select-option>
         </ion-select>
         @if (f.visibility === 'Residents' && blocks().length) {
@@ -61,6 +62,7 @@ import { today } from './format';
   styles: [`.form { display: grid; gap: 14px; max-width: 640px; margin: 0 auto; } .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .dup { background: var(--warn-bg); border-radius: 10px; padding: 10px 12px; }`],
 })
 export class TaskFormComponent implements OnInit {
+  readonly co = CO;
   private api = inject(DataApi);
   private modalCtrl = inject(ModalController);
   private session = inject(Session);

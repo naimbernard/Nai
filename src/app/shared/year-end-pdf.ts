@@ -1,3 +1,4 @@
+import { CO } from './company';
 import { BankAccount, BudgetLine, Building, Fund, Schedule, TrialRow, YearEndAccount, YearEndCheck, YearEndFigures } from '../core/models';
 import { fmtDate } from './format';
 import { fileSafe, newDoc, pageNumbers, save } from './pdf';
@@ -11,6 +12,14 @@ export interface YearEndDoc { b: Building; ye: string; from: string; prevYe: str
 const exp = (r: TrialRow) => r2(r.debit - r.credit), inc = (r: TrialRow) => r2(r.credit - r.debit);
 const sum = (T: TrialRow[], f: Fund[], t: (a: string) => boolean, g: (r: TrialRow) => number) => r2(T.filter(r => f.includes(r.fund) && t(r.account)).reduce((n, r) => n + g(r), 0));
 
+/** Last year's spend for each of this year's budget lines. A heading that moved into (or out of) a schedule still lines up. */
+export function priorYear(lines: BudgetLine[], prev: BudgetLine[], schedules: Schedule[]) {
+  const act = (l: BudgetLine) => l.reserve ? +l.budget : +l.actual, key = (l: BudgetLine) => `${schedules.find(s => s.id === l.schedule_id)?.name ?? ''}|${l.heading}`, old = new Map<string, number>(), res = new Set<string>();
+  for (const l of prev) { old.set(key(l), r2((old.get(key(l)) ?? 0) + act(l))); if (l.reserve) res.add(key(l)); }
+  const live = new Set(lines.map(key)); for (const [k, v] of [...old]) if (!live.has(k)) { const l = lines.find(x => x.heading === k.split('|')[1]); if (l) { old.set(key(l), r2((old.get(key(l)) ?? 0) + v)); old.delete(k); } }
+  const firsts = new Map<string, string>(); for (const l of lines) if (!firsts.has(key(l))) firsts.set(key(l), l.id);
+  return { has: prev.length > 0, of: (l: BudgetLine) => firsts.get(key(l)) === l.id ? old.get(key(l)) ?? 0 : 0, gone: [...old].filter(([k, v]) => !live.has(k) && v).map(([k, v]) => ({ heading: k.split('|')[1], reserve: res.has(k), v })) };
+}
 /** Every figure in the PDF, worked out once so it can be checked. */
 export function yearEndNumbers(d: YearEndDoc) {
   const now = d.T.some(r => r.closing || r.debit || r.credit), seen = d.P.some(r => r.closing), act = (l: BudgetLine) => l.reserve ? +l.budget : +l.actual, key = (l: BudgetLine) => `${d.schedules.find(s => s.id === l.schedule_id)?.name ?? ''}|${l.heading}`;
@@ -58,7 +67,7 @@ export async function yearEndPdf(d: YearEndDoc, by: string) {
   doc.setFillColor(58, 62, 66); doc.rect(0, 0, 595, 300, 'F'); doc.setFillColor(157, 195, 60); doc.rect(0, 300, 595, 6, 'F'); doc.setTextColor(255);
   doc.setFontSize(13); doc.text('Service charge accounts', 50, 120); doc.setFontSize(28); (doc.splitTextToSize(name, 490) as string[]).slice(0, 2).forEach((l, i) => doc.text(l, 50, 156 + i * 34)); doc.setFontSize(14); doc.text(`For the year ended ${yr}`, 50, 232);
   doc.setTextColor(30); doc.setFontSize(11); let y = 350;
-  const facts: [string, string][] = [['Property', [name, (d.b as any).site?.address].filter(Boolean).join(', ')], ['Units', String(d.b.units_count)], ['Landlord', d.b.landlord_name || 'Not entered'], ['Managing agent', 'JFM Block Management Ltd'], ['Accounting period', `${fmtDate(d.from)} to ${yr}`], ['Status', draft ? (d.moved ? 'Draft: the figures changed after they were certified' : d.ye >= new Date().toISOString().slice(0, 10) ? 'Draft: the year has not ended yet' : 'Draft: not certified yet') : `Certified by ${d.rec!.accountant} on ${fmtDate(d.rec!.certified_on)}`]];
+  const facts: [string, string][] = [['Property', [name, (d.b as any).site?.address].filter(Boolean).join(', ')], ['Units', String(d.b.units_count)], ['Landlord', d.b.landlord_name || 'Not entered'], ['Managing agent', CO.legal], ['Accounting period', `${fmtDate(d.from)} to ${yr}`], ['Status', draft ? (d.moved ? 'Draft: the figures changed after they were certified' : d.ye >= new Date().toISOString().slice(0, 10) ? 'Draft: the year has not ended yet' : 'Draft: not certified yet') : `Certified by ${d.rec!.accountant} on ${fmtDate(d.rec!.certified_on)}`]];
   facts.forEach(([a, v]) => { doc.setTextColor(110); doc.text(a, 50, y); doc.setTextColor(30); const L = doc.splitTextToSize(v, 360) as string[]; L.forEach((l, i) => doc.text(l, 185, y + i * 14)); y += 10 + L.length * 14; });
   y += 14; doc.setFont('helvetica', 'bold'); doc.text('Contents', 50, y); doc.setFont('helvetica', 'normal'); ['Income and expenditure', 'Balance sheet', 'Reserve fund and service charge fund', 'Notes to the accounts', 'Approval by the managing agent', "Accountant's report"].forEach((t, i) => doc.text(t, 50, y + 20 + i * 16));
 
@@ -104,14 +113,14 @@ export async function yearEndPdf(d: YearEndDoc, by: string) {
   if (!N.seen || !N.hasPrev) { y = h2(`${no}. Last year`, y); y = para(`"No record" means the platform holds no ${!N.seen && !N.hasPrev ? 'figures' : !N.seen ? 'ledger' : 'spending'} for the year to ${fmtDate(d.prevYe)}. The accountant can take them from last year's signed accounts.`, y); }
 
   // Approval
-  y = page('Approval by the managing agent') + 14; y = para(`These accounts were prepared by JFM Block Management Ltd from the records it keeps for ${name}.`, y, 10.5) + 24;
+  y = page('Approval by the managing agent') + 14; y = para(`These accounts were prepared by ${CO.legal} from the records it keeps for ${name}.`, y, 10.5) + 24;
   const line = (t: string, v = '') => { doc.setFontSize(10); doc.setTextColor(110); doc.text(t, 40, y); doc.setTextColor(30); if (v) doc.text(v, 170, y); doc.setDrawColor(150); doc.line(165, y + 4, 480, y + 4); y += 38; };
   line('Signed'); line('Name'); line('Position'); line('Date');
   // Accountant
-  y = page("Accountant's report") + 14; y = para("The accountant's own signed report goes here. JFM does not write it. Replace this page with it, or attach it behind these accounts.", y, 10.5) + 24;
+  y = page("Accountant's report") + 14; y = para("The accountant's own signed report goes here. " + CO.short + " does not write it. Replace this page with it, or attach it behind these accounts.", y, 10.5) + 24;
   line('Accountant', d.rec && !d.moved ? d.rec.accountant : ''); line('Date', d.rec && !d.moved ? fmtDate(d.rec.certified_on) : ''); line('Signed');
   if (draft && d.C?.problems.length) { y += 10; y = h2('Still to put right before certifying', y); d.C.problems.forEach(p => { y = para('• ' + p, y); }); }
-  doc.setFontSize(8); doc.setTextColor(120); const n = doc.getNumberOfPages(); for (let i = 1; i <= n; i++) { doc.setPage(i); doc.setFontSize(8); doc.setTextColor(120); doc.text(`Prepared by JFM Block Management Ltd. Downloaded by ${by}.`, 40, 820); }
+  doc.setFontSize(8); doc.setTextColor(120); const n = doc.getNumberOfPages(); for (let i = 1; i <= n; i++) { doc.setPage(i); doc.setFontSize(8); doc.setTextColor(120); doc.text(`Prepared by ${CO.legal}. Downloaded by ${by}.`, 40, 820); }
   pageNumbers(doc); save(doc, `Service_charge_accounts_${fileSafe(name)}_${d.ye}${draft ? '_DRAFT' : ''}`);
   return N;
 }

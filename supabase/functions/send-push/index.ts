@@ -13,6 +13,8 @@ import webpush from 'npm:web-push@3.6.7';
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, content-type, apikey, x-client-info, x-hook-secret' };
 const json = (x: unknown, status = 200) => new Response(JSON.stringify(x), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
 
+/** Shown on every alert. For any company but JFM, set the secret COMPANY_SHORT. */
+const CO = Deno.env.get('COMPANY_SHORT') ?? 'JFM';
 Deno.serve(async req => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   const url = Deno.env.get('SUPABASE_URL')!, anon = Deno.env.get('SUPABASE_ANON_KEY')!, service = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -41,7 +43,7 @@ Deno.serve(async req => {
     later((async () => {
       await new Promise(r => setTimeout(r, Math.min(20, Math.max(0, Number(body.wait) || 0)) * 1000));
       const { data: s } = await admin.from('push_subscriptions').select('id, endpoint, p256dh, auth').eq('id', body.test_id).single();
-      if (s) await deliver(admin, c, [s], { title: 'JFM test alert', body: 'This is how JFM alerts reach you, even with the screen off.', url: '/', tag: 'jfm-test', urgent: false });
+      if (s) await deliver(admin, c, [s], { title: `${CO} test alert`, body: `This is how ${CO} alerts reach you, even with the screen off.`, url: '/', tag: 'jfm-test', urgent: false });
     })());
     return json({ queued: true });
   }
@@ -63,15 +65,15 @@ async function notify(admin: any, c: any, id: string) {
   const { data: p } = await admin.from('profiles').select('prefs, role, email, full_name').eq('id', n.to_id).single();
   if (p?.prefs?.phoneAlerts !== false) {
     const { data: subs } = await admin.from('push_subscriptions').select('id, endpoint, p256dh, auth').eq('profile_id', n.to_id);
-    await deliver(admin, c, subs ?? [], { title: n.urgent ? 'JFM: urgent' : 'JFM', body: n.body, tag: n.id, urgent: !!n.urgent,
+    await deliver(admin, c, subs ?? [], { title: n.urgent ? `${CO}: urgent` : CO, body: n.body, tag: n.id, urgent: !!n.urgent,
       url: n.link ?? (n.task_id ? `/my-tasks?task=${n.task_id}` : p?.role === 'contractor' ? '/contractor' : '/') });
   }
   // V17: contractors get every alert by email too, once.
   const rk = Deno.env.get('RESEND_API_KEY'), dom = Deno.env.get('MAIL_FROM_DOMAIN');
   if (p?.role === 'contractor' && rk && dom && /@/.test(p.email ?? '') && !n.emailed_at && p?.prefs?.emailAlerts !== false) {
     const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: `Bearer ${rk}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from: `JFM Works <works@${dom}>`, to: [p.email], subject: (n.urgent ? 'Action needed: ' : 'JFM: ') + n.body.slice(0, 90),
-        text: `Hello ${(p.full_name ?? '').split(' ')[0] || 'there'},\n\n${n.body}\n\nOpen your JFM contractor account: ${site()}/contractor\n\nJFM Management` }) }).catch(() => null);
+      body: JSON.stringify({ from: `${CO} Works <works@${dom}>`, to: [p.email], subject: (n.urgent ? 'Action needed: ' : `${CO}: `) + n.body.slice(0, 90),
+        text: `Hello ${(p.full_name ?? '').split(' ')[0] || 'there'},\n\n${n.body}\n\nOpen your ${CO} contractor account: ${site()}/contractor\n\n${CO}` }) }).catch(() => null);
     if (r?.ok) await admin.from('notifications').update({ emailed_at: new Date().toISOString() }).eq('id', n.id);
   }
 }

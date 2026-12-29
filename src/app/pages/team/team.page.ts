@@ -1,3 +1,4 @@
+import { limitText } from '../../shared/company';
 import { concerns, serial } from '../../shared/fresh';
 import { TopComponent } from '../../shared/top.component';
 import { Component, computed, inject, OnDestroy, OnInit, signal } from '@angular/core';
@@ -170,7 +171,7 @@ export class TeamPage implements OnInit, OnDestroy {
   async setFinance(p: Profile, v: string) {
     const kind = v === 'none' ? null : v as 'accountant' | 'auditor'; if ((p.finance ?? null) === kind) return;
     const what = kind === 'accountant' ? 'Journals, accruals, payment runs, approving credit notes and closing a year, on every building' : kind === 'auditor' ? `Reads and downloads the accounts of the buildings you put them on. Changes nothing, and sees no residents' details, emails or works` : 'Back to normal staff access';
-    if (!await this.ui.sure(kind === 'accountant' ? 'Give accountant access?' : kind === 'auditor' ? 'Make this a view only auditor?' : `End ${p.finance} access?`, [['Person', p.full_name], ['What it means', what], ...(kind === 'accountant' ? [['What stays the same', 'Anything over £5,000 still goes to the CEO or a senior manager'] as [string, string]] : [])], 'Yes, change it')) { this.load(); return; }
+    if (!await this.ui.sure(kind === 'accountant' ? 'Give accountant access?' : kind === 'auditor' ? 'Make this a view only auditor?' : `End ${p.finance} access?`, [['Person', p.full_name], ['What it means', what], ...(kind === 'accountant' ? [['What stays the same', 'Anything over ' + limitText() + ' still goes to the CEO or a senior manager'] as [string, string]] : [])], 'Yes, change it')) { this.load(); return; }
     await this.ui.run(() => this.api.setFinance(p.id, kind).then(() => true), kind ? `${p.short_name} has ${kind} access` : `${p.short_name} has normal access`); this.load();
   }
   async setTitle(p: Profile, title: string) { if (title && title !== p.title && await this.ui.run(() => this.api.updateProfile(p.id, { title, role: title === 'Key Client Manager' ? 'kcm' : title === 'Senior Manager' ? 'senior' : p.role === 'kcm' || p.role === 'senior' ? 'staff' : p.role }), `${p.short_name} is now ${title}`)) this.load(); }

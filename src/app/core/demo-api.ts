@@ -8,8 +8,10 @@ import { rmc19, seedRmc19, seedBlocks, cal19 } from './demo-rmc19';
 import { res20 } from './demo-res20';
 import { cx201 } from './demo-cx201';
 import { fin211 } from './demo-fin211';
+import { forms221 } from './demo-forms221';
+import { setup230 } from './demo-setup230';
 import { demoLedger, trialOf, statusOf, unitFundsOf, closingLines, grPreview, settledTo } from './demo-ledger';
-import { Fund, fundName, QUARTER_DAYS, CommercialLease, YearEndFigures, YearEndAccount, Adjustment, ContractorBank, PaymentRun, YearEndCheck, isFinanceLead, Demand, DemandRow, DemandSettings, r2d, yeMonth, checkSplits, invParts, AccFigs, AccountsVersion, Activity, LedgerCheck, Contract, Complaint, Asset, Assign, BankAccount, BoardNotice, Client, Email, NoticeRead, StaffLink, BankTx, Contractor, ManualPayment, Reconciliation, Invoice, LIMIT, Letter, MONEY, PurchaseOrder, yearEndOf, Building, BudgetLine, BuildingFacts, ComplianceItem, Doc, isStaff, isTop, KeyDate, NewTask, Profile, Table, Task, TaskFile, TaskNote, TaskStep, Unit } from './models';
+import { Fund, fundName, QUARTER_DAYS, CommercialLease, YearEndFigures, YearEndAccount, Adjustment, SetupStatus, BuildingForm, FutureNotice, ContractorBank, PaymentRun, YearEndCheck, isFinanceLead, Demand, DemandRow, DemandSettings, r2d, yeMonth, checkSplits, invParts, AccFigs, AccountsVersion, Activity, LedgerCheck, Contract, Complaint, Asset, Assign, BankAccount, BoardNotice, Client, Email, NoticeRead, StaffLink, BankTx, Contractor, ManualPayment, Reconciliation, Invoice, LIMIT, Letter, MONEY, PurchaseOrder, yearEndOf, Building, BudgetLine, BuildingFacts, ComplianceItem, Doc, isStaff, isTop, KeyDate, NewTask, Profile, Table, Task, TaskFile, TaskNote, TaskStep, Unit } from './models';
 import { fmtDate } from '../shared/format';
 import { addDays } from '../shared/dates';
 
@@ -939,7 +941,7 @@ export class DemoApi extends DataApi {
     if (n) this.save('tasks'); return n;
   }
   async setupCheck() {
-    if (!isStaff(this.me) || this.s.demand_settings?.summary?.trim()) return 0; let n = 0;
+    if (!isStaff(this.me)) return 0; let n = (forms221 as any).formsRemind.call(this, new Date().toISOString().slice(0, 10)); if (this.s.demand_settings?.summary?.trim()) return n;
     for (const p of this.s.people.filter(x => x.role === 'ceo' && x.active !== false)) {
       if (this.s.notifications.some(x => x.to_id === p.id && x.link === '/settings?sec=demands' && !x.read_at)) continue;
       this.s.notifications.unshift({ id: this.id('nt'), to_id: p.id, body: "Action needed before any demand can be issued: enter the Summary of tenants' rights and obligations. Tap to do it now.", urgent: true, task_id: null, link: '/settings?sec=demands', read_at: null, created_at: new Date().toISOString() }); n++;
@@ -1184,6 +1186,19 @@ export class DemoApi extends DataApi {
   }
   async residentCalendar(b: string): Promise<any[]> { return (cal19 as any).residentCalendar.call(this, b); }
   /* V20: residents' portal and privacy (demo-res20.ts). */
+  /* V23: company set up (demo-setup230.ts). */
+  async companyInfo(...a: any[]): Promise<any> { return (setup230 as any).companyInfo.apply(this, a); }
+  async companySave(...a: any[]): Promise<void> { return (setup230 as any).companySave.apply(this, a); }
+  async setupStatus(...a: any[]): Promise<SetupStatus | null> { return (setup230 as any).setupStatus.apply(this, a); }
+  async setupImport(...a: any[]): Promise<any> { return (setup230 as any).setupImport.apply(this, a); }
+  async setupCopy(...a: any[]): Promise<number> { return (setup230 as any).setupCopy.apply(this, a); }
+  /* V22.1: official forms (demo-forms221.ts). */
+  async forms(...a: any[]): Promise<BuildingForm[]> { return (forms221 as any).forms.apply(this, a); }
+  async saveForm(...a: any[]): Promise<void> { return (forms221 as any).saveForm.apply(this, a); }
+  async futureNotices(...a: any[]): Promise<FutureNotice[]> { return (forms221 as any).futureNotices.apply(this, a); }
+  async futureShares(...a: any[]): Promise<Record<string, number[]>> { return (forms221 as any).futureShares.apply(this, a); }
+  async futureGive(...a: any[]): Promise<string> { return (forms221 as any).futureGive.apply(this, a); }
+  async futureVoid(...a: any[]): Promise<void> { return (forms221 as any).futureVoid.apply(this, a); }
   /* V21.1: credit notes, refunds, write offs, payment runs (demo-fin211.ts). */
   async setFinance(...a: any[]): Promise<void> { return (fin211 as any).setFinance.apply(this, a); }
   async adjustments(...a: any[]): Promise<Adjustment[]> { return (fin211 as any).adjustments.apply(this, a); }

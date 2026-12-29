@@ -1,3 +1,4 @@
+import { CO } from './company';
 import { inject, Injectable } from '@angular/core';
 import { DataApi } from '../core/api';
 import { Building, Contractor, Invoice, invParts, isTop, LIMIT, PurchaseOrder } from '../core/models';
@@ -68,7 +69,7 @@ export class Decisions {
       `Sub total ${m2(+p.amount)}`, `VAT at 20% ${m2(vat)}`, `Grand total ${m2(+p.amount + vat)}`, '',
       `Deadline: ${p.needed_by ? fmtDate(p.needed_by) : 'as agreed'}`, ...(p.schedule ? [`Schedule: ${p.schedule}`] : []), `Budget heading: ${p.heading}`, ...(p.terms ? [`Special terms: ${p.terms}`] : []), `Invoice to: ${p.invoice_to ?? b.name}`, '',
       'Kindly provide your proposed schedule of works upon receipt of this Works Order.', `Please include the Block Name, Expense Account and Works Order Number ${p.ref} on your invoice. Failure to do so may result in your invoice being returned and payment delayed.`,
-      'Please send all invoices in PDF format to invoices@jfm-management.co.uk.', '', 'Kind regards,', this.session.me()?.full_name ?? 'JFM', 'JFM Block & Estate Management'].join('\n');
+      `Please send all invoices in PDF format to ${CO.invoices || CO.email}.`, '', 'Kind regards,', this.session.me()?.full_name ?? CO.short, CO.trading].join('\n');
     await this.ui.run(() => this.api.sendEmail({ building_id: b.id, to_text: c.email, rcpts: [{ name: c.name, email: c.email!, kind: 'other' }], subject: `Works Order ${p.ref}, ${b.name}`, body }), `Works order ${p.ref} emailed to ${c.name} from the building inbox`);
   }
 }

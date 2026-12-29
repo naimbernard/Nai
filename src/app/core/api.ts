@@ -1,6 +1,6 @@
 import { DraftTask } from '../shared/survey';
 import { emailDraft } from '../shared/email-draft';
-import { LedgerEntry, LedgerStatus, TrialRow, GroundRentRow, UnitFunds, Fund, CommercialLease, YearEndFigures, YearEndAccount, YearEndCheck, Adjustment, ContractorBank, PaymentRun, Demand, DemandRow, DemandSettings, Apportionment, ChargeLine, Frequency, Schedule, Activity, BankAccount, Building, Client, Contractor, Email, Notice, NoticeRead, StaffLink, BudgetLine, BuildingFacts, NewTask, Profile, Table, Task, TaskFile, TaskNote, TaskStep, Unit , AccFigs, AccountsVersion, Spend, LedgerCheck, Complaint, ResidentReport, Poll } from './models';
+import { LedgerEntry, LedgerStatus, TrialRow, GroundRentRow, UnitFunds, Fund, CommercialLease, YearEndFigures, YearEndAccount, YearEndCheck, SetupStatus, BuildingForm, FutureItem, FutureNotice, Adjustment, ContractorBank, PaymentRun, Demand, DemandRow, DemandSettings, Apportionment, ChargeLine, Frequency, Schedule, Activity, BankAccount, Building, Client, Contractor, Email, Notice, NoticeRead, StaffLink, BudgetLine, BuildingFacts, NewTask, Profile, Table, Task, TaskFile, TaskNote, TaskStep, Unit , AccFigs, AccountsVersion, Spend, LedgerCheck, Complaint, ResidentReport, Poll } from './models';
 
 /** Everything the app reads or writes goes through this. Two versions: the real Supabase one and an in memory demo. */
 export abstract class DataApi {
@@ -163,6 +163,19 @@ export abstract class DataApi {
   abstract adjustRaise(unitId: string, kind: Adjustment['kind'], amount: number, why: string, demandId: string | null): Promise<string>;
   abstract adjustDecide(id: string, yes: boolean, why?: string): Promise<void>;
   abstract adjustReverse(id: string, why: string): Promise<void>;
+  /** V23: the company's own details, and the one set up every company follows. */
+  abstract companyInfo(): Promise<any>;
+  abstract companySave(d: Record<string, any>): Promise<void>;
+  abstract setupStatus(): Promise<SetupStatus | null>;
+  abstract setupImport(data: { buildings: Record<string, any>[]; flats: Record<string, any>[] }): Promise<{ buildings: number; flats: number; buildings_updated: number; flats_updated: number; balances: number }>;
+  abstract setupCopy(from: string, to: string[]): Promise<number>;
+  /** V22.1: the official forms (SI 2026/1190). */
+  abstract forms(buildingId: string): Promise<BuildingForm[]>;
+  abstract saveForm(buildingId: string, kind: BuildingForm['kind'], key: string, data: Record<string, any>): Promise<void>;
+  abstract futureNotices(buildingId: string): Promise<FutureNotice[]>;
+  abstract futureShares(buildingId: string, items: FutureItem[]): Promise<Record<string, number[]>>;
+  abstract futureGive(buildingId: string, items: FutureItem[], why: string, extra: string, issued: string, originalId: string | null): Promise<string>;
+  abstract futureVoid(id: string, why: string): Promise<void>;
   abstract contractorBank(): Promise<ContractorBank[]>;
   abstract setContractorBank(contractorId: string, name: string, sort: string, no: string): Promise<void>;
   abstract checkContractorBank(contractorId: string, how: string): Promise<void>;
