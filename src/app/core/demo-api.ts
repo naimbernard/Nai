@@ -7,8 +7,8 @@ import { res18, flats181 } from './demo-res18';
 import { rmc19, seedRmc19, seedBlocks, cal19 } from './demo-rmc19';
 import { res20 } from './demo-res20';
 import { cx201 } from './demo-cx201';
-import { demoLedger, trialOf, statusOf, unitFundsOf, closingLines, grPreview } from './demo-ledger';
-import { Fund, fundName, QUARTER_DAYS, CommercialLease, YearEndFigures, YearEndAccount, Demand, DemandRow, DemandSettings, r2d, yeMonth, checkSplits, invParts, AccFigs, AccountsVersion, Activity, LedgerCheck, Contract, Complaint, Asset, Assign, BankAccount, BoardNotice, Client, Email, NoticeRead, StaffLink, BankTx, Contractor, ManualPayment, Reconciliation, Invoice, LIMIT, Letter, MONEY, PurchaseOrder, yearEndOf, Building, BudgetLine, BuildingFacts, ComplianceItem, Doc, isStaff, isTop, KeyDate, NewTask, Profile, Table, Task, TaskFile, TaskNote, TaskStep, Unit } from './models';
+import { demoLedger, trialOf, statusOf, unitFundsOf, closingLines, grPreview, settledTo } from './demo-ledger';
+import { Fund, fundName, QUARTER_DAYS, CommercialLease, YearEndFigures, YearEndAccount, YearEndCheck, isFinanceLead, Demand, DemandRow, DemandSettings, r2d, yeMonth, checkSplits, invParts, AccFigs, AccountsVersion, Activity, LedgerCheck, Contract, Complaint, Asset, Assign, BankAccount, BoardNotice, Client, Email, NoticeRead, StaffLink, BankTx, Contractor, ManualPayment, Reconciliation, Invoice, LIMIT, Letter, MONEY, PurchaseOrder, yearEndOf, Building, BudgetLine, BuildingFacts, ComplianceItem, Doc, isStaff, isTop, KeyDate, NewTask, Profile, Table, Task, TaskFile, TaskNote, TaskStep, Unit } from './models';
 import { fmtDate } from '../shared/format';
 import { addDays } from '../shared/dates';
 
@@ -409,6 +409,7 @@ export class DemoApi extends DataApi {
   async updateProfile(id: string, patch: Partial<Profile>) {
     const p = this.s.people.find(x => x.id === id); if (!p) throw new Error('Person not found.'); const me = this.me!;
     if (id !== me.id) this.mustTop();
+    if (patch.finance !== undefined && patch.finance !== p.finance) throw new Error('Only the CEO or a master admin can give accountant access.');
     if (patch.role && patch.role !== p.role) { if (id === me.id) throw new Error('You cannot change your own role.'); if ((patch.role === 'admin' || p.role === 'admin') && me.role !== 'admin') throw new Error('Only a master admin can change a master admin.'); }
     if (patch.sees_all !== undefined && patch.sees_all !== p.sees_all && !isTop(me)) throw new Error('Only the CEO or a senior manager can change who sees every building.');
     const before = this.clone(p); Object.assign(p, patch, { id }); if (id === me.id) this.me = p;
@@ -639,9 +640,11 @@ export class DemoApi extends DataApi {
         if (r.status === 'Rejected' && !String(r.reason ?? '').trim()) throw new Error('Give a reason for rejecting.');
         r.decided_by = me.id; r.decided_at = now;
         if (r.status === 'Approved') {
-          const parts: string[] = [], overs: string[] = [], m = (n: number) => new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' }).format(n);
+          this.ensureBrought(); const parts: string[] = [], overs: string[] = [], m = (n: number) => new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' }).format(n);
           for (const p of invParts(r)) {
-            const h = lineFor(this.s, r.building_id, yearEndOf(r.date, yeMonth(this.s.buildings.find(x => x.id === r.building_id))), p.heading, p.schedule);
+            if ((r as any).fund === 'RF') { parts.push(`${m(p.amount)} on ${p.heading}, paid from the reserve fund, so not counted against the budget`); continue; }
+            const set = settledTo(this.s, r.building_id), dd = set && r.date <= set ? addDays(set, 1) : r.date;
+            const h = lineFor(this.s, r.building_id, yearEndOf(dd, yeMonth(this.s.buildings.find(x => x.id === r.building_id))), p.heading, p.schedule);
             if (!h) { parts.push(`${m(p.amount)} on ${p.heading} (no budget line for it this year)`); continue; }
             const before = h.actual; h.actual = Math.round((h.actual + p.amount) * 100) / 100;
             if (h.budget > 0) {
@@ -730,8 +733,8 @@ export class DemoApi extends DataApi {
     if (figs.reserve != null && figs.reserve < 0) throw new Error('The reserve fund must be 0 or more.');
     const at = new Date().toISOString();
     if (!V.some(v => v.building_id === b)) V.push({ id: this.id('av'), building_id: b, n: 1, year_end: ye, figs: { reserve: bl.reserve, budget: L.map(h => ({ id: h.id, heading: h.heading, budget: h.budget, actual: h.actual })).sort((a, z) => a.heading.localeCompare(z.heading)) }, changes: [], file_name: null, file_path: null, restored_from: null, by_id: null, at });
-    const before = this.clone(L);
-    for (const h of figs.budget) { const x = L.find(y => h.id ? y.id === h.id : y.heading === h.heading)!; x.budget = h.budget; x.actual = h.actual; }
+    this.ensureBrought(); const before = this.clone(L);
+    for (const h of figs.budget) { const x = L.find(y => h.id ? y.id === h.id : y.heading === h.heading)!; x.brought = r2d(+(x.brought ?? 0) + +h.actual - +x.actual); x.budget = h.budget; x.actual = h.actual; }
     if (figs.reserve != null) bl.reserve = figs.reserve;
     const n = Math.max(...V.filter(v => v.building_id === b).map(v => v.n)) + 1;
     const v: AccountsVersion = { id: this.id('av'), building_id: b, n, year_end: ye, figs: this.clone(figs), changes, file_name: file?.name ?? null, file_path: null, restored_from: restoredFrom, by_id: this.me!.id, at };
@@ -833,7 +836,7 @@ export class DemoApi extends DataApi {
 
   // V16: the double entry ledger, worked out from the demo's records with the database's rules.
   private ledgerSees(b: string) { const bl = this.s.buildings.find(x => x.id === b); return !!bl && isStaff(this.me) && this.seesBuilding(bl); }
-  private top3() { return ['ceo', 'senior', 'admin'].includes(this.me?.role ?? ''); }
+  private top3() { return isFinanceLead(this.me); }
   async ledgerTrial(b: string, from: string, to: string) { return this.ledgerSees(b) ? trialOf(demoLedger(this.s, b), from, to) : []; }
   async ledgerJournal(b: string, o: { fund?: Fund | null; account?: string | null; unitId?: string | null; limit?: number; beforeNo?: number | null } = {}) {
     if (!this.ledgerSees(b)) return [];
@@ -844,7 +847,7 @@ export class DemoApi extends DataApi {
   async ledgerStatus(b: string) { return this.ledgerSees(b) ? statusOf(demoLedger(this.s, b), this.s, b, this.platformBalance(b, day(0))) : null; }
   private ledgerKeep(b: string, date: string, memo: string, src_type: string, lines: any[]) {
     for (const f of ['SC', 'RF', 'GR']) if (Math.abs(lines.filter(l => l.fund === f).reduce((n, l) => n + +l.amount, 0)) > 0.004) throw new Error(`Ledger entry does not balance in the ${f} fund.`);
-    const at = new Date().toISOString(); (this.s.ledger_manual ??= []).push({ building_id: b, date, memo, src_type, src_id: null, at, by: this.me!.id, lines: lines.map(l => ({ account: l.account, fund: l.fund, unit_id: null, heading: l.heading || null, amount: r2d(+l.amount) })) });
+    const at = new Date().toISOString(); (this.s.ledger_manual ??= []).push({ building_id: b, date, memo, src_type, src_id: null, at, by: this.me!.id, lines: lines.map(l => ({ account: l.account, fund: l.fund, unit_id: null, heading: l.heading || null, schedule: l.schedule || null, amount: r2d(+l.amount) })) });
     this.save('ledger_manual'); return at;
   }
   async ledgerTransfer(b: string, from: Fund, to: Fund, amt: number, date: string, memo: string) {
@@ -857,8 +860,8 @@ export class DemoApi extends DataApi {
       [{ account: '1000', fund: to, amount: amt }, { account: '3100', fund: to, amount: -amt }, { account: '1000', fund: from, amount: -amt }, { account: '3100', fund: from, amount: amt }]);
     this.log('ledger_entries', { id: b, building_id: b }, 'insert', null, { summary: `Moved £${amt.toFixed(2)} from the ${fundName(from).toLowerCase()} to the ${fundName(to).toLowerCase()}: ${memo.trim()}` }, b);
   }
-  async ledgerJournalPost(b: string, date: string, memo: string, lines: { account: string; fund: Fund; heading?: string | null; amount: number }[]) {
-    if (!(this.top3() && this.ledgerSees(b))) throw new Error('Only the CEO, a senior manager or a master admin can post a journal.');
+  async ledgerJournalPost(b: string, date: string, memo: string, lines: { account: string; fund: Fund; heading?: string | null; schedule?: string | null; amount: number }[]) {
+    if (!(this.top3() && this.ledgerSees(b))) throw new Error('Only the accountant, the CEO, a senior manager or a master admin can post a journal.');
     if (!memo?.trim()) throw new Error('Say what the journal is for.');
     if (date > day(0)) throw new Error('A journal cannot be dated in the future.');
     if ((lines ?? []).length < 2) throw new Error('A journal needs at least two lines.');
@@ -866,11 +869,14 @@ export class DemoApi extends DataApi {
       if (['1000', '1100'].includes(l.account)) throw new Error("The bank and leaseholder debtors follow the statement and the flats' accounts, so they cannot be journalled.");
       if (l.account === '5000' && !String(l.heading ?? '').trim()) throw new Error('Give the budget heading for expenditure.');
     }
+    this.ensureBrought(); const cost = lines.filter(l => l.account === '5000' && l.fund === 'SC' && +l.amount), set = settledTo(this.s, b); if (cost.length && set && date <= set) date = addDays(set, 1);
+    const jy = yearEndOf(date, yeMonth(this.s.buildings.find(x => x.id === b))), hit = cost.map(l => { const h = lineFor(this.s, b, jy, l.heading!, l.schedule ?? null); if (!h || h.reserve) throw new Error(`"${l.heading}" is not a spending heading in the budget for the year to ${fmtDate(jy)}.`); return { h, v: +l.amount }; });
     this.ledgerKeep(b, date, 'Journal: ' + memo.trim(), 'journal', lines);
+    for (const x of hit) x.h.actual = r2d(+x.h.actual + x.v); if (hit.length) this.save('budget_lines');
     this.log('ledger_entries', { id: b, building_id: b }, 'insert', null, { summary: `Journal posted: ${memo.trim()}` }, b);
   }
   async ledgerCloseYear(b: string, ye: string) {
-    if (!(this.top3() && this.ledgerSees(b))) throw new Error('Only the CEO, a senior manager or a master admin can close a year.');
+    if (!(this.top3() && this.ledgerSees(b))) throw new Error('Only the accountant, the CEO, a senior manager or a master admin can close a year.');
     if (ye > day(0)) throw new Error('That year has not ended yet.');
     const P = (this.s.ledger_periods ?? []).filter(p => p.building_id === b).map(p => p.year_end).sort(), last = P[P.length - 1] ?? null;
     if (last && ye <= last) throw new Error(`The ledger is already closed to ${last}.`);
@@ -970,15 +976,69 @@ export class DemoApi extends DataApi {
   async pushPublicKey() { return null; }
   async savePush() { /* demo: nothing to save */ }
   async dropPush() { /* demo */ }
+  async pushStatus() { return { ready: false, devices: [], all: null }; }
+  async pushTest() { throw new Error('Test alerts need the live site.'); }
   async setupPush(): Promise<{ public_key: string; already?: boolean }> { throw new Error('In the demo, alerts work while JFM is open. Alerts when JFM is closed need the live database.'); }
   // V15.1: year end accounts
+  /** V21: spend on a line = brought over + the ledger (invoices and journals), as the database keeps it. */
+  private ensureBrought() {
+    const need = this.s.budget.filter(l => l.brought === undefined || l.brought === null); if (!need.length) return;
+    const inv = new Map<string, number>(), jr = new Map<string, number>(), add = (m: Map<string, number>, k: string | undefined, v: number) => { if (k) m.set(k, r2d((m.get(k) ?? 0) + v)); };
+    const yeOf = (b: string, d: string) => yearEndOf(d, yeMonth(this.s.buildings.find(x => x.id === b)));
+    for (const v of this.s.invoices.filter(x => ['Approved', 'Paid'].includes(x.status) && (x as any).fund !== 'RF')) for (const p of invParts(v)) add(inv, lineFor(this.s, v.building_id, yeOf(v.building_id, v.date), p.heading, p.schedule)?.id, p.amount);
+    for (const e of (this.s.ledger_manual ?? []).filter((x: any) => x.src_type === 'journal')) for (const l of e.lines) if (l.account === '5000' && l.fund === 'SC') add(jr, lineFor(this.s, e.building_id, yeOf(e.building_id, e.date), l.heading, l.schedule ?? null)?.id, +l.amount);
+    for (const l of need) { l.brought = r2d(+l.actual - (inv.get(l.id) ?? 0)); if (!l.reserve) l.actual = r2d(+l.actual + (jr.get(l.id) ?? 0)); }
+    this.save('budget_lines');
+  }
+  private ledgerSpend(b: string, ye: string) {
+    const m = new Map<string, { heading: string; amount: number; journals: number; line?: BudgetLine }>(), mo = yeMonth(this.s.buildings.find(x => x.id === b));
+    for (const e of demoLedger(this.s, b)) if (e.src_type !== 'close' && yearEndOf(e.date, mo) === ye) for (const l of e.lines) if (l.account === '5000' && l.fund === 'SC') {
+      const k = `${l.heading ?? 'Other'}|${l.schedule ?? ''}`; let r = m.get(k); if (!r) { const ln = lineFor(this.s, b, ye, l.heading ?? 'Other', l.schedule ?? null); m.set(k, r = { heading: l.heading ?? 'Other', amount: 0, journals: 0, line: ln?.reserve ? undefined : ln }); }
+      r.amount = r2d(r.amount + l.amount); if (e.src_type === 'journal') r.journals = r2d(r.journals + l.amount);
+    }
+    return [...m.values()];
+  }
+  async yearEndCheck(b: string, ye: string): Promise<YearEndCheck | null> {
+    if (!this.ledgerSees(b)) return null; this.ensureBrought();
+    const st = (await this.ledgerStatus(b))!, S = this.ledgerSpend(b, ye), problems: string[] = [], notes: string[] = [], m = (n: number) => new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' }).format(n), mo = yeMonth(this.s.buildings.find(x => x.id === b));
+    if (st.funds.some(f => Math.abs(f.debits - f.credits) > 0.004)) problems.push('A fund in the ledger does not balance.');
+    if (Math.abs(st.bank_ledger - st.bank_platform) > 0.004) problems.push(`The ledger's bank balance (${m(st.bank_ledger)}) differs from the client account (${m(st.bank_platform)}).`);
+    if (st.units_out) problems.push(`${st.units_out} flat balance${st.units_out === 1 ? '' : 's'} differ from the ledger. Use Bring the ledger into line first.`);
+    for (const x of S) if (!x.line && x.amount) problems.push(`${m(x.amount)} was spent on "${x.heading}", which has no budget line this year, so it cannot be shared between the flats. Move it to a heading in the budget with a journal.`);
+    const L = this.s.budget.filter(l => l.building_id === b && l.year_end === ye && !l.reserve), brought = r2d(L.reduce((n, l) => n + +(l.brought ?? 0), 0)), tab = r2d(L.reduce((n, l) => n + +l.actual, 0)), led = r2d(S.filter(x => x.line).reduce((n, x) => n + x.amount, 0)), journals = r2d(S.reduce((n, x) => n + x.journals, 0));
+    if (brought) notes.push(`${m(brought)} of the spend was brought over or typed in with an accounts upload, so it has no invoice on the platform. Check it against the earlier records.`);
+    if (Math.abs(tab - brought - led) > 0.004) notes.push(`The Accounts tab shows ${m(tab)} and the ledger ${m(r2d(brought + led))}. The ledger is used, and the Accounts tab is brought into line when the accounts are certified.`);
+    const w = this.s.invoices.filter(v => v.building_id === b && v.status === 'Awaiting approval' && yearEndOf(v.date, mo) === ye); if (w.length) notes.push(`${w.length} invoice${w.length === 1 ? '' : 's'} dated in the year (${m(w.reduce((n, v) => n + +v.amount, 0))}) still wait for approval and are not counted.`);
+    const k = this.s.bank_tx.filter(t => t.building_id === b && ['Needs review', 'Suggested'].includes(t.status) && t.date <= ye).length; if (k) notes.push(`${k} bank line${k === 1 ? '' : 's'} up to the year end still need review.`);
+    const bc = r2d(demoLedger(this.s, b).filter(e => e.src_type !== 'close' && yearEndOf(e.date, mo) === ye).flatMap(e => e.lines).filter(l => l.account === '5900' && l.fund === 'SC').reduce((n, l) => n + l.amount, 0)); if (bc) notes.push(`Bank charges of ${m(bc)} are not in the flats' share. To include them, journal them to a budget heading.`);
+    return { problems, notes, brought, invoices: r2d(led - journals), journals, total: r2d(brought + led) };
+  }
+  private async yearEndOk(b: string, ye: string) { const c = await this.yearEndCheck(b, ye); if (c?.problems.length) throw new Error(`The accounts do not agree with the ledger yet. ${c.problems[0]}`); }
+  async ledgerAccrual(b: string, ye: string, kind: 'Accrual' | 'Prepayment', heading: string, schedule: string | null, amt: number, memo: string) {
+    if (!(this.top3() && this.ledgerSees(b))) throw new Error('Only the accountant, the CEO, a senior manager or a master admin can record an accrual.');
+    if (ye >= day(0)) throw new Error('That service charge year has not ended yet.');
+    if (ye <= (settledTo(this.s, b) ?? '')) throw new Error(`The year to ${fmtDate(ye)} is settled: it was closed or its balancing was issued. Record it in the next year.`);
+    if (!(amt > 0)) throw new Error('Enter an amount above £0.'); if (!memo?.trim()) throw new Error('Say what it is for.');
+    this.ensureBrought(); const l = lineFor(this.s, b, ye, heading, schedule); if (!l || l.reserve) throw new Error(`"${heading}" is not a spending heading in the budget for the year to ${fmtDate(ye)}.`);
+    const v = r2d(amt) * (kind === 'Accrual' ? 1 : -1), other = kind === 'Accrual' ? '2050' : '1150', nxt = addDays(ye, 1);
+    const L = (x: number) => [{ account: '5000', fund: 'SC', heading, schedule, amount: x }, { account: other, fund: 'SC', amount: -x }];
+    this.ledgerKeep(b, ye, `${kind}: ${memo.trim()}`, 'journal', L(v)); this.ledgerKeep(b, nxt, `${kind} taken back out: ${memo.trim()}`, 'journal', L(-v));
+    l.actual = r2d(+l.actual + v); const n = lineFor(this.s, b, yearEndOf(nxt, yeMonth(this.s.buildings.find(x => x.id === b))), heading, schedule); if (n && !n.reserve) n.actual = r2d(+n.actual - v);
+    this.log('ledger_entries', { id: b, building_id: b }, 'insert', null, { summary: `${kind} of £${r2d(amt).toFixed(2)} on ${heading} for the year to ${fmtDate(ye)}: ${memo.trim()}` }, b); this.save('budget_lines');
+  }
+  async setAccountant(id: string, yes: boolean) {
+    if (!['ceo', 'admin'].includes(this.me?.role ?? '')) throw new Error('Only the CEO or a master admin can give accountant access.');
+    const p = this.s.people.find(x => x.id === id); if (!p || !['kcm', 'staff'].includes(p.role)) throw new Error('Choose a member of staff. The CEO and senior managers already have this access.');
+    p.finance = yes ? 'accountant' : null; this.log('profiles', p as any, 'update', null, { summary: `Accountant access ${yes ? 'given to' : 'taken from'} ${p.full_name}` }, null); this.save('profiles');
+  }
   async yearEndFigures(b: string, ye: string): Promise<YearEndFigures | null> {
     const bl = this.s.buildings.find(x => x.id === b); if (!bl || !isStaff(this.me) || !this.seesBuilding(bl)) return null;
+    this.ensureBrought(); const led = new Map<string, number>(); for (const x of this.ledgerSpend(b, ye)) if (x.line) led.set(x.line.id, r2d((led.get(x.line.id) ?? 0) + x.amount));
     const S = ((this.s as any).schedules ?? []).filter((x: any) => x.building_id === b).sort((a: any, z: any) => a.no - z.no), first = S[0]?.no;
     const sch = S.map((sc: any) => {
       const L = this.s.budget.filter(l => l.building_id === b && l.year_end === ye && (l.schedule_id === sc.id || (!l.schedule_id && sc.no === first)));
       const budget = r2d(L.reduce((n, l) => n + +l.budget, 0)), reserve = r2d(L.filter(l => l.reserve).reduce((n, l) => n + +l.budget, 0));
-      const actual = r2d(L.filter(l => !l.reserve).reduce((n, l) => n + +l.actual, 0) + reserve);
+      const actual = r2d(L.filter(l => !l.reserve).reduce((n, l) => n + +(l.brought ?? 0) + (led.get(l.id) ?? 0), 0) + reserve);
       return { id: sc.id, no: sc.no, name: sc.name, budget, reserve, actual, variance: r2d(actual - budget) };
     });
     const A = ((this.s as any).apportionments ?? []).filter((a: any) => a.building_id === b);
@@ -1001,6 +1061,7 @@ export class DemoApi extends DataApi {
     if (!certified || certified > t) throw new Error('Enter the date the accounts were certified.');
     this.s.year_ends ??= []; const old = this.s.year_ends.find(y => y.building_id === b && y.year_end === ye);
     if (old?.status === 'Balancing issued') throw new Error('Balancing charges for that year are already issued.');
+    await this.yearEndOk(b, ye); for (const l of this.s.budget.filter(x => x.building_id === b && x.year_end === ye && !x.reserve)) l.actual = r2d(+(l.brought ?? 0) + this.ledgerSpend(b, ye).filter(x => x.line?.id === l.id).reduce((n, x) => n + x.amount, 0)); this.save('budget_lines');
     const figures = (await this.yearEndFigures(b, ye))!, row: YearEndAccount = { id: old?.id ?? this.id('ye'), building_id: b, year_end: ye, status: 'Certified', accountant: accountant.trim(), certified_on: certified, figures, certified_by: this.me!.id, certified_at: new Date().toISOString(), issued_by: null, issued_at: null };
     if (old) Object.assign(old, row); else this.s.year_ends.push(row);
     const f = (d: string) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -1010,6 +1071,8 @@ export class DemoApi extends DataApi {
     this.mustEdit(b); const y = (this.s.year_ends ?? []).find(x => x.building_id === b && x.year_end === ye);
     if (!y) throw new Error('Record the certified accounts for that year first.');
     if (y.status === 'Balancing issued') throw new Error('Balancing charges for that year are already issued.');
+    await this.yearEndOk(b, ye); const nowF = (await this.yearEndFigures(b, ye))!, key = (f: YearEndFigures) => JSON.stringify([f.schedules.map(x => [x.no, x.actual]), f.flats.map(x => [x.unit_id, x.amount]).sort()]);
+    if (key(nowF) !== key(y.figures)) throw new Error('The figures have changed since the accounts were certified. Have the accountant check them, then record the certified accounts again.');
     if (due < issued) throw new Error('The due date cannot be before the issue date.');
     const bl = this.s.buildings.find(x => x.id === b)!;
     if (!bl.landlord_name?.trim() || !bl.landlord_address?.trim()) throw new Error("Add the landlord's name and address for this building first (the law requires them on every demand).");
@@ -1070,8 +1133,9 @@ export class DemoApi extends DataApi {
     for (const a of apps) { const u = codes.get(String(a.unit_code).toLowerCase()); if (!(u && u.building_id === b) && !newCodes.has(String(a.unit_code).toLowerCase())) throw new Error(`Unit code ${a.unit_code} is not a flat in this building.`); if (!sched.some(s => s.no === +a.no)) throw new Error(`Schedule ${a.no} is not in the upload.`); }
     for (const l of lines) if (!sched.some(s => s.no === +l.no)) throw new Error(`Budget line "${l.heading}" is for schedule ${l.no}, which is not in the upload.`);
     for (const n of newUnits) { const u: any = { id: this.id('u'), building_id: b, unit: String(n.unit || n.unit_code).slice(0, 80), unit_code: String(n.unit_code).toUpperCase(), unit_type: n.unit_type ?? null, area_sqft: n.area_sqft ?? null, leaseholder: null, tenant: null, balance: 0, lease_start: null, lease_term: null, ground_rent: null, details: {} }; this.s.units.push(u); codes.set(u.unit_code.toLowerCase(), u); }
-    const S0: any[] = st.schedules.filter((x: any) => x.building_id === b), keep = new Map<string, number>();
+    const S0: any[] = st.schedules.filter((x: any) => x.building_id === b), keep = new Map<string, number>(), keepB = new Map<string, number>(); this.ensureBrought();
     for (const l of this.s.budget.filter(x => x.building_id === b && x.year_end === ye)) keep.set(`${S0.find(s => s.id === l.schedule_id)?.no ?? 0}|${l.heading}`, +l.actual);
+    for (const l of this.s.budget.filter(x => x.building_id === b && x.year_end === ye)) keepB.set(`${S0.find(s => s.id === l.schedule_id)?.no ?? 0}|${l.heading}`, +(l.brought ?? 0));
     const before = { schedules: this.clone(S0), lines: this.s.budget.filter(x => x.building_id === b && x.year_end === ye).length };
     this.s.budget = this.s.budget.filter(x => !(x.building_id === b && x.year_end === ye));
     st.apportionments = st.apportionments.filter((a: any) => a.building_id !== b);
@@ -1081,7 +1145,7 @@ export class DemoApi extends DataApi {
     for (const l of lines) {
       const sid = S.find(s => s.no === +l.no)!.id, ex = this.s.budget.find(x => x.building_id === b && x.year_end === ye && x.schedule_id === sid && x.heading === l.heading);
       if (ex) { ex.budget = Math.round((ex.budget + +l.budget) * 100) / 100; continue; }
-      this.s.budget.push({ id: this.id('bl'), building_id: b, year_end: ye, heading: String(l.heading).trim().slice(0, 120), budget: Math.round(+l.budget * 100) / 100, actual: keep.get(`${l.no}|${l.heading}`) ?? 0, schedule_id: sid, code: l.code || null, grp: l.grp || null, reserve: !!l.reserve });
+      this.s.budget.push({ id: this.id('bl'), building_id: b, year_end: ye, heading: String(l.heading).trim().slice(0, 120), budget: Math.round(+l.budget * 100) / 100, actual: keep.get(`${l.no}|${l.heading}`) ?? 0, brought: keepB.get(`${l.no}|${l.heading}`) ?? 0, schedule_id: sid, code: l.code || null, grp: l.grp || null, reserve: !!l.reserve });
     }
     const seen = new Map<string, any>();
     for (const a of apps) { const u = codes.get(String(a.unit_code).toLowerCase())!, sid = S.find(s => s.no === +a.no)!.id; seen.set(`${u.id}|${sid}`, { building_id: b, unit_id: u.id, schedule_id: sid, pct: +a.pct, method: 'Percentage', frequency, charged: true }); }

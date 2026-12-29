@@ -2,7 +2,7 @@ import { Component, computed, effect, inject, input, output, signal } from '@ang
 import { FormsModule } from '@angular/forms';
 import { IonButton, IonInput, IonSelect, IonSelectOption } from '@ionic/angular';
 import { DataApi } from '../../core/api';
-import { accName, accType, ACCOUNTS, Building, Fund, FUNDS, fundName, JOURNAL_ACCOUNTS, LedgerEntry, LedgerStatus, TrialRow, Unit, yearEndOf, yearStartOf, yeMonth } from '../../core/models';
+import { accName, accType, ACCOUNTS, BudgetLine, Building, Fund, Schedule, FUNDS, fundName, JOURNAL_ACCOUNTS, LedgerEntry, LedgerStatus, TrialRow, Unit, yearEndOf, yearStartOf, yeMonth } from '../../core/models';
 import { Session } from '../../core/session';
 import { styledExcel } from '../../shared/excel';
 import { fmtDate, today } from '../../shared/format';
@@ -14,9 +14,9 @@ const r2 = (n: number) => Math.round(n * 100) / 100 || 0;
 /** The balance sheet lines, in order. Credit balances are shown as positive figures for liabilities and funds. */
 const SHEET: { code: string; label: string; credit?: boolean }[] = [
   { code: '1000', label: 'Client bank account' }, { code: '1050', label: 'Payments received, not yet banked' }, { code: '1060', label: 'Supplier payments, not yet on the statement' },
-  { code: '1100', label: 'Owed by leaseholders' }, { code: '2000', label: 'Owed to suppliers', credit: true }, { code: '2200', label: 'VAT on rent', credit: true }, { code: '2900', label: 'Bank lines to identify', credit: true },
+  { code: '1100', label: 'Owed by leaseholders' }, { code: '1150', label: 'Prepayments' }, { code: '2000', label: 'Owed to suppliers', credit: true }, { code: '2050', label: 'Accruals', credit: true }, { code: '2200', label: 'VAT on rent', credit: true }, { code: '2900', label: 'Bank lines to identify', credit: true },
 ];
-interface JLine { account: string; fund: Fund; heading: string; dr: number | null; cr: number | null; }
+interface JLine { account: string; fund: Fund; heading: string; line: string; dr: number | null; cr: number | null; }
 
 /** V16: the double entry ledger for a building. Three funds kept apart (service charge, reserve fund, ground rent), each
  * with its own balance sheet and income and expenditure, a trial balance, the journal, transfers between funds, manual
@@ -75,6 +75,7 @@ interface JLine { account: string; fund: Fund; heading: string; dr: number | nul
     <div class="actions">
       <ion-button size="small" fill="outline" (click)="excel()" [disabled]="busy()">Download ledger, Excel</ion-button>
       @if (canEdit()) { <ion-button size="small" fill="outline" (click)="mode.set(mode() === 'transfer' ? null : 'transfer')">Transfer between funds</ion-button> }
+      @if (top() && lastYe()) { <ion-button size="small" fill="outline" (click)="openAccrual()">Accrual or prepayment</ion-button> }
       @if (top()) { <ion-button size="small" fill="outline" (click)="openJournal()">Manual journal</ion-button> }
       @if (top() && ye < today && (!closedTo() || ye > closedTo()!)) { <ion-button size="small" fill="outline" (click)="close()" [disabled]="busy()">Close the year to {{ fmtDate(ye) }}</ion-button> }
     </div>
@@ -93,19 +94,35 @@ interface JLine { account: string; fund: Fund; heading: string; dr: number | nul
         <div class="actions"><ion-button size="small" (click)="transfer()" [disabled]="busy()">Transfer</ion-button><ion-button size="small" fill="clear" (click)="mode.set(null)">Cancel</ion-button></div>
       </div>
     }
+    @if (mode() === 'accrual') {
+      <div class="box">
+        <h3>Accrual or prepayment</h3>
+        <p class="small muted">Accrual: a cost of the finished year whose bill comes later, for example December electricity billed in January. Prepayment: a bill paid in the finished year for the next one. It is posted on the last day of the year and taken back out the next day, so the cost counts once, in the right year.</p>
+        <div class="run">
+          <ion-select fill="outline" label="Type" labelPlacement="stacked" interface="popover" [(ngModel)]="a.kind"><ion-select-option value="Accrual">Accrual (add to the year)</ion-select-option><ion-select-option value="Prepayment">Prepayment (take out of the year)</ion-select-option></ion-select>
+          <ion-select fill="outline" label="Year" labelPlacement="stacked" interface="popover" [(ngModel)]="a.ye" (ionChange)="a.line = ''">@for (y of openYears(); track y) { <ion-select-option [value]="y">Year to {{ fmtDate(y) }}</ion-select-option> }</ion-select>
+          <ion-select fill="outline" label="Budget heading" labelPlacement="stacked" interface="popover" [(ngModel)]="a.line">@for (l of headsFor(a.ye); track l.id) { <ion-select-option [value]="l.id">{{ lineName(l) }}</ion-select-option> }</ion-select>
+          <ion-input fill="outline" type="number" min="0.01" step="0.01" label="Amount (£)" labelPlacement="stacked" [(ngModel)]="a.amount" />
+        </div>
+        <ion-input fill="outline" label="What it is for" labelPlacement="stacked" [(ngModel)]="a.memo" maxlength="200" placeholder="e.g. December electricity, bill due in January" />
+        @if (!headsFor(a.ye).length) { <p class="small warn">There is no budget for that year, so nothing to post against.</p> }
+        <div class="actions"><ion-button size="small" (click)="postAccrual()" [disabled]="busy()">Post</ion-button><ion-button size="small" fill="clear" (click)="mode.set(null)">Cancel</ion-button></div>
+      </div>
+    }
     @if (mode() === 'journal') {
       <div class="box">
         <h3>Manual journal</h3>
-        <p class="small muted">For accruals, prepayments and corrections. Each fund must balance. The bank and leaseholder debtors cannot be journalled: they follow the bank statement and the flats' accounts.</p>
+        <p class="small muted">For corrections and anything the Accrual or prepayment button does not cover. Each fund must balance. Service charge spending reaches the Accounts tab, the year end accounts and the flats' balancing. The bank and leaseholder debtors cannot be journalled: they follow the bank statement and the flats' accounts.</p>
         <div class="run">
-          <ion-input fill="outline" type="date" label="Date" labelPlacement="stacked" [(ngModel)]="j.date" [max]="today" />
+          <ion-input fill="outline" type="date" label="Date" labelPlacement="stacked" [(ngModel)]="j.date" (ionInput)="clearLines()" [max]="today" />
           <ion-input fill="outline" label="What it is for" labelPlacement="stacked" [(ngModel)]="j.memo" maxlength="200" placeholder="e.g. Accrual for the December cleaning invoice" />
         </div>
         @for (l of jl; track $index) {
           <div class="jl">
             <ion-select fill="outline" label="Account" labelPlacement="stacked" interface="popover" [(ngModel)]="l.account">@for (a of JOURNAL_ACCOUNTS; track a.code) { <ion-select-option [value]="a.code">{{ a.code }} {{ a.name }}</ion-select-option> }</ion-select>
             <ion-select fill="outline" label="Fund" labelPlacement="stacked" interface="popover" [(ngModel)]="l.fund">@for (f of FUNDS; track f.code) { <ion-select-option [value]="f.code">{{ f.name }}</ion-select-option> }</ion-select>
-            @if (l.account === '5000') { <ion-input fill="outline" label="Budget heading" labelPlacement="stacked" [(ngModel)]="l.heading" maxlength="80" /> } @else { <span></span> }
+            @if (l.account === '5000' && l.fund === 'SC') { <ion-select fill="outline" label="Budget heading" labelPlacement="stacked" interface="popover" [(ngModel)]="l.line">@for (h of headsFor(yeOf(j.date)); track h.id) { <ion-select-option [value]="h.id">{{ lineName(h) }}</ion-select-option> }</ion-select> }
+            @else if (l.account === '5000') { <ion-input fill="outline" label="What it was spent on" labelPlacement="stacked" [(ngModel)]="l.heading" maxlength="80" /> } @else { <span></span> }
             <ion-input fill="outline" type="number" min="0" step="0.01" label="Debit (£)" labelPlacement="stacked" [(ngModel)]="l.dr" (ionInput)="l.cr = null" />
             <ion-input fill="outline" type="number" min="0" step="0.01" label="Credit (£)" labelPlacement="stacked" [(ngModel)]="l.cr" (ionInput)="l.dr = null" />
             <ion-button size="small" fill="clear" color="danger" (click)="jl.splice($index, 1)" [disabled]="jl.length <= 2">Remove</ion-button>
@@ -148,6 +165,7 @@ interface JLine { account: string; fund: Fund; heading: string; dr: number | nul
     .fund table { width: 100%; border-collapse: collapse; font-size: 13px; } .fund td { padding: 4px 0; } .fund .ie { margin-top: 8px; }
     .tot td { font-weight: 700; border-top: 1px solid var(--ink, #222); }
     .run { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 16px 12px; align-items: end; padding-top: 10px; margin-bottom: 8px; }
+    .box > ion-input { margin-top: 18px; }
     .box { border: 1px solid var(--line, #e3e5e8); border-radius: 12px; padding: 10px 12px; margin: 10px 0; }
     .jl { display: grid; grid-template-columns: 2fr 1.2fr 1.4fr 1fr 1fr auto; gap: 14px 8px; align-items: end; margin: 6px 0; padding-top: 10px; }
     @media (max-width: 700px) { .jl { grid-template-columns: 1fr 1fr; } }
@@ -163,10 +181,12 @@ export class LedgerComponent {
   private api = inject(DataApi); private ui = inject(Ui); private session = inject(Session);
   readonly b = input.required<Building>();
   readonly units = input.required<Unit[]>();
+  readonly lines = input<BudgetLine[]>([]);
+  readonly schedules = input<Schedule[]>([]);
   readonly changed = output<void>();
   readonly fmtDate = fmtDate; readonly gbp = gbp; readonly fundName = fundName; readonly accName = accName; readonly today = today();
   readonly FUNDS = FUNDS; readonly ACCOUNTS = ACCOUNTS; readonly JOURNAL_ACCOUNTS = JOURNAL_ACCOUNTS;
-  readonly busy = signal(false); readonly mode = signal<'transfer' | 'journal' | null>(null);
+  readonly busy = signal(false); readonly mode = signal<'transfer' | 'journal' | 'accrual' | null>(null);
   readonly st = signal<LedgerStatus | null>(null);
   readonly trial = signal<TrialRow[]>([]);
   readonly journal = signal<LedgerEntry[]>([]); readonly more = signal(false);
@@ -176,7 +196,26 @@ export class LedgerComponent {
   j = { date: today(), memo: '' }; jl: JLine[] = [];
   private readonly yeSig = signal('');
   readonly canEdit = computed(() => this.session.staff());
-  readonly top = computed(() => ['ceo', 'senior', 'admin'].includes(this.session.me()?.role ?? ''));
+  readonly top = computed(() => this.session.finance());
+  a = { kind: 'Accrual' as 'Accrual' | 'Prepayment', ye: '', line: '', amount: null as number | null, memo: '' };
+  readonly openYears = computed(() => this.years().filter(y => y < today() && (!this.closedTo() || y > this.closedTo()!)));
+  readonly lastYe = computed(() => this.openYears()[0] ?? null);
+  yeOf(d: string) { return yearEndOf(d || today(), yeMonth(this.b())); }
+  /** The spending headings of a year's budget: a cost has to be shared by one of the schedules. */
+  headsFor(ye: string) { const no = (l: BudgetLine) => this.schedules().find(s => s.id === l.schedule_id)?.no ?? 0; return this.lines().filter(l => l.building_id === this.b().id && l.year_end === ye && !l.reserve).sort((x, z) => no(x) - no(z) || x.heading.localeCompare(z.heading)); }
+  schedOf(l: BudgetLine | undefined) { return this.schedules().find(s => s.id === l?.schedule_id)?.name ?? null; }
+  lineName(l: BudgetLine) { const s = this.schedules().length > 1 ? this.schedOf(l) : null; return s ? `${l.heading} (${s})` : l.heading; }
+  clearLines() { for (const l of this.jl) l.line = ''; }
+  openAccrual() { this.a = { kind: 'Accrual', ye: this.openYears().includes(this.ye) ? this.ye : this.lastYe() ?? '', line: '', amount: null, memo: '' }; this.mode.set(this.mode() === 'accrual' ? null : 'accrual'); }
+  async postAccrual() {
+    const a = this.a, l = this.lines().find(x => x.id === a.line), amt = r2(+(a.amount ?? 0));
+    if (!l) { this.ui.say('Choose the budget heading.', true); return; }
+    if (!(amt > 0)) { this.ui.say('Enter an amount above £0.', true); return; }
+    if (!a.memo.trim()) { this.ui.say('Say what it is for.', true); return; }
+    const add = a.kind === 'Accrual';
+    if (!await this.ui.sure(`Post this ${a.kind.toLowerCase()}?`, [['Building', this.b().name], ['Year', `to ${fmtDate(a.ye)}`], ['Heading', this.lineName(l)], ['Amount', gbp(amt)], ['For', a.memo.trim()], ['Then', `${add ? 'Added to' : 'Taken out of'} the year to ${fmtDate(a.ye)}, and the flats' balancing with it. ${add ? 'Taken out of' : 'Added to'} the next year on its first day.`]], 'Yes, post it')) return;
+    await this.after(`${a.kind} posted`, () => this.api.ledgerAccrual(this.b().id, a.ye, a.kind, l.heading, this.schedOf(l), amt, a.memo.trim()));
+  }
   readonly years = computed(() => { const cur = yearEndOf(today(), yeMonth(this.b())), out = [cur]; for (let i = 1; i < 4; i++) out.push(yearEndOf(`${+cur.slice(0, 4) - i}${cur.slice(4)}`, yeMonth(this.b()))); return out; });
   readonly closedTo = computed(() => this.st()?.periods?.[0]?.year_end ?? null);
   readonly balanced = computed(() => (this.st()?.funds ?? []).every(f => Math.abs(f.debits - f.credits) < 0.005));
@@ -224,14 +263,16 @@ export class LedgerComponent {
     await this.after('Transfer posted', () => this.api.ledgerTransfer(this.b().id, t.from, t.to, amt, t.date, t.memo.trim()));
     this.t = { ...this.t, amount: null, memo: '' };
   }
-  blank(): JLine { return { account: '5000', fund: this.fund() ?? 'SC', heading: '', dr: null, cr: null }; }
+  blank(): JLine { return { account: '5000', fund: this.fund() ?? 'SC', heading: '', line: '', dr: null, cr: null }; }
   openJournal() { this.j = { date: today(), memo: '' }; this.jl = [this.blank(), { ...this.blank(), account: '2000' }]; this.mode.set(this.mode() === 'journal' ? null : 'journal'); }
   jDiff() {
     const by = new Map<string, number>(); for (const l of this.jl) by.set(l.fund, r2((by.get(l.fund) ?? 0) + +(l.dr ?? 0) - +(l.cr ?? 0)));
     return [...by].filter(([, v]) => v).map(([f, v]) => `${fundName(f)} ${v > 0 ? 'debits' : 'credits'} ${gbp(Math.abs(v))} more`).join(', ');
   }
   async postJournal() {
-    const L = this.jl.map(l => ({ account: l.account, fund: l.fund, heading: l.account === '5000' ? l.heading.trim() : null, amount: r2(+(l.dr ?? 0) - +(l.cr ?? 0)) })).filter(l => l.amount);
+    if (this.jl.some(l => l.account === '5000' && (l.dr || l.cr) && !(l.fund === 'SC' ? l.line : l.heading.trim()))) { this.ui.say('Choose the budget heading for each line of spending.', true); return; }
+    const bl = (l: JLine) => l.fund === 'SC' ? this.lines().find(x => x.id === l.line) : undefined;
+    const L = this.jl.map(l => ({ account: l.account, fund: l.fund, heading: l.account === '5000' ? bl(l)?.heading ?? l.heading.trim() : null, schedule: l.account === '5000' ? this.schedOf(bl(l)) : null, amount: r2(+(l.dr ?? 0) - +(l.cr ?? 0)) })).filter(l => l.amount);
     if (!this.j.memo.trim()) { this.ui.say('Say what the journal is for.', true); return; }
     if (L.length < 2) { this.ui.say('A journal needs at least two lines with an amount.', true); return; }
     if (this.jDiff()) { this.ui.say('The journal must balance in each fund.', true); return; }

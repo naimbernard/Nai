@@ -3,7 +3,7 @@ import { applyPrefs } from '../shared/prefs';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { DataApi } from './api';
-import { isStaff, isTop, Profile, ROLE_NAME } from './models';
+import { isFinanceLead, isStaff, isTop, Profile, ROLE_NAME } from './models';
 
 /** Who is signed in, shared by every page. */
 @Injectable({ providedIn: 'root' })
@@ -14,6 +14,8 @@ export class Session {
   readonly ready = signal(false);
   readonly staff = computed(() => isStaff(this.me()));
   readonly top = computed(() => isTop(this.me()));
+  /** V21: the accountant, the CEO, a senior manager or a master admin. */
+  readonly finance = computed(() => isFinanceLead(this.me()));
   readonly label = computed(() => { const m = this.me(); return m ? `${m.short_name} (${m.title || ROLE_NAME[m.role]})` : ''; });
 
   async restore() { if (!this.ready()) { this.me.set(await this.api.restore()); this.ready.set(true); if (this.me()?.prefs) applyPrefs(this.me()!.prefs); } return this.me(); }

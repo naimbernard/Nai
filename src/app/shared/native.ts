@@ -36,7 +36,10 @@ export async function subscribeClosedAlerts(publicKey: string | null, save: (ep:
   try {
     const reg = (await navigator.serviceWorker.getRegistration('/')) ?? await navigator.serviceWorker.register('/sw.js'); await navigator.serviceWorker.ready;
     const key = Uint8Array.from(atob(publicKey.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - publicKey.length % 4) % 4)), c => c.charCodeAt(0));
-    const sub = (await reg.pushManager.getSubscription()) ?? await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+    let old = await reg.pushManager.getSubscription();
+    const was = old?.options.applicationServerKey ? new Uint8Array(old.options.applicationServerKey) : null;
+    if (old && was && (was.length !== key.length || was.some((x, i) => x !== key[i]))) { await old.unsubscribe(); old = null; }   // made with earlier keys: it would never arrive
+    const sub = old ?? await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
     const j = sub.toJSON() as any; await save(sub.endpoint, j.keys.p256dh, j.keys.auth, navigator.userAgent.slice(0, 120));
     return ' You will also get them when JFM is closed.';
   } catch { return ' Alerts when JFM is closed could not be turned on for this browser.'; }
@@ -50,5 +53,6 @@ export async function unsubscribeClosedAlerts(drop: (ep: string) => Promise<void
 /** Shows a phone or desktop alert when JFM is in the background and alerts are on. */
 export async function alertNow(prefs: Prefs | undefined, title: string, body: string) {
   if (!prefs?.phoneAlerts || isNative() || !('Notification' in window) || Notification.permission !== 'granted' || !document.hidden) return;
-  try { const reg = await navigator.serviceWorker?.getRegistration(); if (reg) await reg.showNotification(title, { body, icon: 'icon-192.png', badge: 'icon-192.png', tag: 'jfm' }); else new Notification(title, { body, icon: 'icon-192.png' }); } catch { /* not allowed */ }
+  try { const reg = await navigator.serviceWorker?.getRegistration(); if (await reg?.pushManager?.getSubscription()) return;   // the server's alert reaches this device: not twice
+    if (reg) await reg.showNotification(title, { body, icon: 'icon-192.png', badge: 'badge-96.png', tag: 'jfm' }); else new Notification(title, { body, icon: 'icon-192.png' }); } catch { /* not allowed */ }
 }

@@ -1,4 +1,4 @@
-# JFM Platform (V20.9, Ionic, Angular and Supabase)
+# JFM Platform (V21, Ionic, Angular and Supabase)
 
 The scalable rebuild of the JFM Property Platform. Standard for every project: **Ionic, Angular, Supabase, TypeScript**.
 
@@ -216,6 +216,23 @@ Before any real resident data: change the demo passwords, and tighten V13's open
 9. Every smaller V13 detail (alphas 9 to 13) ✓
 10. Replace Asana and Blockman: live confirmation and the sealed record (alpha 15) ✓
 11. Switch off V13
+
+## Added in V21: year end from the ledger, accruals, accountant access, aged reports
+
+* Migration 0044 `year_end_ledger`. One rule: `budget_lines.actual = brought + ledger spend` (5000, SC fund, by heading and schedule). `budget_lines.brought` is spend with no invoice or journal; trigger `budget_brought` adds any change to `actual` to it unless the session setting `jfm.spend` is `on`. `ledger_lines.schedule` is new.
+* `ledger_spend(b, ye)` (internal), `year_end_figures` (now from the ledger), `year_end_check` (`problems` block, `notes` advise), `year_end_ok`, `certify_year_end` and `issue_balancing` (both refuse on problems; issuing also refuses if figures moved since certifying), `spend_locked_to(b)` (closed, or balancing issued), `ledger_accrual`, `ledger_journal_post` (posts to the budget line too).
+* Accounts 1150 Prepayments and 2050 Accruals. Invoices post to the ledger on `invoices.date`. RF invoices do not touch the budget.
+* `profiles.finance = 'accountant'` through `set_accountant` (CEO or admin; guarded by trigger `profile_finance_guard`), `is_finance_lead()`, `session.finance`.
+* App: `aged.component.ts`, accrual form in `ledger.component.ts`, check panel in `year-end.component.ts`, Team page. Demo mirrors the rules in `demo-api.ts` and `demo-ledger.ts`.
+* Migration 0045 `lock_functions`: execute revoked from public and anon on every function except `privacy_public`; default privileges changed to match. New functions for signed in people need an explicit `grant execute ... to authenticated`. Tests run with Supabase's default privileges.
+* SQL: `supabase/JFM_V21_update.sql`, for V20.4 or later (includes 0043).
+
+## Added in V20.10: alerts with the screen off
+
+* Migration 0043 `push_health`: `push_subscriptions.last_ok_at`, `last_error`, `last_error_at`, `tested_at`; `push_call(payload)` (internal, the only route to the function, 15 s timeout); `push_notify` uses it; `push_test(ep, wait)`; `push_status()` (ready, own devices, totals for admins). SQL: included in `supabase/JFM_V21_update.sql`.
+* `supabase/functions/send-push/index.ts`: answers at once and delivers through `EdgeRuntime.waitUntil`, urgency high, VAPID subject is the site address, records success and failure per device, handles `test_id`. Redeploy with Verify JWT off.
+* `shared/alerts.ts` (`Alerts` service: state, on, off, test, setup, self repair) and `shared/alerts-panel.component.ts` (`app-alerts`; `[prompt]="true"` is the bar in `app.ts`). Used in Settings and the contractor portal.
+* `public/sw.js`: icon, badge, vibration, `renotify`, urgent alerts stay. `icon-192`, `icon-512`, `icon-180`, `badge-96` and a JFM `favicon.ico` added to `public` (they were missing).
 
 ## Added in V20.9: contractors across several buildings, contractor menu, dark mode fixes
 

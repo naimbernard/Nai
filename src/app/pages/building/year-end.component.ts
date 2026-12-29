@@ -2,11 +2,12 @@ import { Component, computed, effect, inject, input, output, signal } from '@ang
 import { FormsModule } from '@angular/forms';
 import { IonButton, IonInput, IonSelect, IonSelectOption } from '@ionic/angular';
 import { DataApi } from '../../core/api';
-import { BankTx, Building, BudgetLine, Demand, ManualPayment, Unit, YearEndAccount, YearEndFigures, yearEndOf, yearStartOf, yeMonth } from '../../core/models';
+import { BankTx, Building, BudgetLine, Demand, ManualPayment, Unit, YearEndAccount, YearEndCheck, YearEndFigures, yearEndOf, yearStartOf, yeMonth } from '../../core/models';
 import { Session } from '../../core/session';
 import { styledExcel } from '../../shared/excel';
 import { fmtDate, today } from '../../shared/format';
 import { fileSafe } from '../../shared/pdf';
+import { serial } from '../../shared/fresh';
 import { Ui } from '../../shared/ui';
 
 const gbp = (n: number) => new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' }).format(n);
@@ -26,7 +27,7 @@ const addDays = (d: string, n: number) => { const x = new Date(d + 'T00:00:00Z')
         </ion-select>
       </div></div>
     @if (f(); as F) {
-      <p class="small muted">Reserve fund contributions count as spent as budgeted. Spending on lines with no schedule counts in the first schedule. A fixed charge has no balancing.</p>
+      <p class="small muted">Worked out from the ledger, so accruals, prepayments and corrections count. Reserve fund contributions count as spent as budgeted. Spending on lines with no schedule counts in the first schedule. A fixed charge has no balancing.</p>
       <div class="tiles">
         <div class="tile"><span>Budget</span><b>{{ gbp(tot().budget) }}</b></div>
         <div class="tile"><span>Actual</span><b>{{ gbp(tot().actual) }}</b></div>
@@ -39,6 +40,15 @@ const addDays = (d: string, n: number) => { const x = new Date(d + 'T00:00:00Z')
           <tr><td><b>{{ s.no }}</b> · {{ s.name }}</td><td class="n">{{ gbp(s.budget) }}</td><td class="n">{{ gbp(s.actual) }}</td><td class="n">{{ gbp(abs(s.variance)) }}</td><td><span [class]="s.variance > 0 ? 'pill warning' : 'pill success'">{{ s.variance > 0 ? 'Deficit' : s.variance < 0 ? 'Surplus' : 'On budget' }}</span></td></tr>
         }</tbody>
       </table></div>
+      @if (chk(); as C) {
+        <div class="chk" [class.stop]="C.problems.length" role="status">
+          <b>{{ C.problems.length ? 'Not ready: the accounts do not agree with the ledger' : 'Agrees with the ledger' }}</b>
+          @for (p of C.problems; track p) { <p class="small">{{ p }}</p> }
+          <p class="small">Spend of {{ gbp(C.total) }}: invoices {{ gbp(C.invoices) }}, accruals and journals {{ gbp(C.journals) }}, brought over {{ gbp(C.brought) }}.</p>
+          @if (C.notes.length) { <p class="small"><b>For the accountant to check</b></p><ul class="small">@for (n of C.notes; track n) { <li>{{ n }}</li> }</ul> }
+          @if (moved()) { <p class="small"><b>The figures have changed since the accounts were certified.</b> The table shows the certified figures. Record the certified accounts again before issuing the balancing.</p> }
+        </div>
+      }
       <div class="actions"><ion-button size="small" fill="outline" (click)="pack()" [disabled]="busy()">Download accounts pack, Excel</ion-button></div>
 
       @if (rec(); as R) {
@@ -49,7 +59,7 @@ const addDays = (d: string, n: number) => { const x = new Date(d + 'T00:00:00Z')
         <div class="run">
           <ion-input fill="outline" label="Certified by (accountant)" labelPlacement="stacked" [(ngModel)]="accountant" maxlength="160" />
           <ion-input fill="outline" type="date" label="Date certified" labelPlacement="stacked" [(ngModel)]="certOn" [max]="today" />
-          <ion-button (click)="certify()" [disabled]="busy()">{{ rec() ? 'Update' : 'Record' }}</ion-button>
+          <ion-button (click)="certify()" [disabled]="busy() || !!chk()?.problems?.length">{{ rec() ? 'Update' : 'Record' }}</ion-button>
         </div>
         @if (rec()) {
           <h3>Issue the balancing</h3>
@@ -57,7 +67,7 @@ const addDays = (d: string, n: number) => { const x = new Date(d + 'T00:00:00Z')
           <div class="run">
             <ion-input fill="outline" type="date" label="Date of demand" labelPlacement="stacked" [(ngModel)]="issued" />
             <ion-input fill="outline" type="date" label="Payment due" labelPlacement="stacked" [(ngModel)]="due" />
-            <ion-button (click)="issue()" [disabled]="busy() || !rec()!.figures.flats.length">Issue balancing</ion-button>
+            <ion-button (click)="issue()" [disabled]="busy() || !rec()!.figures.flats.length || moved() || !!chk()?.problems?.length">Issue balancing</ion-button>
           </div>
         }
       }
@@ -74,6 +84,7 @@ const addDays = (d: string, n: number) => { const x = new Date(d + 'T00:00:00Z')
     } @else { <p class="small">No figures for that year.</p> }
   </div>`,
   styles: [`
+    .chk { border: 1px solid var(--line); border-left: 4px solid var(--good); border-radius: 10px; padding: 10px 12px; margin: 12px 0; } .chk.stop { border-left-color: var(--danger); } .chk p { margin: 4px 0; } .chk ul { margin: 4px 0; padding-left: 18px; }
     .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin: 10px 0; }
     .tile { border: 1px solid var(--line, #e3e5e8); border-radius: 10px; padding: 10px; } .tile span { display: block; font-size: 12px; opacity: .7; } .tile b { font-size: 18px; } .tile.bad b { color: var(--danger, #b42318); }
     .run { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; align-items: end; }
@@ -82,6 +93,7 @@ const addDays = (d: string, n: number) => { const x = new Date(d + 'T00:00:00Z')
   `],
 })
 export class YearEndComponent {
+  private readonly _serial_load = serial(this, 'load' as any);
   private api = inject(DataApi); private ui = inject(Ui); private session = inject(Session);
   readonly b = input.required<Building>();
   readonly lines = input.required<BudgetLine[]>();
@@ -91,6 +103,8 @@ export class YearEndComponent {
   readonly busy = signal(false); readonly show = signal(100);
   readonly f = signal<YearEndFigures | null>(null);
   readonly recs = signal<YearEndAccount[]>([]);
+  /** V21: whether the year agrees with the ledger, and whether it moved since it was certified. */
+  readonly chk = signal<YearEndCheck | null>(null); readonly moved = signal(false);
   ye = ''; accountant = ''; certOn = today(); issued = today(); due = addDays(today(), 30);
   readonly canEdit = computed(() => this.session.staff());
   readonly years = computed(() => {
@@ -107,13 +121,15 @@ export class YearEndComponent {
   old18() { return addDays(this.ye, 548) < today(); }
 
   constructor() {
+    effect(() => { this.lines(); if (this.ye) this.load(); });   // spend changed: work the year out again
     effect(() => { const Y = this.years(); if (!this.ye || !Y.includes(this.ye)) { this.ye = Y.find(y => y < today()) ?? Y[0] ?? ''; this.load(); } });
   }
   lineText(L: { no: number; name: string }[]) { return L.map(l => `${l.no}. ${l.name}`).join(', '); }
   async load() {
     if (!this.ye) return; this.yeSig.set(this.ye); this.show.set(100);
-    const [f, r] = await Promise.all([this.api.yearEndFigures(this.b().id, this.ye).catch(() => null), this.api.yearEndAccounts(this.b().id).catch(() => [])]);
-    this.recs.set(r); const R = r.find(x => x.year_end === this.ye);
+    const [f, r, c] = await Promise.all([this.api.yearEndFigures(this.b().id, this.ye).catch(() => null), this.api.yearEndAccounts(this.b().id).catch(() => []), this.api.yearEndCheck(this.b().id, this.ye).catch(() => null)]);
+    this.chk.set(c); this.recs.set(r); const R = r.find(x => x.year_end === this.ye), key = (x: YearEndFigures) => JSON.stringify([x.schedules.map(s => [s.no, +s.actual]), x.flats.map(q => [q.unit_id, +q.amount]).sort()]);
+    this.moved.set(!!R && !!f && R.status !== 'Balancing issued' && key(f) !== key(R.figures));
     this.f.set(R?.figures ?? f); if (R) { this.accountant = R.accountant; this.certOn = R.certified_on; }
   }
   async certify() {
@@ -128,7 +144,7 @@ export class YearEndComponent {
   }
   /** Everything the accountant and auditor ask for, for the year: income and expenditure, balancing per flat, demands, receipts and the audit trail. */
   async pack() {
-    const F = this.f(); if (!F) return; this.busy.set(true);
+    const F = this.f(), C = this.chk(); if (!F) return; this.busy.set(true);
     try {
       const b = this.b(), ye = this.ye, from = yearStartOf(ye), inYear = (d: string) => d >= from && d <= ye;
       const [dem, tx, man, act] = await Promise.all([this.api.demands(b.id).catch(() => [] as Demand[]), this.api.list<BankTx>('bank_tx', b.id).catch(() => []), this.api.list<ManualPayment>('manual_payments', b.id).catch(() => []), this.api.activity({ buildingId: b.id, limit: 5000 }).catch(() => [] as any[])]);
@@ -138,6 +154,7 @@ export class YearEndComponent {
           rows: F.schedules.map(s => [`${s.no}. ${s.name}`, s.budget, s.actual, s.variance, s.variance > 0 ? 'Deficit' : s.variance < 0 ? 'Surplus' : 'On budget']) },
         { name: 'Income and expenditure', title: 'Each budget line, budget against actual', head: ['Code', 'Heading', 'Reserve', 'Budget', 'Actual', 'Variance'], money: [3, 4, 5], total: true,
           rows: L.map(l => [l.code ?? '', l.heading, l.reserve ? 'Reserve' : '', +l.budget, l.reserve ? +l.budget : +l.actual, (l.reserve ? +l.budget : +l.actual) - +l.budget]) },
+        ...(C ? [{ name: 'Agreement with ledger', title: 'Where the spend comes from, and what to check', head: ['Item', 'Amount'], money: [1], rows: [['Invoices', C.invoices], ['Accruals, prepayments and journals', C.journals], ['Brought over, with no invoice on the platform', C.brought], ['Total spend, before reserve contributions', C.total], ...C.problems.map(p => ['PROBLEM: ' + p, '']), ...C.notes.map(p => ['Check: ' + p, ''])] as (string | number)[][] }] : []),
         { name: 'Balancing per flat', title: 'Each flat\'s balancing charge (positive) or credit (negative)', head: ['Flat', 'Unit code', 'Leaseholder', 'Schedules', 'Balancing'], money: [4], total: true,
           rows: F.flats.map(x => [x.unit, x.code ?? '', x.leaseholder ?? '', this.lineText(x.lines), x.amount]) },
         { name: 'Demands', title: 'Demands issued in the year', head: ['Demand', 'Flat', 'Kind', 'Date', 'Due', 'Status', 'Amount'], money: [6], total: true,

@@ -1,6 +1,6 @@
 import { DraftTask } from '../shared/survey';
 import { emailDraft } from '../shared/email-draft';
-import { LedgerEntry, LedgerStatus, TrialRow, GroundRentRow, UnitFunds, Fund, CommercialLease, YearEndFigures, YearEndAccount, Demand, DemandRow, DemandSettings, Apportionment, ChargeLine, Frequency, Schedule, Activity, BankAccount, Building, Client, Contractor, Email, Notice, NoticeRead, StaffLink, BudgetLine, BuildingFacts, NewTask, Profile, Table, Task, TaskFile, TaskNote, TaskStep, Unit , AccFigs, AccountsVersion, Spend, LedgerCheck, Complaint, ResidentReport, Poll } from './models';
+import { LedgerEntry, LedgerStatus, TrialRow, GroundRentRow, UnitFunds, Fund, CommercialLease, YearEndFigures, YearEndAccount, YearEndCheck, Demand, DemandRow, DemandSettings, Apportionment, ChargeLine, Frequency, Schedule, Activity, BankAccount, Building, Client, Contractor, Email, Notice, NoticeRead, StaffLink, BudgetLine, BuildingFacts, NewTask, Profile, Table, Task, TaskFile, TaskNote, TaskStep, Unit , AccFigs, AccountsVersion, Spend, LedgerCheck, Complaint, ResidentReport, Poll } from './models';
 
 /** Everything the app reads or writes goes through this. Two versions: the real Supabase one and an in memory demo. */
 export abstract class DataApi {
@@ -131,7 +131,7 @@ export abstract class DataApi {
   abstract ledgerJournal(buildingId: string, o?: { fund?: Fund | null; account?: string | null; unitId?: string | null; limit?: number; beforeNo?: number | null }): Promise<LedgerEntry[]>;
   abstract ledgerStatus(buildingId: string): Promise<LedgerStatus | null>;
   abstract ledgerTransfer(buildingId: string, from: Fund, to: Fund, amount: number, date: string, memo: string): Promise<void>;
-  abstract ledgerJournalPost(buildingId: string, date: string, memo: string, lines: { account: string; fund: Fund; heading?: string | null; amount: number }[]): Promise<void>;
+  abstract ledgerJournalPost(buildingId: string, date: string, memo: string, lines: { account: string; fund: Fund; heading?: string | null; schedule?: string | null; amount: number }[]): Promise<void>;
   abstract ledgerCloseYear(buildingId: string, yearEnd: string): Promise<void>;
   abstract ledgerAlign(buildingId: string): Promise<number>;
   abstract unitFunds(unitId: string): Promise<UnitFunds | null>;
@@ -148,8 +148,16 @@ export abstract class DataApi {
   abstract savePush(endpoint: string, p256dh: string, auth: string, device: string): Promise<void>;
   abstract dropPush(endpoint: string): Promise<void>;
   abstract setupPush(): Promise<{ public_key: string; already?: boolean }>;
+  /** V20.10: whether alerts are set up, this person's devices, and (master admins) the totals. */
+  abstract pushStatus(): Promise<PushStatus | null>;
+  /** V20.10: a test alert to this device, sent by the server after `wait` seconds. */
+  abstract pushTest(endpoint: string, wait: number): Promise<void>;
   /** V15.1: year end accounts. */
   abstract yearEndFigures(buildingId: string, yearEnd: string): Promise<YearEndFigures | null>;
+  /** V21: whether the year agrees with the ledger, a cost that belongs to a finished year, and accountant access. */
+  abstract yearEndCheck(buildingId: string, yearEnd: string): Promise<YearEndCheck | null>;
+  abstract ledgerAccrual(buildingId: string, yearEnd: string, kind: 'Accrual' | 'Prepayment', heading: string, schedule: string | null, amount: number, memo: string): Promise<void>;
+  abstract setAccountant(profileId: string, yes: boolean): Promise<void>;
   abstract yearEndAccounts(buildingId: string): Promise<YearEndAccount[]>;
   abstract certifyYearEnd(buildingId: string, yearEnd: string, accountant: string, certified: string): Promise<void>;
   abstract issueBalancing(buildingId: string, yearEnd: string, issued: string, due: string): Promise<{ issued: number; charged: number; credited: number }>;
@@ -222,3 +230,5 @@ export abstract class DataApi {
   abstract quoteVisitReply(quoteId: string, ok: boolean, msg: string): Promise<void>;
   abstract cxQuoteDecline(quoteId: string, why: string): Promise<any>;
 }
+
+export interface PushStatus { ready: boolean; devices: { endpoint: string; device: string | null; since: string; ok_at: string | null; error: string | null }[]; all: { people: number; devices: number; failing: number; last_ok: string | null } | null; }

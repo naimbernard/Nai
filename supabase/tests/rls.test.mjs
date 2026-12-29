@@ -6,9 +6,10 @@ const db = new PGlite();
 const stub = `
 create schema auth; create table auth.users(id uuid primary key, email text);
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true),'')::uuid $$;
-create role authenticated; create role anon;`;
+create role authenticated; create role anon; create role service_role;
+alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;`;   // as Supabase does
 await db.exec(stub);
-for (const m of ['20261208000001_core.sql','20261209000001_operations.sql','20261209000002_people.sql','20261209000003_accounts.sql','20261209000004_client_account.sql','20261209000005_team.sql','20261209000006_comms.sql','20261209000007_tasks_more.sql','20261209000008_accounts_more.sql','20261209000009_reminders.sql','20261209000010_live_ledger.sql','20261209000011_contracts.sql','20261209000012_works_orders.sql','20261209000013_complaints.sql','20261210000014_invoice_amend.sql','20261210000015_contractor_portal.sql','20261211000016_schedules.sql','20261211000017_lease_schedules.sql','20261211000018_year_end.sql','20261213000019_demands.sql','20261213000020_year_end_accounts.sql','20261213000021_push.sql','20261213000022_commercial.sql','20261214000023_setup_alerts.sql','20261215000024_monthly_inspections.sql','20261216000025_ledger.sql','20261218000026_contractor_v17.sql','20261219000027_quotes.sql','20261220000028_resident_portal.sql','20261220000029_work_flats.sql','20261220000030_rmc.sql','20261220000031_calendar_share.sql','20261220000032_blocks.sql','20261221000033_quote_visits.sql','20261221000034_notification_spots.sql','20261221000035_portfolio_notice_files.sql','20261221000036_maintenance_wording.sql','20261222000037_resident_portal_v20.sql','20261222000038_privacy.sql','20261222000039_cx_paid.sql','20261222000040_budget_alerts.sql','20261222000041_polls_leaseholders.sql','20261223000042_live_everywhere.sql']) await db.exec(fs.readFileSync(new URL('../migrations/'+m, import.meta.url), 'utf8'));
+for (const m of ['20261208000001_core.sql','20261209000001_operations.sql','20261209000002_people.sql','20261209000003_accounts.sql','20261209000004_client_account.sql','20261209000005_team.sql','20261209000006_comms.sql','20261209000007_tasks_more.sql','20261209000008_accounts_more.sql','20261209000009_reminders.sql','20261209000010_live_ledger.sql','20261209000011_contracts.sql','20261209000012_works_orders.sql','20261209000013_complaints.sql','20261210000014_invoice_amend.sql','20261210000015_contractor_portal.sql','20261211000016_schedules.sql','20261211000017_lease_schedules.sql','20261211000018_year_end.sql','20261213000019_demands.sql','20261213000020_year_end_accounts.sql','20261213000021_push.sql','20261213000022_commercial.sql','20261214000023_setup_alerts.sql','20261215000024_monthly_inspections.sql','20261216000025_ledger.sql','20261218000026_contractor_v17.sql','20261219000027_quotes.sql','20261220000028_resident_portal.sql','20261220000029_work_flats.sql','20261220000030_rmc.sql','20261220000031_calendar_share.sql','20261220000032_blocks.sql','20261221000033_quote_visits.sql','20261221000034_notification_spots.sql','20261221000035_portfolio_notice_files.sql','20261221000036_maintenance_wording.sql','20261222000037_resident_portal_v20.sql','20261222000038_privacy.sql','20261222000039_cx_paid.sql','20261222000040_budget_alerts.sql','20261222000041_polls_leaseholders.sql','20261223000042_live_everywhere.sql','20261227000043_push_health.sql','20261229000044_year_end_ledger.sql','20261229000045_lock_functions.sql']) await db.exec(fs.readFileSync(new URL('../migrations/'+m, import.meta.url), 'utf8'));
 await db.exec(fs.readFileSync(new URL('../seed.sql', import.meta.url), 'utf8'));
 const ORG='00000000-0000-0000-0000-00000000a001', S='00000000-0000-0000-0000-0000000b0000';
 const ids={dana:'10000000-0000-0000-0000-000000000001',kadri:'10000000-0000-0000-0000-000000000003',stella:'10000000-0000-0000-0000-000000000004',priya:'10000000-0000-0000-0000-000000000006',sam:'10000000-0000-0000-0000-000000000007',other:'10000000-0000-0000-0000-000000000009'};
@@ -423,6 +424,7 @@ r=await as('kadri',`select public.certify_year_end($1,year_end_for($1,current_da
 r=await as('kadri',`select public.issue_balancing($1,${PY},current_date,current_date+30)`,[S]);ok(r.error&&/certified/i.test(r.error),'No balancing charges before the accounts are certified');
 r=await as('kadri',`select public.certify_year_end($1,${PY},'',current_date)`,[S]);ok(r.error,'Certifying needs the accountant\'s name');
 r=await as('priya',`select public.certify_year_end($1,${PY},'Smith & Co',current_date)`,[S]);ok(r.error,'A leaseholder cannot certify accounts');
+r=await as('dana',`select public.ledger_align($1) x`,[S]);if(r.error)console.log('ALIGN',r.error);
 r=await as('kadri',`select public.certify_year_end($1,${PY},'Smith & Co Chartered Accountants',current_date)`,[S]);ok(!r.error,'Staff record that the accountant certified the accounts');
 const flats=(await db.query(`select figures->'flats' f from year_end_accounts where building_id=$1`,[S])).rows[0].f;ok(flats.length>0,'Flats get a balancing charge or credit from the year\'s variance');
 const balA=+(await db.query(`select coalesce(sum(balance),0) s from units where building_id=$1`,[S])).rows[0].s;
@@ -513,7 +515,8 @@ ok(!r.error&&Math.abs(+(await Q16(`select coalesce(sum(amount),0) s from ledger_
 r=await as('kadri',`select public.ledger_journal_post($1,current_date,'Accrual',$2)`,[S,JSON.stringify([{account:'5000',fund:'SC',heading:'Cleaning',amount:50},{account:'2000',fund:'SC',amount:-50}])]);ok(r.error,'A key client manager cannot post a journal');
 r=await as('dana',`select public.ledger_journal_post($1,current_date,'Bank',$2)`,[S,JSON.stringify([{account:'1000',fund:'SC',amount:50},{account:'4900',fund:'SC',amount:-50}])]);ok(r.error,'The bank cannot be journalled');
 r=await as('dana',`select public.ledger_journal_post($1,current_date,'Odd',$2)`,[S,JSON.stringify([{account:'5000',fund:'SC',heading:'Cleaning',amount:50},{account:'2000',fund:'RF',amount:-50}])]);ok(r.error,'A journal must balance in each fund');
-r=await as('dana',`select public.ledger_journal_post($1,current_date,'Cleaning accrual',$2)`,[S,JSON.stringify([{account:'5000',fund:'SC',heading:'Cleaning',amount:50},{account:'2000',fund:'SC',amount:-50}])]);ok(!r.error,'The CEO posts a balanced journal');
+const H16=(await Q16(`select heading h from budget_lines where building_id=$1 and year_end=year_end_for($1,current_date) and not coalesce(reserve,false) limit 1`,[S]))[0].h;
+r=await as('dana',`select public.ledger_journal_post($1,current_date,'Cleaning accrual',$2)`,[S,JSON.stringify([{account:'5000',fund:'SC',heading:H16,amount:50},{account:'2000',fund:'SC',amount:-50}])]);ok(!r.error,'The CEO posts a balanced journal');
 r=await as('kadri',`insert into manual_payments(org_id,building_id,unit_id,amount,received,method,cheque_no) values ($1,$2,$3,25,current_date,'Cheque','000777') returning id`,[ORG,S,u42]);
 const mp16=r[0]?.id;ok(!r.error&&(await Q16(`select coalesce(sum(amount),0) s from ledger_lines l join ledger_entries e on e.id=l.entry_id where e.src_id=$1 and l.account='1050'`,[mp16]))[0].s==25,'A cheque entered by hand is posted to payments not yet banked');
 r=await as('kadri',`insert into bank_tx(org_id,building_id,date,description,amount,fingerprint,status,how,unit_id) values ($1,$2,current_date,'JFM SAF 42',40,'ledger-test-1','Matched','Reference',$3) returning id`,[ORG,S,u42]);
@@ -885,4 +888,84 @@ q=(await db.query(`select n.urgent,p.role::text r from notifications n join prof
 ok(q.length>=1&&q.every(x=>x.urgent)&&q.some(x=>['ceo','senior'].includes(x.r)),'Going over budget is urgent and reaches the CEO');
 ok((await db.query(`select 1 from notifications where body like 'Invoice BA-2 %' and body like '%over 80%'`)).rows.length===0,'80% is not flagged again');
 ok((await db.query(`select 1 from notifications n join profiles p on p.id=n.to_id where p.role::text in ('contractor','leaseholder','tenant') and n.body like '%BA-%approved at%'`)).rows.length===0,'Residents and contractors never see budget alerts');}
+{/* V20.10: alerts that reach a locked phone, tested and reported */
+await db.exec(`delete from push_config; create schema if not exists net; create table if not exists net.calls(url text, body jsonb, headers jsonb, t int);
+create or replace function net.http_post(url text, body jsonb default '{}', params jsonb default '{}', headers jsonb default '{}', timeout_milliseconds int default 5000) returns bigint language plpgsql as $f$ begin insert into net.calls values(url,body,headers,timeout_milliseconds); return 1; end $f$; delete from net.calls;`);
+let r=await as('priya',`select public.push_status() s`);ok(!r.error&&r[0].s.ready===false&&r[0].s.all===null,'Status says plainly when alerts are not set up');
+await as('priya',`select public.save_push_subscription('https://push.example/p1','k','a','iPhone')`);
+r=await as('priya',`select public.push_test('https://push.example/p1',10)`);ok(/not set up/.test(String(r.error?.message??r.error)),'A test before set up says so');
+await db.query(`insert into push_config(public_key,private_key,hook_secret,fn_url) values ('PUB','PRIV','SECRET','https://fn.example/send-push')`);
+r=await as('priya',`select public.push_test('https://push.example/p1',99)`);ok(!r.error,'A person can test their own device');
+let c=(await db.query(`select * from net.calls`)).rows;ok(c.length===1&&c[0].body.wait===20&&c[0].headers['x-hook-secret']==='SECRET'&&c[0].t===15000,'The test takes the same route as a real alert, with a capped wait');
+r=await as('priya',`select public.push_test('https://push.example/p1',10)`);ok(r.error,'Tests cannot be sent repeatedly');
+r=await as('kadri',`select public.push_test('https://push.example/p1',10)`);ok(r.error,'Nobody can test, or alert, someone else\'s device');
+r=await as('priya',`select public.push_call('{}'::jsonb)`);ok(r.error,'Nobody can call the alert route directly');
+await db.exec(`delete from net.calls`);await db.query(`insert into notifications(org_id,to_id,body) values ('${ORG}','${ids.priya}','Real alert')`);
+c=(await db.query(`select * from net.calls`)).rows;ok(c.length===1&&!!c[0].body.notification_id,'A real notification asks for delivery at once');
+await db.exec(`update push_subscriptions set last_error='403 bad',last_error_at=now() where endpoint='https://push.example/p1'`);
+r=await as('priya',`select public.push_status() s`);ok(r[0].s.devices[0].error==='403 bad','A failed alert is reported to its owner');
+await db.query(`update profiles set role='admin' where id=$1`,[ids.dana]);r=await as('dana',`select public.push_status() s`);await db.query(`update profiles set role='ceo' where id=$1`,[ids.dana]);ok(!r.error&&r[0].s.all?.failing===1&&r[0].s.devices.length===0,'Master admins see how many are failing, not whose addresses');}
+{/* V21: year end figures from the ledger, accruals, the accountant */
+const B=(await db.query(`select id from buildings where id<>$1 and org_id=$2 and lead_id=$3 order by name limit 1`,[S,ORG,ids.kadri])).rows[0].id,q=async(t,a=[])=>(await db.query(t,a)).rows;
+await db.query(`update buildings set ye_month=extract(month from current_date - interval '2 months')::int, landlord_name='L', landlord_address='A' where id=$1`,[B]);
+const ye=(await q(`select year_end_for($1,(current_date - interval '16 months')::date)::text d`,[B]))[0].d,ny=(await q(`select year_end_for($1,$2::date+1)::text d`,[B,ye]))[0].d;
+const us=await q(`select id,coalesce(unit_code,unit) c from units where building_id=$1 order by unit limit 2`,[B]);
+if(us.length<2)throw new Error('need two flats');
+await db.query(`delete from apportionments where building_id=$1`,[B]);await db.query(`delete from budget_lines where building_id=$1`,[B]);await db.query(`delete from schedules where building_id=$1`,[B]);
+const s1=(await q(`insert into schedules(org_id,building_id,no,name) values($1,$2,1,'Estate') returning id`,[ORG,B]))[0].id,s2=(await q(`insert into schedules(org_id,building_id,no,name) values($1,$2,2,'Block A') returning id`,[ORG,B]))[0].id;
+for(const y of [ye,ny])await db.query(`insert into budget_lines(org_id,building_id,year_end,schedule_id,heading,budget,actual,reserve) values($1,$2,$3,$4,'Electricity',1000,900,false),($1,$2,$3,$5,'Electricity',500,0,false),($1,$2,$3,$5,'Reserve',200,0,true)`,[ORG,B,y,s1,s2]);
+await db.query(`insert into apportionments(org_id,building_id,unit_id,schedule_id,pct) values($1,$2,$3,$5,60),($1,$2,$4,$5,40),($1,$2,$3,$6,100)`,[ORG,B,us[0].id,us[1].id,s1,s2]);
+let r=await as('dana',`select public.ledger_align($1)`,[B]);
+const fig=async()=>(await as('kadri',`select public.year_end_figures($1,$2) f`,[B,ye]))[0].f,chk=async(y=ye)=>(await as('kadri',`select public.year_end_check($1,$2) c`,[B,y]))[0].c,amt=(f,u)=>+(f.flats.find(x=>x.unit_id===u)?.amount??0);
+let f=await fig();ok(+f.schedules[0].actual===900&&+f.schedules[1].actual===200,'Spend brought over and reserve contributions count, as before');
+ok(amt(f,us[0].id)===-60-500&&amt(f,us[1].id)===-40,'Each flat gets its share of each schedule\'s difference');
+// the fix: an accrual reaches the accounts and the flats
+r=await as('kadri',`select public.ledger_accrual($1,$2,'Accrual','Electricity','Block A',700,'December electricity')`,[B,ye]);ok(r.error,'Staff without accountant access cannot record an accrual');
+r=await as('kadri',`select public.set_accountant($1,true)`,[ids.stella]);ok(r.error,'Only the CEO gives accountant access');
+r=await as('kadri',`update profiles set finance='accountant' where id=$1 returning id`,[ids.kadri]);ok(r.error,'Nobody can give themselves accountant access');
+r=await as('dana',`select public.set_accountant($1,true)`,[ids.kadri]);ok(!r.error,'The CEO gives accountant access');
+r=await as('kadri',`select public.ledger_accrual($1,$2,'Accrual','Electricity','Block A',700,'December electricity')`,[B,ye]);if(r.error)console.log('ACC',r.error);ok(!r.error,'The accountant records an accrual');
+f=await fig();ok(+f.schedules[1].actual===900&&+f.schedules[0].actual===900,'The accrual counts in the year end accounts, on its own schedule');
+ok(amt(f,us[0].id)===-60+200,'and changes the flat\'s balancing charge');
+ok(+(await q(`select actual from budget_lines where building_id=$1 and year_end=$2 and schedule_id=$3 and not reserve`,[B,ny,s2]))[0].actual===-700,'It is taken back out in the next year, so the bill counts once');
+ok(+(await q(`select actual from budget_lines where building_id=$1 and year_end=$2 and schedule_id=$3 and not reserve`,[B,ye,s2]))[0].actual===700,'The Accounts tab shows it too');
+r=await as('kadri',`select public.ledger_accrual($1,$2,'Prepayment','Electricity','Estate',100,'Paid ahead')`,[B,ye]);f=await fig();ok(!r.error&&+f.schedules[0].actual===800,'A prepayment moves cost out of the year');
+r=await as('kadri',`select public.ledger_accrual($1,$2,'Accrual','Nonsense',null,5,'x')`,[B,ye]);ok(r.error&&/not a spending heading/.test(r.error),'A cost needs a heading in that year\'s budget');
+r=await as('kadri',`select public.ledger_accrual($1,$2,'Accrual','Reserve',null,5,'x')`,[B,ye]);ok(r.error,'A reserve contribution line is not a spending heading');
+r=await as('kadri',`select public.ledger_accrual($1,$2,'Accrual','Electricity',null,5,'x')`,[B,(await q(`select year_end_for($1,current_date)::text d`,[B]))[0].d]);ok(r.error&&/not ended/.test(r.error),'No accrual for a year that has not ended');
+// invoices: reserve fund, and dated in the old year but approved now
+const con=(await q(`select id from contractors where org_id=$1 limit 1`,[ORG]))[0].id;
+const inv=async(a,fund,no,sched='Estate')=>{const po=(await q(`insert into purchase_orders(org_id,building_id,contractor_id,scope,heading,amount,status) values($1,$2,$3,'x','Electricity',$4,'Issued') returning id`,[ORG,B,con,a]))[0].id;await db.query(`update purchase_orders set status='Issued' where id=$1`,[po]);
+ const id=(await q(`insert into invoices(org_id,building_id,supplier,contractor_id,po_id,heading,amount,date,inv_no,fund,splits) values($1,$2,'X',$3,$4,'Electricity',$5,$6::date-5,$7,$8,$9) returning id`,[ORG,B,con,po,a,ye,no,fund,JSON.stringify([{heading:'Electricity',schedule:sched,amount:a/2},{heading:'Electricity',schedule:sched,amount:a/2}])]))[0].id;return id;};
+const i1=await inv(300,'SC','Y21-1'),i2=await inv(250,'RF','Y21-2');
+let c=await chk();ok(c.notes.some(x=>/2 invoices dated in the year/.test(x)),'Invoices still waiting are pointed out');
+r=await as('dana',`update invoices set status='Approved' where id=$1 returning id`,[i1]);if(r.error)console.log('INV',r.error);r=await as('dana',`update invoices set status='Approved' where id=$1 returning id`,[i2]);
+f=await fig();ok(+f.schedules[0].actual===1100,'An invoice dated in the year counts in it though approved later; one paid from the reserve fund does not');
+ok(+(await q(`select actual from budget_lines where building_id=$1 and year_end=$2 and schedule_id=$3`,[B,ye,s1]))[0].actual===1100,'The Accounts tab agrees with the ledger');
+c=await chk();ok(c.problems.length===0&&+c.total===1800&&+c.brought===900&&+c.invoices===300&&+c.journals===600,'The check adds up: brought over, invoices and journals');
+// a new budget upload keeps what was brought over apart
+r=await as('kadri',`select public.import_budget($1,$2,$3,$4,$5,'[]') x`,[B,ny,JSON.stringify([{no:1,name:'Estate'},{no:2,name:'Block A'}]),JSON.stringify([{no:1,heading:'Electricity',budget:1100},{no:2,heading:'Electricity',budget:600}]),JSON.stringify(us.map((u,i)=>({unit_code:u.c,no:1,pct:i?40:60})).concat([{unit_code:us[0].c,no:2,pct:100}]))]);
+const kb=await q(`select actual,brought from budget_lines where building_id=$1 and year_end=$2 order by budget desc`,[B,ny]);ok(!r.error&&+kb[0].brought===900&&+kb[0].actual===1000&&+kb[1].brought===0&&+kb[1].actual===-700,'A new budget keeps the spend, and which part was brought over');
+// blocked while they disagree
+await db.query(`alter table units disable trigger user`);await db.query(`update units set balance=balance+1 where id=$1`,[us[0].id]);await db.query(`alter table units enable trigger user`);
+r=await as('kadri',`select public.certify_year_end($1,$2,'Smith',current_date)`,[B,ye]);ok(r.error&&/do not agree/.test(r.error),'Nothing is certified while a flat differs from the ledger');
+await db.query(`update units set balance=balance-1 where id=$1`,[us[0].id]);
+r=await as('kadri',`select public.certify_year_end($1,$2,'Smith',current_date)`,[B,ye]);if(r.error)console.log('CERT',r.error);ok(!r.error,'It is certified once they agree');
+r=await as('kadri',`select public.ledger_accrual($1,$2,'Accrual','Electricity','Estate',50,'Late find')`,[B,ye]);
+r=await as('kadri',`select public.issue_balancing($1,$2,current_date,current_date+30)`,[B,ye]);ok(r.error&&/changed since/.test(r.error),'Balancing is refused if the figures moved after certifying');
+r=await as('kadri',`select public.certify_year_end($1,$2,'Smith',current_date)`,[B,ye]);r=await as('kadri',`select public.issue_balancing($1,$2,current_date,current_date+30) x`,[B,ye]);if(r.error)console.log('ISS',r.error);
+ok(!r.error&&Math.abs(+r[0].x.charged+0-(+(await q(`select sum(amount) s from demands where building_id=$1 and kind='Balancing charge' and amount>0`,[B]))[0].s))<0.005,'Then the flats are charged the certified figures');
+r=await as('kadri',`select public.ledger_accrual($1,$2,'Accrual','Electricity','Estate',50,'Too late')`,[B,ye]);ok(r.error&&/settled/.test(r.error),'A settled year takes no more accruals');
+const i3=await inv(80,'SC','Y21-3');r=await as('dana',`update invoices set status='Approved' where id=$1 returning id`,[i3]);const d3=(await q(`select date::text d from ledger_entries where src_id=$1 and src_type='invoice'`,[i3]))[0].d;
+ok(!r.error&&d3>ye&&(await chk(ny)).notes.every(x=>!/Accounts tab shows/.test(x)),'A late invoice for a settled year counts in the next, in the budget and the ledger alike');
+r=await as('kadri',`select public.ledger_close_year($1,$2) x`,[B,ye]);if(r.error)console.log('CLOSE',r.error);ok(!r.error,'The accountant closes the year');
+c=(await as('kadri',`select public.ledger_check($1) c`,[B]))[0].c;ok(c.funds.every(x=>+x.debits===+x.credits)&&c.units_out===0,'Every fund still balances');
+r=await as('dana',`select public.set_accountant($1,false)`,[ids.kadri]);r=await as('kadri',`select public.ledger_journal_post($1,current_date,'x',$2)`,[B,JSON.stringify([{account:'5000',fund:'SC',heading:'Electricity',amount:1},{account:'2050',fund:'SC',amount:-1}])]);ok(r.error,'Access ends as soon as it is taken away');
+r=await as('priya',`select public.year_end_check($1,$2) c`,[B,ye]);ok(!r.error&&r[0].c===null,'A leaseholder cannot see the check');}
+{/* V21: visitors cannot run functions, nor can signed in people run internal ones */
+const can=async(r)=>(await db.query(`select p.proname n from pg_proc p where pronamespace='public'::regnamespace and has_function_privilege($1,p.oid,'execute')`,[r])).rows.map(x=>x.n);
+const an=await can('anon'),au=await can('authenticated'),sv=await can('service_role');
+ok(an.length===1&&an[0]==='privacy_public','A visitor who is not signed in can run only the public privacy notice');
+ok(['ledger_post','ledger_set','ledger_net','ledger_bring_in','ledger_sync_invoice','spend_to_budget','ledger_spend','push_call','platform_balance','add_invoice_to_budget'].every(f=>!au.includes(f)),'Signed in people cannot run the ledger\'s internal functions');
+ok(au.includes('ledger_journal_post')&&au.includes('my_details')&&au.includes('cx_portal')&&sv.length>100,'and keep everything the app uses');}
 console.log(fails?`\n${fails} FAILED`:'\nAll checks passed');process.exit(fails?1:0);

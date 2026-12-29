@@ -5,7 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { IonButton, IonContent, IonInput, IonTextarea } from '@ionic/angular';
 import { DataApi } from '../../core/api';
 import { Session } from '../../core/session';
-import { enableAlerts, subscribeClosedAlerts } from '../../shared/native';
+import { AlertsComponent } from '../../shared/alerts-panel.component';
 import { Ui } from '../../shared/ui';
 import { worksOrderPdf } from '../../shared/works-order-pdf';
 import { WhenPicker } from '../../shared/when-picker.component';
@@ -28,7 +28,7 @@ type Tab = 'jobs' | 'quotes' | 'done' | 'invoices' | 'messages' | 'company';
  * messages, and the company's own insurance, certificates, documents and workers. Every step is checked before it is sent. */
 @Component({
   selector: 'app-cx-portal',
-  imports: [FormsModule, IonContent, IonButton, IonInput, IonTextarea, WhenPicker, Ico],
+  imports: [AlertsComponent, FormsModule, IonContent, IonButton, IonInput, IonTextarea, WhenPicker, Ico],
   template: `
   <ion-content>
     <header class="head">
@@ -47,7 +47,7 @@ type Tab = 'jobs' | 'quotes' | 'done' | 'invoices' | 'messages' | 'company';
           <div class="mseg" role="radiogroup" aria-label="Appearance">
             @for (o of themes; track o[0]) { <button role="radio" [attr.aria-checked]="theme() === o[0]" [class.on]="theme() === o[0]" (click)="setTheme(o[0])">{{ o[1] }}</button> }
           </div>
-          <button role="menuitem" class="mi" (click)="menu.set(false); alertsOn()">Phone alerts</button>
+          <button role="menuitem" class="mi" (click)="menu.set(false); showAlerts.set(!showAlerts())">Phone alerts</button>
           <button role="menuitem" class="mi" (click)="menu.set(false); go('company')">Your company and insurance</button>
           <a role="menuitem" class="mi" href="/privacy" target="_blank" rel="noopener">Privacy notice</a>
           <button role="menuitem" class="mi out" (click)="menu.set(false); session.signOut()">Sign out</button>
@@ -63,12 +63,7 @@ type Tab = 'jobs' | 'quotes' | 'done' | 'invoices' | 'messages' | 'company';
       }
       @if (d(); as D) {
         <div class="hello"><h1>{{ greet() }}, {{ first() }}</h1><p class="muted">{{ summary() }}</p></div>
-        @if (!D.alerts) {
-          <section class="card tip">
-            <div><b>Get new jobs on your phone</b><p class="small">Alerts for new works orders, messages and payments, even when this page is closed. {{ alertMsg() }}</p></div>
-            <ion-button size="small" (click)="alertsOn()">Turn on alerts</ion-button>
-          </section>
-        }
+        @if (showAlerts()) { <app-alerts title="Get new jobs on your phone" /> }
         @if (bList().length > 1) {
           <div class="bpick" role="radiogroup" aria-label="Building">
             <button role="radio" [attr.aria-checked]="!bFilter()" [class.on]="!bFilter()" (click)="bFilter.set(null)"><b>All buildings</b><small>{{ bList().length }} buildings</small></button>
@@ -449,7 +444,7 @@ export class CxPortalPage implements OnInit, OnDestroy {
   readonly qMode = signal<'price' | 'visit'>('price');
   readonly d = signal<any | null>(null); readonly err = signal(''); readonly busy = signal(false);
   readonly tab = signal<Tab>('jobs'); readonly sel = signal<string | null>(null); readonly mode = signal<'visit' | 'progress' | 'photos' | 'done'>('visit');
-  readonly bell = signal(false); readonly alertMsg = signal('');
+  readonly bell = signal(false); readonly showAlerts = signal(false);
   readonly quotesAll = signal<any[]>([]);
   readonly quotes = computed(() => this.quotesAll().filter(q => this.inB(q.b_name))); readonly qSel = signal<string | null>(null);
   /** V20.9: Quotes holds only quotes still in play. Once an accepted quote's works order arrives it lives in Jobs, then Finished once closed.
@@ -673,10 +668,5 @@ export class CxPortalPage implements OnInit, OnDestroy {
   async saveWorkers() {
     if (!await this.ui.sure('Save your workers list?', [['Workers', String(this.workers.filter(w => w.name?.trim()).length)]], 'Yes, save')) return;
     await this.act('Workers updated', () => this.api.cxWorkers(this.workers, this.co));
-  }
-  async alertsOn() {
-    const r = await enableAlerts();
-    const extra = r.ok && !r.token ? await subscribeClosedAlerts(await this.api.pushPublicKey().catch(() => null), (a, b, c, d) => this.api.savePush(a, b, c, d)) : '';
-    this.alertMsg.set(r.msg + extra); if (r.ok) await this.load();
   }
 }

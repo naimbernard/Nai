@@ -6,7 +6,8 @@ import { DataApi } from '../../core/api';
 import { DemandSettings, isStaff, Prefs, Profile } from '../../core/models';
 import { Session } from '../../core/session';
 import { applyPrefs } from '../../shared/prefs';
-import { enableAlerts, isNative, subscribeClosedAlerts, unsubscribeClosedAlerts } from '../../shared/native';
+import { AlertsComponent } from '../../shared/alerts-panel.component';
+import { isNative } from '../../shared/native';
 import { Ui } from '../../shared/ui';
 import { chime, confirmFx } from '../../shared/feel';
 import { outlookConnected, outlookReady, outlookSignIn, outlookSignOut } from '../../shared/outlook';
@@ -16,7 +17,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 /** Settings: look and feel, away and cover, phone number. Saved to your profile so they follow you to any device. */
 @Component({
   selector: 'app-settings',
-  imports: [TopComponent, RouterLink, FormsModule, IonHeader, IonToolbar, IonTitle, IonButtons, IonMenuButton, IonContent, IonSegment, IonSegmentButton, IonLabel, IonToggle, IonButton, IonInput, IonSelect, IonSelectOption],
+  imports: [AlertsComponent, TopComponent, RouterLink, FormsModule, IonHeader, IonToolbar, IonTitle, IonButtons, IonMenuButton, IonContent, IonSegment, IonSegmentButton, IonLabel, IonToggle, IonButton, IonInput, IonSelect, IonSelectOption],
   template: `
   <ion-header><ion-toolbar><ion-buttons slot="start"><ion-menu-button /></ion-buttons><app-top title="User settings" sub="These settings apply to you only." /></ion-toolbar></ion-header>
   <ion-content class="ion-padding">
@@ -38,15 +39,8 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
               <p class="setgroup">PHONE APP</p>
               <p class="small">@if (native) { You are using the JFM app. } @else if (installed) { JFM is installed on this device. } @else { Install JFM like an app: on iPhone, tap Share then Add to Home Screen. On Android or a computer, use Install app in the browser menu. }</p>
               @if (canInstall()) { <ion-button size="small" (click)="install()">Install now</ion-button> }
-              @if (me()?.role === 'admin') {
-                <p class="setgroup">ALERTS WHEN JFM IS CLOSED</p>
-                <p class="small">Master admins switch this on once for everyone. It needs the send-push function on Supabase.</p>
-                <ion-button size="small" fill="outline" (click)="setupPush()">Set up alerts when JFM is closed</ion-button>
-              }
               <p class="setgroup">ALERTS</p>
-              <div class="setrow"><span class="grow"><b>Phone alerts</b><span class="muted">Work sent to you, approvals, mentions, reminders and notices, while JFM is open or in the background.</span></span>
-                <button class="switch" role="switch" [attr.aria-checked]="!!p().phoneAlerts" (click)="alerts(!p().phoneAlerts)" aria-label="Phone alerts"></button></div>
-              @if (alertMsg()) { <p class="muted small">{{ alertMsg() }}</p> }
+              <app-alerts />
             }
             @case ('away') {
               <p class="muted small">While you are away, colleagues cannot send you work and see who covers for you.</p>
@@ -164,19 +158,8 @@ export class SettingsPage implements OnInit {
   readonly colleagues = computed(() => this.people().filter(x => isStaff(x) && x.id !== this.me()?.id && x.role !== 'admin' && !x.away));
   phone = '';
   readonly native = isNative(); readonly installed = matchMedia('(display-mode: standalone)').matches;
-  readonly alertMsg = signal(''); readonly canInstall = signal(!!(window as any).__jfmInstall);
+  readonly canInstall = signal(!!(window as any).__jfmInstall);
   async install() { const e = (window as any).__jfmInstall; if (!e) return; e.prompt(); await e.userChoice; (window as any).__jfmInstall = null; this.canInstall.set(false); }
-  async alerts(on: boolean) {
-    if (!on) { this.set({ phoneAlerts: false }); await unsubscribeClosedAlerts(ep => this.api.dropPush(ep)); this.alertMsg.set('Phone alerts are off.'); return; }
-    const r = await enableAlerts();
-    const extra = r.ok && !r.token ? await subscribeClosedAlerts(await this.api.pushPublicKey().catch(() => null), (a, b, c, d) => this.api.savePush(a, b, c, d)) : '';
-    this.alertMsg.set(r.msg + extra);
-    if (r.ok) await this.save({ prefs: { ...this.p(), phoneAlerts: true, ...(r.token ? { pushToken: r.token } as any : {}) } }); else this.set({ phoneAlerts: false });
-  }
-  async setupPush() {
-    const r = await this.ui.run(() => this.api.setupPush());
-    if (r) this.ui.say(r.already ? 'Alerts when JFM is closed were already set up.' : 'Alerts when JFM is closed are set up. Each person turns Phone alerts on to get them.');
-  }
   private route = inject(ActivatedRoute);
   async ngOnInit() { this.loadPrivacy(); this.route.queryParamMap.subscribe(q => { const k = q.get('sec'); if (k) this.sec.set(k); }); if (this.staff()) this.api.demandSettings().then(d => { this.dset.set(d); this.summary = d.summary ?? ''; this.grNotes = d.gr_notes ?? ''; }).catch(() => null); this.people.set(await this.api.people()); this.phone = this.me()?.phone ?? ''; }
   private async save(patch: Partial<Profile>, done?: string) { const r = await this.ui.run(() => this.api.updateProfile(this.me()!.id, patch), done); if (r) { this.session.me.set(r); applyPrefs(r.prefs); } }

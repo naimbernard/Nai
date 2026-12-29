@@ -1,6 +1,6 @@
 # JFM Property Platform: version history
 
-**Current version: V20.9** (27 Dec 2026), not pushed yet. Live at nai-jet.vercel.app: V20.8 (pushed 26 Dec 2026, 22:52, Nai commit e1e1e9e, Vercel success). V13.13 is the last V13 version: it stays available at nai-jet.vercel.app/v13/.
+**Current version: V21** (29 Dec 2026), not pushed yet (V20.10 goes live with it). Live at nai-jet.vercel.app: V20.9 (pushed 27 Dec 2026, 15:00, Nai commit 476d72b, Vercel success). V13.13 is the last V13 version: it stays available at nai-jet.vercel.app/v13/.
 
 ## How versions are numbered
 
@@ -624,6 +624,43 @@ From Kadri's MyBlockman screenshot (unit P11CEF/023).
 * Unit codes in the MyBlockman style (P11CEF/023) work as they are.
 * 222 automatic database checks pass.
 
+### V21: year end accounts from the ledger, accruals, accountant access, aged reports (29 Dec 2026, major)
+
+Found while checking whether an accountant could run JFM's accounts on the platform.
+
+**Fixed: what flats are charged at year end**
+* Year end figures came from the budget lines, so an accrual or correction posted by the accountant showed in the ledger but not in the year end accounts or the balancing charges. They now come from the ledger, and journals also show on the Accounts tab.
+* An invoice paid from the reserve fund no longer counts as service charge spending.
+* An invoice belongs to the year of its own date in both the budget and the ledger. Before, the ledger used the day it was approved. One approved after its year is settled counts in the next year.
+* A check on Year end accounts says whether the year agrees with the ledger and where the spend comes from (invoices, journals, brought over). Certifying and balancing are blocked while anything disagrees, and balancing is blocked if the figures moved after they were certified.
+
+**New**
+* Accrual or prepayment (Accounts, Ledger): choose the year, heading and amount. It is posted on the last day of the year and taken back out the next day.
+* Accountant access: the CEO gives it to any member of staff on the Team page. It allows journals, accruals and closing a year, on every building.
+* Who owes what, by age: leaseholders and suppliers at 0 to 30, 31 to 60, 61 to 90 and over 90 days, with Excel.
+* The accounts pack has an Agreement with ledger sheet.
+
+**Tightened**
+* Database functions: visitors who are not signed in can run the public privacy notice only, now and for functions added later. The checks now run with the same default permissions as the live database.
+
+**Checked**: all database checks, including new ones; the update run twice on a copy of a V20.4 database in use (no ledger entry changed, all buildings agree); 31 screens, no errors.
+
+**Still to come (V21.1)**: view only auditor login, credit notes, refunds and write offs, supplier payment runs. **V22**: one finished set of accounts as PDF with last year's figures, and the new forms required from 1 November 2027.
+
+* Database: migrations 0044 `year_end_ledger` and 0045 `lock_functions`. SQL: `JFM_V21_update.sql`, for V20.4 or later. It includes V20.10, so that file is not needed.
+
+### V20.10: alerts with the screen off, and proof that they arrive (27 Dec 2026)
+* Asked for: alerts like Microsoft Teams, arriving with the screen off and JFM closed. The parts existed since V15 but had never been proven on a real device, the live set up was never confirmed, and the contractor banner promised closed alerts whether or not they were set up.
+* Every alert is now sent as high priority, so a phone wakes for it. Urgent ones vibrate longer and, on a computer, stay until dealt with.
+* After signing in, everyone (staff, residents, contractors, RMC directors) is offered "Turn on alerts" once, with Later. On iPhone it explains Add to Home Screen first.
+* User settings, Phone app and alerts (and the contractor Menu) shows the true state of this device: On, Off, Blocked, Failing or Not set up. "Send me a test alert" waits 10 seconds so the screen can be locked, takes the same route as a real alert, and reports whether it was delivered or why not.
+* Failed alerts are recorded. Master admins see how many people and devices have alerts and how many are failing.
+* A device that drops off the list is put back by itself the next time JFM is opened.
+* Fixed: the app's icon files were missing since V14 went live, so installing JFM could fail and alerts had no logo. The browser tab shows the JFM icon instead of the Angular one.
+* Fixed: a device could get the same alert twice while JFM was open in the background.
+* Checked: all database checks, the send-push function run for real against a stand in phone service (delivered, device gone, refused), and an alert shown with no JFM window open. Still to prove: a real phone on the live site.
+* Needs JFM_V21_update.sql (it includes this version), the new send-push function, and Set up alerts for everyone pressed once by a master admin.
+
 ### V20.9: contractors with several buildings, contractor menu, dark mode fixes (27 Dec 2026)
 * Contractors who work on several buildings now see a row of building cards at the top: "All buildings" plus each building with its open jobs, quotes to price and unpaid invoices. Tapping a building shows only that building's jobs, quotes, finished jobs, invoices and totals, with "Show all buildings" to go back. Every job and quote card still shows its building.
 * The faint Sign out button in the contractor portal is replaced by a clear "Menu" button with Appearance (Device, Light, Dark), Phone alerts, Your company and insurance, Privacy notice and Sign out.
@@ -634,6 +671,7 @@ From Kadri's MyBlockman screenshot (unit P11CEF/023).
 * Team: proper spacing between the counts, the By building / By employee switch and the search box; the chosen half of the switch is readable in dark mode; the Add person list opens above the cards below it instead of behind them.
 * Integrations: Asana, Cortile, Re Leased and Blockman removed, because the platform replaces them. Outlook, email sending and the Claude drafting service stay. Sync activity no longer mentions Asana and Blockman.
 * No database change.
+* Pushed live 27 Dec 2026, 15:00 (Nai commit 476d72b, Vercel success). No SQL needed.
 
 ### V20.8: no grey saving message (26 Dec 2026)
 * The grey "Saving… Waiting for the database to confirm" strip no longer appears when something is changed (for example in Works). Changes show at once; the green "Confirmed live" strip still follows, and the amber warning still appears if a save is not confirmed within 8 seconds.
@@ -1111,7 +1149,7 @@ Kadri confirmed the year end varies by building, set by the terms of the lease.
 
 ## Where we are (16 Dec 2026)
 
-* V20.8 is live at nai-jet.vercel.app (pushed 26 Dec 2026; V20.9 ready, not pushed), with its own live database. It is the task manager (instead of Asana) and the finance system (instead of Blockman), with every change confirmed live and sealed with its exact time.
+* V20.9 is live at nai-jet.vercel.app (pushed 27 Dec 2026; V21 with V20.10 ready, not pushed), with its own live database. It is the task manager (instead of Asana) and the finance system (instead of Blockman), with every change confirmed live and sealed with its exact time.
 * V13.13 is at nai-jet.vercel.app/v13/.
 * Asana and Blockman: replaced in the platform (V15 added issuing demands and year end accounts; V16 the double entry ledger with separate funds and ground rent). Cortile: replaced, including alerts when the app is closed (V15). Re-Leased: replaced for flats and commercial leases (V15). Still to do: the Xero sync, real JFM data and the pilot.
 * All people, buildings and figures are still fictional demo data. Change the demo passwords before any real data.

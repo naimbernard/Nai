@@ -13,6 +13,10 @@ const pair = (a: string, c: string, split: Partial<Record<Fund, number>>, ua: st
 };
 const neg = (ls: L[]) => ls.map(l => ({ ...l, amount: -l.amount }));
 
+/** The last year end whose spending is settled: closed, or its balancing issued, before a moment in time. */
+export const settledTo = (s: any, b: string, at = '9999'): string | null => [...(s.ledger_periods ?? []).filter((p: any) => p.building_id === b && p.at < at).map((p: any) => p.year_end),
+  ...(s.year_ends ?? []).filter((y: any) => y.building_id === b && y.status === 'Balancing issued' && (y.issued_at ?? '') < at).map((y: any) => y.year_end)].sort().pop() ?? null;
+
 export function demoLedger(s: any, b: string): LedgerEntry[] {
   const bl = s.buildings.find((x: any) => x.id === b); if (!bl) return [];
   const ba = s.bank_accounts.find((a: any) => a.building_id === b);
@@ -24,6 +28,8 @@ export function demoLedger(s: any, b: string): LedgerEntry[] {
     if (amt >= pos) return { SC: r2d(amt - rf - gr), RF: rf, GR: gr };
     const a = r2d(amt * rf / pos), g = r2d(amt * gr / pos); return { SC: r2d(amt - a - g), RF: a, GR: g };
   };
+  /** V21: an invoice is a cost on its own date; approved after that year was settled, it counts from the day after. */
+  const spendDate = (v: any) => { const at = v.decided_at ?? v.created_at ?? v.date, L = settledTo(s, b, at); if (v.fund !== 'RF' && L && v.date <= L) { const d = new Date(L + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + 1); return d.toISOString().slice(0, 10); } return v.date; };
   const manualSplit = new Map<string, Record<Fund, number>>();
   const ev: Ev[] = [];
   const od = ba?.opening_date ?? (s.bank_tx.filter((t: any) => t.building_id === b).map((t: any) => t.date).sort()[0] ?? new Date().toISOString().slice(0, 10));
@@ -49,8 +55,8 @@ export function demoLedger(s: any, b: string): LedgerEntry[] {
   }
   for (const v of s.invoices.filter((x: any) => x.building_id === b && ['Approved', 'Paid'].includes(x.status))) {
     const f: Fund = v.fund === 'RF' ? 'RF' : 'SC', memo = `Invoice ${v.inv_no || 'no number'}, ${v.supplier}`;
-    ev.push({ date: (v.decided_at ?? v.date).slice(0, 10), seq: v.decided_at ?? v.created_at ?? v.date, memo, src_type: 'invoice', src_id: v.id,
-      lines: () => [...invParts(v).map(p => ({ account: '5000', fund: f, unit_id: null, heading: p.heading, amount: +p.amount })), { account: '2000', fund: f, unit_id: null, heading: null, amount: -v.amount }] });
+    ev.push({ date: spendDate(v), seq: v.decided_at ?? v.created_at ?? v.date, memo, src_type: 'invoice', src_id: v.id,
+      lines: () => [...invParts(v).map(p => ({ account: '5000', fund: f, unit_id: null, heading: p.heading, schedule: p.schedule ?? null, amount: +p.amount })), { account: '2000', fund: f, unit_id: null, heading: null, amount: -v.amount }] });
     if (v.status === 'Paid') ev.push({ date: v.paid_on ?? v.date, seq: (v.paid_on ?? v.date) + 'p', memo: memo + ', paid', src_type: 'invoice_paid', src_id: v.id, lines: () => pair('2000', '1060', { [f]: v.amount }) });
   }
   for (const m of s.manual_payments.filter((x: any) => x.building_id === b)) {

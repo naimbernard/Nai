@@ -280,3 +280,9 @@ insert into public.apportionments (org_id, building_id, unit_id, schedule_id, pc
 select u.org_id, u.building_id, u.id, s.id, round(100.0 / count(*) over (partition by u.building_id), 6)
   from public.units u join public.schedules s on s.building_id = u.building_id and s.no = 1
 on conflict do nothing;
+
+-- V21: the invoices above are part of each heading's spend, so only the rest of it is spend brought over.
+with x as (
+  select public.budget_line_for(i.building_id, public.year_end_for(i.building_id, i.date), p.heading, p.schedule) id, sum(p.amount) s
+    from public.invoices i, lateral public.invoice_parts(i) p where i.status in ('Approved', 'Paid') and i.fund = 'SC' group by 1)
+update public.budget_lines l set brought = l.actual - x.s from x where x.id = l.id;

@@ -5,6 +5,7 @@ import { RouterLink } from '@angular/router';
 import { DemandsComponent } from './demands.component';
 import { YearEndComponent } from './year-end.component';
 import { LedgerComponent } from './ledger.component';
+import { AgedComponent } from './aged.component';
 import { CommercialComponent } from './commercial.component';
 import { spotlight } from '../../shared/spot';
 import { Component, computed, effect, inject, input, OnDestroy, output, signal } from '@angular/core';
@@ -32,7 +33,7 @@ import { payRef } from '../../shared/bank';
 import { worksOrderPdf } from '../../shared/works-order-pdf';
 @Component({
   selector: 'app-accounts',
-  imports: [FormsModule, IonList, IonItem, IonLabel, IonButton, IonInput, IonSelect, IonSelectOption, IonTextarea, SchedulesComponent, DemandsComponent, YearEndComponent, LedgerComponent, CommercialComponent, RouterLink],
+  imports: [FormsModule, IonList, IonItem, IonLabel, IonButton, IonInput, IonSelect, IonSelectOption, IonTextarea, SchedulesComponent, DemandsComponent, YearEndComponent, LedgerComponent, AgedComponent, CommercialComponent, RouterLink],
   template: `
   <div class="tiles">
     @for (t of tileList(); track t.k) {
@@ -119,10 +120,12 @@ import { worksOrderPdf } from '../../shared/works-order-pdf';
               <tbody>
                 @for (v of d.spent; track v.id) { <tr><td>{{ fmtDate(v.date) }}</td><td><b>{{ v.inv_no || 'Not given' }}</b></td><td>{{ v.supplier }}@if (v.description) { <div class="small muted">{{ v.description }}</div> }</td><td>@if (poOf(v.po_id); as p) { <b>{{ p.ref }}</b><div class="small muted">{{ p.scope }}</div> } @else { <span class="muted">None</span> }</td><td class="n">{{ money2(v.amount) }}@if (v.split) { <div class="small muted">part of {{ money2(v.whole) }}{{ v.sched ? ' · ' + v.sched : '' }}</div> }</td><td>{{ invLabel(v) }}</td></tr> }
                 @if (d.before > 0) { <tr class="muted"><td>Before the platform</td><td>Not itemised</td><td>Brought over from Blockman</td><td></td><td class="n">{{ money2(d.before) }}</td><td>In the opening figures</td></tr> }
+                @if (d.other) { <tr><td>Journals</td><td>See the Ledger</td><td>Accruals, prepayments and corrections by the accountant</td><td></td><td class="n">{{ money2(d.other) }}</td><td>Posted</td></tr> }
                 @if (!d.spent.length && d.before <= 0) { <tr><td colspan="6" class="muted">Nothing spent on this heading yet.</td></tr> }
               </tbody>
               <tfoot><tr><td colspan="4"><b>Spent {{ live() ? 'to date' : '' }}</b></td><td class="n"><b>{{ money2(d.h.actual) }}</b></td><td></td></tr></tfoot>
             </table></div>
+            @if (d.fromReserve.length) { <p class="small"><b>Paid from the reserve fund, so not counted here:</b> @for (v of d.fromReserve; track v.id; let last = $last) { {{ v.inv_no || 'no number' }} {{ v.supplier }} {{ money2(v.amount) }}{{ last ? '' : '; ' }} }</p> }
             @if (d.wait.length) { <p class="small"><b>Waiting for approval, not counted yet:</b> @for (v of d.wait; track v.id; let last = $last) { {{ v.inv_no || 'no number' }} {{ v.supplier }} {{ money2(v.amount) }}{{ last ? '' : '; ' }} }</p> }
             <ul class="facts">
               @if (live()) { <li>Committed on open orders: <b>{{ money(d.committed) }}</b>@for (p of d.openPo; track p.id) { · {{ p.ref }} {{ conName(p.contractor_id) }} {{ money(p.amount) }} }</li>
@@ -138,7 +141,7 @@ import { worksOrderPdf } from '../../shared/works-order-pdf';
     <p class="muted small">{{ live() ? 'This year updates as invoices are approved.' : 'Previous year: figures as closed in the accounts.' }} Tap a heading for its detail. Invoices and orders below are for the year chosen.</p>
   </div>
 
-  @if (live()) { <app-schedules [b]="b()" [units]="units()" [lines]="budget()" [schedules]="schedules()" [shares]="shares()" [yearEnd]="thisYear" (changed)="load()" /> <app-demands [b]="b()" [units]="units()" [bank]="bankAcc()" (changed)="load(); changed.emit()" /> <app-year-end [b]="b()" [lines]="budget()" [units]="units()" (changed)="load(); changed.emit()" /> <app-ledger [b]="b()" [units]="units()" (changed)="load(); changed.emit()" /> <app-commercial [b]="b()" [units]="units()" (changed)="load(); changed.emit()" /> }
+  @if (live()) { <app-schedules [b]="b()" [units]="units()" [lines]="budget()" [schedules]="schedules()" [shares]="shares()" [yearEnd]="thisYear" (changed)="load()" /> <app-demands [b]="b()" [units]="units()" [bank]="bankAcc()" (changed)="load(); changed.emit()" /> <app-aged [b]="b()" [units]="units()" [demands]="demands()" [invoices]="invoices()" (flat)="openFlat($event)" /> <app-year-end [b]="b()" [lines]="budget()" [units]="units()" (changed)="load(); changed.emit()" /> <app-ledger [b]="b()" [units]="units()" [lines]="budget()" [schedules]="schedules()" (changed)="load(); changed.emit()" /> <app-commercial [b]="b()" [units]="units()" (changed)="load(); changed.emit()" /> }
   @if (live()) {
     <div class="card-pad">
       <div class="row-head"><h2>Upload accounts</h2><div class="actions" style="margin:0"><ion-button size="small" fill="outline" (click)="excel()">Download to edit</ion-button><ion-button size="small" (click)="pick.click()">Upload Excel</ion-button></div></div>
@@ -414,12 +417,13 @@ export class AccountsComponent implements OnDestroy {
       const part = Math.round(P.reduce((n, p) => n + p.amount, 0) * 100) / 100, sched = [...new Set(P.map(p => p.schedule).filter(Boolean))].join(', ');
       return [{ ...v, amount: part, whole: +v.amount, sched, split: !!v.splits?.length }]; }), po = this.yPo().filter(p => p.heading === h.heading && (!sc || !p.schedule || p.schedule === sc.name || this.lineOf(p.heading, p.schedule)?.id === h.id));
     const committed = po.filter(p => p.status === 'Issued').reduce((s, p) => s + +p.amount, 0), wait = inv.filter(v => v.status === 'Awaiting approval');
-    const approved = inv.filter(v => v.status === 'Approved' || v.status === 'Paid').reduce((s, v) => s + +v.amount, 0);
     const start = new Date(addDays(this.year(), -365) + 'T00:00:00Z').getTime(), frac = Math.min(1, Math.max(1 / 365, (Date.now() - start) / (365 * 864e5)));
     const flats = this.units().length || this.b().units_count || 1;
-    const spent = inv.filter(v => v.status === 'Approved' || v.status === 'Paid').sort((a, z) => a.date.localeCompare(z.date));
-    return { h, s: sc, inv, po, spent, wait, openPo: po.filter(p => p.status === 'Issued'), committed, waiting: wait.reduce((s, v) => s + +v.amount, 0), waitN: wait.length, after: h.budget - h.actual - committed,
-      forecast: Math.round(h.actual / frac), perFlat: h.budget / flats, spentFlat: h.actual / flats, before: Math.round((h.actual - approved) * 100) / 100,
+    const done = inv.filter(v => v.status === 'Approved' || v.status === 'Paid'), fromReserve = done.filter(v => v.fund === 'RF');
+    const spent = done.filter(v => v.fund !== 'RF').sort((a, z) => a.date.localeCompare(z.date));
+    const approved = spent.reduce((s, v) => s + +v.amount, 0), c2 = (n: number) => Math.round(n * 100) / 100 || 0, before = h.brought == null ? c2(h.actual - approved) : c2(+h.brought), other = c2(h.actual - approved - before);
+    return { h, s: sc, inv, po, fromReserve, other, spent, wait, openPo: po.filter(p => p.status === 'Issued'), committed, waiting: wait.reduce((s, v) => s + +v.amount, 0), waitN: wait.length, after: h.budget - h.actual - committed,
+      forecast: Math.round(h.actual / frac), perFlat: h.budget / flats, spentFlat: h.actual / flats, before,
       prev: this.budget().filter(x => x.heading === h.heading && x.year_end < this.year()).sort((a, z) => z.year_end.localeCompare(a.year_end)).slice(0, 3) };
   });
   private off = this.api.onChange(t => { if (['invoices', 'purchase_orders', 'contractors', 'all'].includes(t)) this.load(); });

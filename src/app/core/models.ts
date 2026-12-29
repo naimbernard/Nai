@@ -7,7 +7,9 @@ export type Priority = (typeof PRIORITIES)[number];
 export interface Profile {
   id: string; org_id: string; full_name: string; short_name: string; role: Role; title: string | null;
   sees_all: boolean; away: boolean; building_id: string | null; unit_id: string | null;
-  cover_id?: string | null; active?: boolean; email?: string | null; phone?: string | null; prefs?: Prefs;
+  cover_id?: string | null; active?: boolean;
+  /** V21: accountant access (journals, accruals, closing a year), given by the CEO. */
+  finance?: 'accountant' | null; email?: string | null; phone?: string | null; prefs?: Prefs;
   /** V19: the building of an RMC account (resident management company), if this is one. */
   rmc?: string | null;
   /** V14.3: set for contractor accounts, the company they sign in for. */
@@ -35,7 +37,9 @@ export interface UnitDetails {
 }
 export interface BudgetLine { id: string; building_id: string; year_end: string; heading: string; budget: number; actual: number;
   /** V14.4: the schedule the line belongs to, its expense code, its group (Staff costs, Utilities…) and whether it is a reserve fund contribution. */
-  schedule_id?: string | null; code?: string | null; grp?: string | null; reserve?: boolean; }
+  schedule_id?: string | null; code?: string | null; grp?: string | null; reserve?: boolean;
+  /** V21: the part of actual with no invoice or journal here: brought over, or typed in with an accounts upload. */
+  brought?: number; }
 /** V14.4: a service charge schedule (Schedule 1 Estate, Schedule 2 Block A residential…). */
 export interface Schedule { id: string; building_id: string; no: number; name: string; }
 /** V14.4: a flat's percentage of one schedule. */
@@ -267,6 +271,10 @@ export const r2d = (n: number) => Math.round(n * 100) / 100;
 export interface YeSchedule { no: number; name: string; budget: number; reserve: number; actual: number; variance: number; }
 export interface YeFlat { unit_id: string; unit: string; code: string | null; leaseholder: string | null; use: 'Residential' | 'Commercial'; lines: DemandLine[]; amount: number; }
 export interface YearEndFigures { year_end: string; schedules: YeSchedule[]; flats: YeFlat[]; }
+/** V21: whether a year's accounts agree with the ledger. problems stop certifying and balancing. */
+export interface YearEndCheck { problems: string[]; notes: string[]; brought: number; invoices: number; journals: number; total: number; }
+/** Who may post journals, record accruals and close a year. */
+export const isFinanceLead = (p: Profile | null | undefined) => !!p && (['ceo', 'senior', 'admin'].includes(p.role) || (['kcm', 'staff'].includes(p.role) && p.finance === 'accountant'));
 export interface YearEndAccount { id: string; building_id: string; year_end: string; status: 'Certified' | 'Balancing issued'; accountant: string; certified_on: string; figures: YearEndFigures; certified_by: string | null; certified_at: string; issued_by: string | null; issued_at: string | null; }
 
 /** V15.3: a commercial unit's lease (shop, office), as Re-Leased keeps it. rent is a year, before VAT. */
@@ -286,7 +294,9 @@ export const ACCOUNTS: { code: string; name: string; type: AccType }[] = [
   { code: '1050', name: 'Payments received, not yet banked', type: 'Asset' },
   { code: '1060', name: 'Supplier payments, not yet on the statement', type: 'Asset' },
   { code: '1100', name: 'Leaseholder debtors', type: 'Asset' },
+  { code: '1150', name: 'Prepayments', type: 'Asset' },
   { code: '2000', name: 'Supplier creditors', type: 'Liability' },
+  { code: '2050', name: 'Accruals', type: 'Liability' },
   { code: '2200', name: 'VAT on rent', type: 'Liability' },
   { code: '2900', name: 'Bank lines to identify', type: 'Liability' },
   { code: '3000', name: 'Fund brought forward', type: 'Fund' },
@@ -304,7 +314,7 @@ export const accName = (c: string) => ACCOUNTS.find(a => a.code === c)?.name ?? 
 export const accType = (c: string): AccType => ACCOUNTS.find(a => a.code === c)?.type ?? 'Asset';
 /** Accounts a manual journal may use: never the bank or the leaseholder debtors. */
 export const JOURNAL_ACCOUNTS = ACCOUNTS.filter(a => !['1000', '1100'].includes(a.code));
-export interface LedgerLine { account: string; fund: Fund; unit_id: string | null; unit?: string | null; heading: string | null; amount: number; }
+export interface LedgerLine { account: string; fund: Fund; unit_id: string | null; unit?: string | null; heading: string | null; schedule?: string | null; amount: number; }
 export type LedgerSrc = 'opening' | 'balance' | 'demand' | 'invoice' | 'invoice_paid' | 'bank' | 'manual' | 'transfer' | 'journal' | 'close';
 export interface LedgerEntry { id: string; no: number; date: string; memo: string; src_type: LedgerSrc; src_id: string | null; reversal: boolean; by: string | null; at: string; lines: LedgerLine[]; }
 export interface TrialRow { account: string; fund: Fund; heading: string; opening: number; debit: number; credit: number; closing: number; }
