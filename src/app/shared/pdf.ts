@@ -1,7 +1,7 @@
 import { CO } from './company';
 /** JFM branded PDF downloads: charcoal header with a lime line, tables, page numbers, who downloaded it. Loaded only when needed. */
 export interface PdfSection { title?: string; head: string[]; body: (string | number)[][]; }
-export interface PdfLetter { to: string; address: string[]; date: string; subject: string; body: string; footer: string; }
+export interface PdfLetter { to: string; address: string[]; date: string; subject: string; body: string; footer: string; files?: string[]; }
 let last: any = null;
 /** For tests: the last PDF the app made. */
 export const lastPdf = () => last;
@@ -37,6 +37,7 @@ export async function lettersPdf(file: string, letters: PdfLetter[]) {
     y += 20; doc.setFontSize(11); doc.setFont('helvetica', 'bold'); doc.splitTextToSize(l.subject, 515).forEach((s: string) => { doc.text(s, 40, y); y += 15; });
     doc.setFont('helvetica', 'normal'); y += 6; doc.setFontSize(10.5);
     doc.splitTextToSize(l.body, 515).forEach((s: string) => { if (y > 790) { doc.addPage(); y = 60; } doc.text(s, 40, y); y += 14.5; });
+    if (l.files?.length) { y += 10; doc.setFontSize(9.5); doc.splitTextToSize('Enclosed: ' + l.files.join(', '), 515).forEach((s: string) => { if (y > 800) { doc.addPage(); y = 60; } doc.text(s, 40, y); y += 12.5; }); }
     doc.setFontSize(8); doc.setTextColor(120); doc.text(l.footer, 40, 820);
   });
   save(doc, file);

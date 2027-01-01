@@ -1,6 +1,6 @@
 // @ts-nocheck
 /* V17: the demo side of the contractor job flow, with the same rules as the database (migration 0026). */
-import { isStaff, vatText } from './models';
+import { isStaff, vatText, LIMIT } from './models';
 
 const day = (n) => { const d = new Date(Date.now() + n * 864e5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const fd = (d) => new Date(String(d).length <= 10 ? d + 'T12:00:00Z' : d).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -24,13 +24,34 @@ export const cx17 = {
     return [c, p];
   },
   cxStep(p, status, note, pct) { p.cx_updates ??= []; p.cx_updates.push({ at: new Date().toISOString(), by: this.cxWho(), status, note: String(note ?? '').trim().slice(0, 500), pct }); },
-  cxCommit(p, before) { this.log('purchase_orders', p, 'update', before, this.clone(p)); this.save('purchase_orders'); this.save('notifications'); return this.clone(p); },
+  cxCommit(p, before) { if (p.cx_offer?.status === 'Waiting' && before.cx_status !== p.cx_status) p.cx_offer.status = 'Withdrawn'; this.log('purchase_orders', p, 'update', before, this.clone(p)); this.save('purchase_orders'); this.save('notifications'); return this.clone(p); },
   cxProgress(id, status, note, pct) {
     const [c, p] = this.cxOpen(id), before = this.clone(p);
     if (!['Accepted', 'Scheduled', 'On site', 'In progress', 'Waiting for parts'].includes(status)) throw new Error('Choose a status.');
     p.cx_status = status; p.cx_pct = Math.max(0, Math.min(99, +pct || 0)); this.cxStep(p, status, note, p.cx_pct);
     this.cxTell(p, `${c.name} ${status === 'Accepted' ? 'accepted' : 'updated'} works order ${p.ref}${status === 'Accepted' ? '' : ': ' + status}${note && note !== 'Job accepted' ? ' · ' + String(note).trim().slice(0, 80) : ''}`);
     return this.cxCommit(p, before);
+  },
+  cxOffer(id, f) {
+    const [c, p] = this.cxOpen(id), before = this.clone(p), note = String(f.note ?? '').trim(), tot = lineTotal(f.lines) ?? Math.round(+f.amount * 100) / 100;
+    if (!['New', 'Accepted', 'Scheduled'].includes(p.cx_status ?? 'New')) throw new Error('This job has started. Message JFM about the price instead.');
+    if (!(tot > 0)) throw new Error('Enter your price.'); if (tot === +p.amount) throw new Error('That is the same as the order. Accept the job instead.'); if (note.length < 3) throw new Error('Add a comment saying why, so JFM can decide.');
+    const again = p.cx_offer?.status === 'Waiting'; p.cx_offer = { amount: tot, lines: f.lines ?? [], note: note.slice(0, 500), at: new Date().toISOString(), by: this.cxWho(), was: +p.amount, status: 'Waiting' };
+    this.cxStep(p, 'New price sent', `${gbp(tot)} + VAT instead of ${gbp(p.amount)}: ${note}`, p.cx_pct ?? 0);
+    this.cxTell(p, `${c.name} ${again ? 'changed their price for' : 'sent back a price for'} works order ${p.ref}: ${gbp(tot)} + VAT instead of ${gbp(p.amount)}. "${note.slice(0, 120)}"`, false, `/buildings/${p.building_id}?tab=accounts&spot=${p.id}`);
+    return this.cxCommit(p, before);
+  },
+  offerReply(id, ok, msg) {
+    const p = (this.s.purchase_orders ?? []).find(x => x.id === id); if (!p) throw new Error('Works order not found.'); this.qStaff(p.building_id); const f = p.cx_offer, m = String(msg ?? '').trim(), before = this.clone(p), now = new Date().toISOString();
+    if (p.status !== 'Issued' || f?.status !== 'Waiting') throw new Error('There is no price waiting for an answer on this order.');
+    const b = this.s.buildings.find(x => x.id === p.building_id), c = this.s.contractors.find(x => x.id === p.contractor_id), me = this.me, step = (status, note) => (p.cx_updates ??= []).push({ at: now, by: `${me.short_name} (JFM)`, status, note });
+    if (!ok) { if (m.length < 3) throw new Error('Say why, so the contractor knows.'); Object.assign(f, { status: 'Declined', reply: m, replied_at: now, replied_by: me.short_name }); p.cx_nudged_at = null; step('Price not agreed', m);
+      this.cxTellCon(p.contractor_id, `JFM cannot agree ${gbp(f.amount)} for works order ${p.ref} at ${b?.name}: ${m.slice(0, 160)}. Accept it at ${gbp(p.amount)}, send another price, or decline.`, true); return this.cxCommit(p, before); }
+    if (f.amount > p.amount && f.amount > LIMIT && !['ceo', 'senior', 'admin'].includes(me.role)) { f.asked_by = me.short_name;
+      this.s.people.filter(x => ['ceo', 'senior'].includes(x.role)).forEach(x => this.s.notifications.unshift({ id: this.id('nt'), to_id: x.id, body: `${me.short_name} needs approval for a new price on works order ${p.ref}: ${c?.name} at ${b?.name}, ${gbp(f.amount)} + VAT instead of ${gbp(p.amount)}.`, urgent: false, link: `/buildings/${p.building_id}?tab=accounts&spot=${p.id}`, task_id: null, created_at: now, read_at: null })); this.cxCommit(p, before); return { waiting: true }; }
+    p.lines = f.lines?.length ? f.lines : [{ d: p.lines?.length === 1 ? p.lines[0].d : p.scope.slice(0, 200), qty: 1, price: f.amount }]; p.amount = f.amount; if ((p.cx_status ?? 'New') === 'New') p.cx_status = 'Accepted'; p.decided_by = me.id; p.decided_at = now;
+    Object.assign(f, { status: 'Agreed', reply: m || null, replied_at: now, replied_by: me.short_name }); step('Price agreed', `${gbp(f.amount)} + VAT${m ? '. ' + m : ''}`);
+    this.cxTellCon(p.contractor_id, `Price agreed: works order ${p.ref} at ${b?.name} is now ${gbp(f.amount)} + VAT. Book the visit next.`); return this.cxCommit(p, before);
   },
   cxDecline(id, why) {
     const [c, p] = this.cxOpen(id), before = this.clone(p), w = String(why ?? '').trim();
@@ -96,13 +117,13 @@ export const cx17 = {
     const n = this.s.contractors.find(x => x.id === cid), o = this.s.contractors.find(x => x.id === p.contractor_id); if (!n) throw new Error('Contractor not found.');
     if (n.insurance_expiry && n.insurance_expiry < day(0)) throw new Error(`${n.name}'s insurance expired on ${fd(n.insurance_expiry)}. Update it before sending them work.`);
     const before = this.clone(p);
-    Object.assign(p, { contractor_id: cid, cx_sent: null, cx_status: null, cx_pct: null, cx_declined: null, cx_declined_at: null, cx_visit: null, cx_visit_note: null, cx_photos: [], cx_signoff: null, cx_nudged_at: null });
+    Object.assign(p, { contractor_id: cid, cx_sent: null, cx_status: null, cx_pct: null, cx_declined: null, cx_declined_at: null, cx_visit: null, cx_visit_note: null, cx_photos: [], cx_signoff: null, cx_nudged_at: null, cx_offer: null });
     p.cx_updates = [...(p.cx_updates ?? []), { at: new Date().toISOString(), by: `${this.me.short_name} (JFM)`, status: 'Reassigned', note: `Sent to ${n.name} instead of ${o?.name ?? 'the first contractor'}` }];
     this.log('purchase_orders', p, 'update', before, this.clone(p)); this.save('purchase_orders'); this.save('notifications'); return this.clone(p);
   },
   cxChecks() {
     let n = 0; const now = Date.now();
-    for (const p of this.s.purchase_orders ?? []) if (p.status === 'Issued' && p.cx_status === 'New' && p.cx_sent && Date.parse(p.cx_sent) < now - 24 * 36e5 && !p.cx_nudged_at) {
+    for (const p of this.s.purchase_orders ?? []) if (p.status === 'Issued' && p.cx_status === 'New' && p.cx_offer?.status !== 'Waiting' && p.cx_sent && Date.parse(p.cx_sent) < now - 24 * 36e5 && !p.cx_nudged_at) {
       const b = this.s.buildings.find(x => x.id === p.building_id), c = this.s.contractors.find(x => x.id === p.contractor_id);
       this.cxTellCon(p.contractor_id, `Reminder: works order ${p.ref} at ${b?.name ?? 'a building'} is waiting for you to accept or decline.`, true);
       this.cxTell(p, `${c?.name ?? 'The contractor'} has not accepted works order ${p.ref} after 24 hours. Chase them or send it to someone else.`); p.cx_nudged_at = new Date().toISOString(); n++;
@@ -179,6 +200,7 @@ export const quotes17 = {
   quoteList(b) {
     if (!isStaff(this.me) || this.me.role === 'contractor') return [];
     return this.clone((this.s.quote_requests ?? []).filter(r => r.building_id === b).map(r => ({ ...r, by: this.s.people.find(p => p.id === r.created_by)?.short_name ?? null, po_ref: (this.s.purchase_orders ?? []).find(p => p.id === r.po_id)?.ref ?? null,
+      old: (k => k && { service: k.service, who: this.s.contractors.find(c => c.id === k.contractor_id)?.name, contractor_id: k.contractor_id, end_date: k.end_date, annual_value: k.annual_value, notice_days: k.notice_days })((this.s.contracts ?? []).find(k => k.id === r.contract_id)) ?? null, chosen_by_name: this.s.people.find(p => p.id === r.chosen_by)?.short_name ?? null,
       quotes: (this.s.quotes ?? []).filter(q => q.request_id === r.id).map(q => { const c = this.s.contractors.find(x => x.id === q.contractor_id); return { ...q, file_data: undefined, contractor: c?.name, trade: c?.trade, insurance_expiry: c?.insurance_expiry }; })
         .sort((a, z) => (a.amount ?? 1e12) - (z.amount ?? 1e12) || String(a.contractor).localeCompare(String(z.contractor))) })));
   },
@@ -191,7 +213,7 @@ export const quotes17 = {
     const c = this.s.contractors.find(x => x.id === q.contractor_id), b = this.s.buildings.find(x => x.id === r.building_id), limit = 5000, now = new Date().toISOString();
     this.s.purchase_orders ??= []; this.s.po_no = Math.max(this.s.po_no ?? 23600, ...this.s.purchase_orders.map(p => +p.ref || 0)) + 1;
     const lines = q.lines?.length ? q.lines : [{ d: r.title, qty: 1, price: q.amount }], issued = q.amount <= limit;
-    const p = { id: this.id('po'), building_id: r.building_id, ref: String(this.s.po_no), lines, quote_ref: r.ref, invoice_to: null, task_id: r.task_id, contractor_id: q.contractor_id, scope: `${r.title}: ${r.scope}`.slice(0, 500), schedule: r.schedule, heading: r.heading, amount: q.amount, needed_by: r.needed_by,
+    const p = { id: this.id('po'), building_id: r.building_id, ref: String(this.s.po_no), lines, quote_ref: r.ref, invoice_to: this.s.clients?.find(x => x.id === b?.client_id)?.name ?? b?.name ?? null, task_id: r.task_id, contractor_id: q.contractor_id, scope: `${r.title}: ${r.scope}`.slice(0, 500), schedule: r.schedule, heading: r.heading, amount: q.amount, needed_by: r.needed_by,
       status: issued ? 'Issued' : 'Awaiting approval', raised_by: this.me.id, decided_by: issued ? this.me.id : null, decided_at: issued ? now : null, reason: null, created_at: now, cx_sent: issued ? now : null, cx_status: issued ? 'New' : null, cx_pct: null, cx_updates: issued ? [{ at: now, by: 'JFM', status: 'New', note: `Works order issued to you from your quote ${r.ref}` }] : [], cx_photos: [] };
     /* V19.5: every accepted quote has a work, which moves on as when a works order is raised by hand. */
     let t = r.task_id ? this.s.tasks.find(x => x.id === r.task_id) : null, made = false;
@@ -218,7 +240,7 @@ export const quotes17 = {
   cxQuotes() {
     const c = this.cxMe();
     return this.clone((this.s.quotes ?? []).filter(q => q.contractor_id === c.id).map(q => { const r = this.s.quote_requests.find(x => x.id === q.request_id), b = this.s.buildings.find(x => x.id === r.building_id);
-      return { ...q, file_data: undefined, ref: r.ref, title: r.title, scope: r.scope, due_by: r.due_by, needed_by: r.needed_by, req_status: r.status, b_name: b?.name, b_addr: b?.site?.address ?? b?.address ?? '', by: this.s.people.find(p => p.id === r.created_by)?.full_name }; })
+      return { ...q, file_data: undefined, ref: r.ref, title: r.title, scope: r.scope, due_by: r.due_by, needed_by: r.needed_by, req_status: r.status, kind: r.kind ?? 'Job', terms: r.terms ?? null, b_name: b?.name, b_addr: b?.site?.address ?? b?.address ?? '', by: this.s.people.find(p => p.id === r.created_by)?.full_name }; })
       .sort((a, z) => String(z.invited_at).localeCompare(String(a.invited_at))));
   },
   async cxQuoteSubmit(qid, f) {
@@ -232,7 +254,7 @@ export const quotes17 = {
     const data = f.file && f.file.size <= 700e3 ? await new Promise(res => { const x = new FileReader(); x.onload = () => res(x.result); x.onerror = () => res(null); x.readAsDataURL(f.file); }) : null;
     Object.assign(q, { status: 'Submitted', amount: tot, lines: f.lines ?? [], note: String(f.note ?? '').trim() || null, valid_until: f.valid_until || null, start_by: f.start_by || null, duration: String(f.takes ?? '').trim().slice(0, 60) || null, reason: null, submitted_at: new Date().toISOString() });
     if (f.file) Object.assign(q, { file_name: f.file.name, file_path: `${c.id}/quotes/${Date.now()}`, file_data: data });
-    this.cxTell({ building_id: r.building_id, raised_by: r.created_by }, `${c.name} ${again ? 'sent a new' : 'sent'} a quote for ${r.title} (${r.ref}): ${gbp(tot)} + VAT${f.start_by ? ', can start ' + fd(f.start_by) : ''}${String(f.takes ?? '').trim() ? ', takes ' + String(f.takes).trim() : ''}`, false, `/buildings/${r.building_id}`);
+    this.cxTell({ building_id: r.building_id, raised_by: r.created_by }, `${c.name} ${again ? 'sent an updated' : 'sent a'} quote for ${r.title} (${r.ref}): ${gbp(tot)} + VAT${r.kind === 'Contract' ? ' a year' : ''}${f.start_by ? ', can start ' + fd(f.start_by) : ''}${String(f.takes ?? '').trim() ? ', takes ' + String(f.takes).trim() : ''}${String(f.note ?? '').trim() ? '. "' + String(f.note).trim().slice(0, 120) + '"' : ''}`, false, `/buildings/${r.building_id}`);
     this.save('quotes'); this.save('notifications'); return this.clone({ ...q, file_data: undefined });
   },
   cxQuoteVisit(qid, at, note) {

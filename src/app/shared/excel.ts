@@ -1,6 +1,6 @@
 import { CO } from './company';
 /** JFM styled Excel downloads: charcoal title bar, lime headings, striped rows, money in pounds, statuses in colour. Loaded only when needed. */
-export interface XSheet { name: string; title: string; head: string[]; rows: (string | number | null)[][]; money?: number[]; total?: boolean; }
+export interface XSheet { name: string; title: string; head: string[]; rows: (string | number | null)[][]; money?: number[]; pct?: number[]; total?: boolean; }
 const GOOD = /^(OK|Paid|Approved|Issued|Valid|In date|Under budget|Surplus|Live|Live, rolling|In force|Resolved)$/, BAD = /^(Issue|Overdue|Missing|Rejected|Over budget|Deficit|Expired|Lapsed|No policy)$/, WARN = /^(Due soon|Awaiting approval|Approved, not paid|Expiring soon|Give notice|Renewal due|Ends within 30 days|Received)$/;
 let last: any = null;
 export const lastExcel = () => last;
@@ -20,6 +20,7 @@ export async function styledExcel(file: string, by: string, sheets: XSheet[], me
       r.forEach((v, i) => {
         const c = row.getCell(i + 1); c.value = v as any;
         if (sh.money?.includes(i) && typeof v === 'number') c.numFmt = '"£"#,##0.00;[Red]-"£"#,##0.00';
+        if (sh.pct?.includes(i) && typeof v === 'number') c.numFmt = '0.00##"%"';
         if (k % 2) c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF4F7EC' } };
         const sv = String(v ?? ''); if (GOOD.test(sv)) c.font = { color: { argb: 'FF17603A' }, bold: true }; else if (BAD.test(sv)) c.font = { color: { argb: 'FFB41414' }, bold: true }; else if (WARN.test(sv)) c.font = { color: { argb: 'FFAA6400' }, bold: true };
         c.border = { bottom: { style: 'hair', color: { argb: 'FFDDDDDD' } } };
@@ -27,6 +28,7 @@ export async function styledExcel(file: string, by: string, sheets: XSheet[], me
     });
     if (sh.total && sh.rows.length) {
       const row = ws.getRow(5 + sh.rows.length); row.getCell(1).value = 'Total'; row.font = { bold: true };
+      sh.pct?.forEach(i => { const col = ws.getColumn(i + 1).letter, c = row.getCell(i + 1); c.value = { formula: `ROUND(SUM(${col}5:${col}${4 + sh.rows.length}),4)` }; c.numFmt = '0.00##"%"'; c.border = { top: { style: 'thin' } }; });
       sh.money?.forEach(i => { const col = ws.getColumn(i + 1).letter; const c = row.getCell(i + 1); c.value = { formula: `SUM(${col}5:${col}${4 + sh.rows.length})` }; c.numFmt = '"£"#,##0.00;[Red]-"£"#,##0.00'; c.border = { top: { style: 'thin' } }; });
     }
     sh.head.forEach((h, i) => { const w = Math.max(h.length, ...sh.rows.map(r => String(r[i] ?? '').length)); ws.getColumn(i + 1).width = Math.min(50, Math.max(10, w + 2)); });

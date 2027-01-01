@@ -1,6 +1,9 @@
+import { arrival, linkParam } from '../../shared/goto';
+import { Alerts } from '../../shared/alerts';
+import { isApple, thisDevice } from '../../shared/device';
 import { CO } from '../../shared/company';
 import { TopComponent } from '../../shared/top.component';
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, inject, OnInit, signal, effect } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { IonButton, IonButtons, IonContent, IonHeader, IonInput, IonMenuButton, IonSegment, IonSegmentButton, IonLabel, IonSelect, IonSelectOption, IonTitle, IonToggle, IonToolbar } from '@ionic/angular';
 import { DataApi } from '../../core/api';
@@ -37,8 +40,8 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
           <h3 class="sethead"><span class="seticon" [style.--ic]="cur()!.color" [innerHTML]="icon(cur()!.icon)"></span>{{ cur()!.title }}</h3>
           @switch (sec()) {
             @case ('app') {
-              <p class="setgroup">PHONE APP</p>
-              <p class="small">@if (native) { You are using the {{ co.short }} app. } @else if (installed) { {{ co.short }} is installed on this device. } @else { Install {{ co.short }} like an app: on iPhone, tap Share then Add to Home Screen. On Android or a computer, use Install app in the browser menu. }</p>
+              <p class="setgroup">THE APP ON THIS {{ dev.toUpperCase() }}</p>
+              <p class="small">@if (native) { You are using the {{ co.short }} app. } @else if (installed) { {{ co.short }} is installed on this {{ dev }}. } @else { Install {{ co.short }} like an app: {{ apple ? 'tap Share, then Add to Home Screen.' : dev === 'computer' ? 'use the install button in the address bar, or Install in the browser menu.' : 'open the browser menu and tap Install app or Add to Home screen.' }} }</p>
               @if (canInstall()) { <ion-button size="small" (click)="install()">Install now</ion-button> }
               <p class="setgroup">ALERTS</p>
               <app-alerts />
@@ -132,7 +135,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
     .lbl select, .lbl input { font: inherit; font-size: 14px; color: var(--ink); background: var(--surface); padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; }`],
 })
 export class SettingsPage implements OnInit {
-  readonly co = CO;
+  readonly co = CO; readonly dev = thisDevice(); readonly apple = isApple(); readonly alerts = inject(Alerts);
   private api = inject(DataApi);
   private ui = inject(Ui);
   readonly session = inject(Session);
@@ -163,6 +166,7 @@ export class SettingsPage implements OnInit {
   readonly canInstall = signal(!!(window as any).__jfmInstall);
   async install() { const e = (window as any).__jfmInstall; if (!e) return; e.prompt(); await e.userChoice; (window as any).__jfmInstall = null; this.canInstall.set(false); }
   private route = inject(ActivatedRoute);
+  private readonly _arrive = effect(() => { const a = arrival(), k = a.url.startsWith('/settings') ? linkParam('sec', a.url) : null; if (k) this.sec.set(k); });
   async ngOnInit() { this.loadPrivacy(); this.route.queryParamMap.subscribe(q => { const k = q.get('sec'); if (k) this.sec.set(k); }); if (this.staff()) this.api.demandSettings().then(d => { this.dset.set(d); this.summary = d.summary ?? ''; this.grNotes = d.gr_notes ?? ''; }).catch(() => null); this.people.set(await this.api.people()); this.phone = this.me()?.phone ?? ''; }
   private async save(patch: Partial<Profile>, done?: string) { const r = await this.ui.run(() => this.api.updateProfile(this.me()!.id, patch), done); if (r) { this.session.me.set(r); applyPrefs(r.prefs); } }
   set(x: Prefs) { this.save({ prefs: { ...this.p(), ...x } }); }
@@ -178,7 +182,7 @@ export class SettingsPage implements OnInit {
   /** The list as on V13, each with a one line summary. */
   readonly sections = computed(() => {
     const p = this.p(), me = this.me(), L = [
-      { key: 'app', title: 'Phone app and alerts', icon: 'bell', color: '#4f7312', sum: (this.installed || this.native ? 'Installed' : 'Not installed') + ' · Alerts ' + (p.phoneAlerts ? 'on' : 'off') },
+      { key: 'app', title: 'App and alerts', icon: 'bell', color: '#4f7312', sum: (this.installed || this.native ? 'Installed' : 'Not installed') + ' · Alerts on this ' + this.dev + ' ' + (this.alerts.state() === 'on' ? 'on' : 'off') },
       ...(this.staff() ? [{ key: 'away', title: 'Away and cover', icon: 'away', color: '#4f7312', sum: me?.away ? 'Away' + (me.cover_id ? ', cover ' + (this.people().find(x => x.id === me.cover_id)?.short_name ?? '') : '') : 'Not set' },
         { key: 'outlook', title: 'Outlook', icon: 'mail', color: '#0f6cbd', sum: this.olOn() ? 'Connected, read only' : 'Not connected' }] : []),
       { key: 'notifications', title: 'Notifications', icon: 'bell', color: '#e5484d', sum: 'Pop-ups ' + (p.fx === false ? 'off' : 'on') },

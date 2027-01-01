@@ -39,7 +39,7 @@ export class Decisions {
     }
     const r = await this.ui.run(() => this.api.update<Invoice>('invoices', v.id, { status: yes ? 'Approved' : 'Rejected', reason }), yes ? 'Approved and added to spent to date' : 'Rejected');
     if (r && v.requested_by && v.requested_by !== this.session.me()?.id)
-      await this.api.notify(v.requested_by, `${this.session.label()} ${yes ? 'approved' : 'rejected'} ${m2(+v.amount)} from ${v.supplier}${b ? ' at ' + b.name : ''}${reason ? ': ' + reason : ''}`).catch(() => undefined);
+      await this.api.notify(v.requested_by, `${this.session.label()} ${yes ? 'approved' : 'rejected'} ${m2(+v.amount)} from ${v.supplier}${b ? ' at ' + b.name : ''}${reason ? ': ' + reason : ''}`, null, false, `/buildings/${v.building_id}?tab=accounts&spot=${v.id}`).catch(() => undefined);
     return !!r;
   }
 

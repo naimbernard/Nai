@@ -221,7 +221,7 @@ export class InvoiceEditComponent implements OnInit {
       const me = this.session.me()?.id, tell = new Set<string>();
       if (saved.approver_id && saved.approver_id !== me) tell.add(saved.approver_id);
       if (v?.requested_by && v.requested_by !== me) tell.add(v.requested_by);
-      for (const id of tell) await this.api.notify(id, v ? `${this.session.label()} amended invoice ${invNo} from ${supplier} at ${b.name}: ${String(f.note).trim()}` : `${this.session.label()} sent you ${m2(amount)} from ${supplier} at ${b.name} to approve`).catch(() => undefined);
+      for (const id of tell) await this.api.notify(id, v ? `${this.session.label()} amended invoice ${invNo} from ${supplier} at ${b.name}: ${String(f.note).trim()}` : `${this.session.label()} sent you ${m2(amount)} from ${supplier} at ${b.name} to approve`, null, false, '/approvals?spot=' + saved.id).catch(() => undefined);
       this.close(saved);
     } finally { this.busy.set(false); }
   }

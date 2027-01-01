@@ -1,5 +1,6 @@
+import { arrival, linkParam } from '../../shared/goto';
 import { CO, limitText } from '../../shared/company';
-import { Component, computed, effect, inject, input, OnDestroy, output, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, OnDestroy, output, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { IonButton, IonInput } from '@ionic/angular';
 import { DataApi } from '../../core/api';
@@ -47,7 +48,7 @@ const sc = (s: string) => s.replace(/(\d{2})(?=\d)/g, '$1-');
     }
     @if (runs().length) { <h3>Payment runs</h3> }
     @for (p of shown(); track p.id) {
-      <div class="run">
+      <div class="run" [attr.data-spot]="p.id">
         <div class="row-head"><div><b>{{ p.ref }}</b> · {{ gbp(+p.total) }} · {{ p.items.length }} invoice{{ p.items.length === 1 ? '' : 's' }} · {{ p.status === 'Paid' ? 'paid ' + fmtDate(p.paid_on!) : 'pay on ' + fmtDate(p.pay_on) }}</div><span [class]="'pill ' + tone(p)">{{ p.status }}</span></div>
         <p class="small muted">Made by {{ who(p.created_by) }}@if (p.decided_by) { · {{ p.status === 'Rejected' ? 'rejected' : 'approved' }} by {{ who(p.decided_by) }} }@if (p.reason) { · {{ p.reason }} }</p>
         <details><summary>Who is paid</summary><table>@for (i of p.items; track i.invoice_id) { <tr><td>{{ i.supplier }}</td><td>{{ i.inv_no }}</td><td>{{ sc(i.sort_code) }} {{ i.account_no }}</td><td class="n">{{ gbp(+i.amount) }}</td></tr> }</table></details>
@@ -85,7 +86,8 @@ export class PaymentRunsComponent implements OnDestroy {
   readonly due = computed(() => this.invoices().filter(v => v.status === 'Approved' && !this.inRun().has(v.id)).sort((a, z) => a.date.localeCompare(z.date)));
   readonly pickedSum = computed(() => r2(this.due().filter(v => this.picked().has(v.id)).reduce((n, v) => n + +v.amount, 0)));
   private off = this.api.onChange(t => { if (['payment_runs', 'contractors', 'invoices', 'all'].includes(t)) this.load(); });
-  constructor() { effect(() => { this.b().id; this.picked.set(new Set()); this.load(); }); }
+  constructor() { effect(() => { arrival(); const s = linkParam('spot'), i = this.runs().findIndex(r => r.id === s); if (i >= untracked(() => this.more())) this.more.set(i + 1); });
+    effect(() => { this.b().id; this.picked.set(new Set()); this.load(); }); }
   ngOnDestroy() { this.off(); }
   async load() { if (!this.session.finance() && !this.session.auditor()) return; const [r, k] = await Promise.all([this.api.paymentRuns(this.b().id).catch(() => []), this.api.contractorBank().catch(() => [])]); this.runs.set(r); this.banks.set(k); }
   sum(L: Invoice[]) { return r2(L.reduce((n, v) => n + +v.amount, 0)); }

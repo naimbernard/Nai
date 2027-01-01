@@ -12,7 +12,8 @@ import { Session } from '../core/session';
 import { Assigner } from './assign';
 import { when } from './format';
 import { openTask } from './open-task';
-import { spotlight } from './spot';
+import { openLink } from './goto';
+import { Ui } from './ui';
 import { alertNow } from './native';
 import { buzz, chime } from './feel';
 
@@ -41,7 +42,7 @@ import { buzz, chime } from './feel';
       </div>
     }
     @for (n of popNotes(); track n.id) {
-      <div class="pop" [class.red]="n.urgent" role="status"><p>{{ n.body }}</p><div class="row">@if (n.link) { <ion-button size="small" (click)="go(n)">Do it now</ion-button> } @else if (n.task_id) { <ion-button size="small" fill="outline" (click)="go(n)">Open</ion-button> }<ion-button size="small" fill="clear" (click)="dismiss(n)">{{ n.link ? 'Later' : 'OK' }}</ion-button></div></div>
+      <div class="pop" [class.red]="n.urgent" role="status"><p>{{ n.body }}</p><div class="row">@if (n.link) { <ion-button size="small" (click)="go(n)">{{ todo(n) ? 'Do it now' : 'Open' }}</ion-button> } @else if (n.task_id) { <ion-button size="small" fill="outline" (click)="go(n)">Open</ion-button> }<ion-button size="small" fill="clear" (click)="dismiss(n)">{{ n.link ? 'Later' : 'OK' }}</ion-button></div></div>
     }
   </div>`,
   styles: [`.bell { position: fixed; top: 14px; right: 16px; z-index: 1000; width: 46px; height: 46px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-size: 22px; display: grid; place-items: center; cursor: pointer; box-shadow: 0 4px 14px rgba(20,22,24,.16); }
@@ -63,7 +64,7 @@ export class BellComponent implements OnInit, OnDestroy {
   private api = inject(DataApi); private router = inject(Router);
   private session = inject(Session);
   private asg = inject(Assigner);
-  private modal = inject(ModalController);
+  private modal = inject(ModalController); private ui = inject(Ui);
   readonly when = when; readonly reasons = DECLINE_REASONS;
   readonly notes = signal<Notice[]>([]); readonly mine = signal<Task[]>([]); readonly people = signal<Profile[]>([]);
   readonly open = signal(false); readonly dismissed = signal<string[]>([]); private shownAt = Date.now();
@@ -89,7 +90,9 @@ export class BellComponent implements OnInit, OnDestroy {
   name(id?: string | null) { const p = this.people().find(x => x.id === id); return p ? `${p.short_name} (${p.title})` : 'A colleague'; }
   toggle() { this.open.set(!this.open()); }
   async readAll() { await this.api.markRead(this.unread().map(n => n.id)); this.load(); }
-  async dismiss(n: Notice) { this.dismissed.set([...this.dismissed(), n.id]); if (n.link) return; await this.api.markRead([n.id]); this.load(); } // a set up reminder comes back next time until it is done
+  async dismiss(n: Notice) { this.dismissed.set([...this.dismissed(), n.id]); if (this.todo(n)) return; await this.api.markRead([n.id]); this.load(); } // a set up reminder comes back next time until it is done
+  /** A set up reminder: it stays until the job is done. */
+  todo(n: Notice) { return /^\/settings|spot=forms/.test(n.link ?? ''); }
   async go(n: Notice) {
     this.open.set(false);
     if (n.link) {
@@ -97,12 +100,12 @@ export class BellComponent implements OnInit, OnDestroy {
       this.dismissed.set([...this.dismissed(), n.id]);
       let link = n.link; if (/^\/buildings\/[^?]+$/.test(link) && /\(Q\d+\)/.test(n.body)) link += '?tab=quotes';
       if (!link.startsWith('/settings')) { await this.api.markRead([n.id]).catch(() => 0); this.load(); }
-      await this.router.navigateByUrl(link);
-      const spot = new URL(link, location.origin).searchParams.get('spot'); if (spot) spotlight(spot);
+      await openLink(this.router, link);
       return;
     }
     await this.api.markRead([n.id]);
-    if (n.task_id) { const t = (await this.api.tasks({})).find(x => x.id === n.task_id) ?? this.mine().find(x => x.id === n.task_id); if (t) openTask(this.modal, t, this.people()); }
+    if (n.task_id) { const t = (await this.api.tasks({})).find(x => x.id === n.task_id) ?? this.mine().find(x => x.id === n.task_id); if (t) openTask(this.modal, t, this.people()); else this.ui.say('This work has been deleted, or it is no longer one of yours.'); }
+    else this.ui.say('There is nothing to open for this one.');
     this.load();
   }
   openT(t: Task) { openTask(this.modal, t, this.people()); }

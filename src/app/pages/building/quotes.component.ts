@@ -1,3 +1,4 @@
+import { arrival } from '../../shared/goto';
 import { concerns, serial } from '../../shared/fresh';
 import { Component, computed, effect, inject, input, OnDestroy, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -6,6 +7,10 @@ import { DataApi } from '../../core/api';
 import { Building, Contractor, SCHEDULES, Task } from '../../core/models';
 import { fmtDate, today } from '../../shared/format';
 import { Ui } from '../../shared/ui';
+import { Session } from '../../core/session';
+import { LIMIT } from '../../core/models';
+import { monthsText } from '../../shared/contract-services';
+import { ContractQuoteFormComponent, ContractSeed } from './contract-quote-form.component';
 
 const gbp = (n: number) => new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' }).format(+n || 0);
 const plus = (n: number) => { const d = new Date(Date.now() + n * 864e5); return d.toISOString().slice(0, 10); };
@@ -15,13 +20,24 @@ interface Draft { title: string; scope: string; heading: string; schedule: strin
  * order is raised from it. The others are told politely. Contractors answer in their portal. */
 @Component({
   selector: 'app-quotes',
-  imports: [FormsModule, IonButton, IonCheckbox, IonInput, IonSelect, IonSelectOption, IonTextarea],
+  imports: [ContractQuoteFormComponent, FormsModule, IonButton, IonCheckbox, IonInput, IonSelect, IonSelectOption, IonTextarea],
   template: `
   <div class="card-pad">
     <div class="row-head"><h2>Quote requests</h2><div class="actions" style="margin:0">
       @if (open().length) { <span class="pill">{{ open().length }} open</span> }
-      <ion-button size="small" fill="outline" (click)="toggle()">{{ f() ? 'Cancel' : 'Ask for quotes' }}</ion-button></div></div>
-    <p class="small muted">Ask contractors to price a job. Their quotes arrive here side by side, cheapest first. Accept one and the works order is raised from it; the others are thanked and told.</p>
+      @if (f() || cf()) { <ion-button size="small" fill="outline" (click)="f.set(null); cf.set(null)">Cancel</ion-button> }
+      @else { <ion-button size="small" fill="outline" (click)="toggle()">For a job</ion-button><ion-button size="small" (click)="cf.set({})">For a contract</ion-button> }</div></div>
+    <p class="small muted">Ask contractors to price a one off job, or a contract by the year such as cleaning or lift maintenance. Their quotes arrive here side by side, cheapest first. Accepting one raises the works order or sets up the contract, and the others are thanked and told.</p>
+
+    @for (a of asks(); track a.id) {
+      <div class="ask" [attr.data-spot]="a.id">
+        <div><b>{{ a.contractor }}</b> {{ a.price ? 'offers to renew' : 'would like to quote for' }} <b>{{ a.service }}</b>@if (a.price) { at <b>{{ gbp(a.price) }} + VAT a year</b> }
+          <p class="small muted">{{ a.trade }}{{ a.now_value != null ? ' · ' + gbp(a.now_value) + ' a year now' : '' }}{{ a.end_date ? ' · ends ' + fmtDate(a.end_date) : '' }} · asked {{ fmtDate(a.created_at.slice(0, 10)) }}{{ expired(a) ? ' · insurance expired' : '' }}</p>
+          @if (a.note) { <p class="small">"{{ a.note }}"</p> }</div>
+        <div class="actions" style="margin:0"><ion-button size="small" (click)="f.set(null); cf.set({ ask: a })">{{ a.price ? 'Consider it' : 'Ask for a price' }}</ion-button><ion-button size="small" fill="clear" (click)="noAsk(a)">Not now</ion-button></div>
+      </div>
+    }
+    @if (cf(); as s) { <app-contract-quote-form [b]="b()" [heads]="heads()" [cons]="cons()" [seed]="s" (sent)="cf.set(null); load()" (closed)="cf.set(null)" /> }
 
     @if (f(); as d) {
       <div class="card-pad qform">
@@ -45,19 +61,26 @@ interface Draft { title: string; scope: string; heading: string; schedule: strin
       </div>
     }
 
+    @if (list().length > 1) {
+      <div class="qbar"><div class="chips">@for (x of shows(); track x.k) { <button class="chip" [class.on]="show() === x.k" (click)="show.set(x.k)">{{ x.t }} ({{ x.n }})</button> }</div>
+        <div class="chips"><span class="small muted">Sort</span><button class="chip" [class.on]="sort() === 'due'" (click)="sort.set('due')">Due date</button><button class="chip" [class.on]="sort() === 'new'" (click)="sort.set('new')">Most recent</button></div></div>
+    }
     @for (r of shown(); track r.id) {
       <div class="qr" [class.closed]="r.status !== 'Open'" [attr.data-spot]="r.id">
         <div class="qhead">
-          <div><h3>{{ r.title }} <span class="muted small">{{ r.ref }}</span></h3>
-            <p class="small muted">{{ r.heading }}{{ r.schedule ? ' · ' + r.schedule : '' }} · due {{ fmtDate(r.due_by) }}{{ r.needed_by ? ' · needed by ' + fmtDate(r.needed_by) : '' }}{{ r.by ? ' · asked by ' + r.by : '' }}</p></div>
+          <div><h3>{{ r.title }} @if (r.kind === 'Contract') { <span class="pill info">Contract</span> } <span class="muted small">{{ r.ref }}</span></h3>
+            <p class="small muted">{{ r.heading }}{{ r.schedule ? ' · ' + r.schedule : '' }} · due {{ fmtDate(r.due_by) }}{{ r.kind === 'Contract' ? ' · ' + termsText(r) : r.needed_by ? ' · needed by ' + fmtDate(r.needed_by) : '' }}{{ r.by ? ' · asked by ' + r.by : '' }}</p></div>
           <span [class]="'pill ' + tone(r)">{{ label(r) }}</span>
         </div>
         <p class="scope">{{ r.scope }}</p>
+        @if (r.old) { <p class="small muted">{{ r.status === 'Open' ? 'Now' : 'Before' }}: {{ r.old.who }}{{ r.old.annual_value != null ? ', ' + gbp(r.old.annual_value) + ' a year' : '' }}{{ r.old.end_date ? ', ends ' + fmtDate(r.old.end_date) : '' }}</p> }
+        @if (chosen(r); as c) { <p class="wait"><b>{{ r.chosen_by_name }} recommends {{ c.contractor }}.</b> {{ top() ? 'Accept it below, or choose another.' : 'Waiting for the CEO or a senior manager to approve.' }}</p> }
         <div class="qgrid">
           @for (q of r.quotes; track q.id; let i = $index) {
             <div class="q" [class.best]="r.status === 'Open' && q.status === 'Submitted' && q.id === cheapest(r)" [class.won]="q.status === 'Accepted'">
               <div class="qn"><b>{{ q.contractor }}</b>@if (q.trade) { <span class="muted small"> {{ q.trade }}</span> }</div>
-              @if (q.amount != null && q.status !== 'Declined') { <div class="amt">{{ gbp(q.amount) }} <span class="small muted">+ VAT</span></div> }
+              @if (q.amount != null && q.status !== 'Declined') { <div class="amt">{{ gbp(q.amount) }} <span class="small muted">+ VAT{{ r.kind === 'Contract' ? ' a year' : '' }}</span></div> }
+              @if (r.old?.annual_value && q.amount != null && q.status !== 'Declined') { <span class="small muted">{{ diff(q.amount, r.old.annual_value) }}</span> }
               <span [class]="'pill ' + qTone(q.status)">{{ q.status === 'Invited' ? (q.visit_at ? 'Visiting first' : 'Waiting') : q.status }}</span>
               @if (r.status === 'Open' && q.status === 'Submitted' && q.id === cheapest(r) && submitted(r) > 1) { <span class="pill success">Cheapest</span> }
               @if (q.lines?.length) { <ul class="lines">@for (l of q.lines; track $index) { <li>{{ l.d }} · {{ l.qty }} × {{ gbp(l.price) }}</li> }</ul> }
@@ -71,7 +94,7 @@ interface Draft { title: string; scope: string; heading: string; schedule: strin
               <p class="small muted">@if (q.start_by) { Can start {{ fmtDate(q.start_by) }} }@if (q.valid_until) { {{ q.start_by ? ' · ' : '' }}valid to {{ fmtDate(q.valid_until) }}@if (q.valid_until < today) { <span class="danger-t"> (expired)</span> } }</p>
               <div class="actions">
                 @if (q.file_path) { <ion-button size="small" fill="outline" (click)="file(q)">Quote PDF</ion-button> }
-                @if (r.status === 'Open' && q.status === 'Submitted') { <ion-button size="small" (click)="accept(r, q)">Accept</ion-button> }
+                @if (r.status === 'Open' && q.status === 'Submitted') { <ion-button size="small" (click)="accept(r, q)" [disabled]="r.chosen_quote === q.id && !top()">{{ r.chosen_quote === q.id && !top() ? 'Waiting for approval' : 'Accept' }}</ion-button> }
               </div>
             </div>
           }
@@ -84,13 +107,16 @@ interface Draft { title: string; scope: string; heading: string; schedule: strin
             } @else if (notAsked(r).length) { <ion-button size="small" fill="outline" (click)="showMore(r.id)">Ask another contractor</ion-button> }
             <ion-button size="small" fill="clear" color="danger" (click)="cancel(r)">Cancel request</ion-button>
           </div>
-        } @else if (r.po_ref) { <p class="small">Works order {{ r.po_ref }} raised from this request.</p> }
+        } @else if (r.new_contract_id) { <p class="small">Contract set up from this quote. <a class="lk" (click)="go.emit({ tab: 'contracts', id: r.new_contract_id })">Open the contract</a></p> }
+        @else if (r.po_ref) { <p class="small">Works order {{ r.po_ref }} raised from this request.</p> }
         @else if (r.reason) { <p class="small muted">Cancelled: {{ r.reason }}</p> }
       </div>
-    } @empty { @if (!f()) { <p class="muted">No quote requests yet.</p> } }
-    @if (closedCount() && !showAll()) { <ion-button size="small" fill="clear" (click)="showAll.set(true)">Show {{ closedCount() }} closed request{{ closedCount() === 1 ? '' : 's' }}</ion-button> }
+    } @empty { @if (!f()) { <p class="muted">{{ list().length ? 'Nothing open here.' : 'No quote requests yet.' }}</p> } }
+    @if (closedCount() && !showAll() && show() === 'all') { <ion-button size="small" fill="clear" (click)="showAll.set(true)">Show {{ closedCount() }} closed request{{ closedCount() === 1 ? '' : 's' }}</ion-button> }
   </div>`,
   styles: [`
+    .ask { display: flex; justify-content: space-between; align-items: center; gap: 10px 16px; flex-wrap: wrap; border: 1px solid var(--line); border-left: 4px solid var(--brand); border-radius: 12px; padding: 12px 14px; margin: 10px 0; } .ask > div:first-child { flex: 1 1 300px; } .ask p { margin: 4px 0 0; } .wait { background: var(--warn-bg); border-radius: 8px; padding: 8px 12px; font-size: 14px; } .lk { color: var(--accent); font-weight: 600; cursor: pointer; text-decoration: underline; }
+    .qbar { display: flex; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; margin: 12px 0 0; } .chips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; } .chip { border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 999px; padding: 7px 13px; min-height: 36px; font: 13px var(--body); cursor: pointer; } .chip.on { background: var(--brand); border-color: var(--brand); color: var(--on-brand, #fff); }
     .qform { margin-bottom: 12px; } .sub { margin: 14px 0 6px; font-size: 15px; }
     .cons { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 4px 16px; }
     .cons label.off { opacity: .55; }
@@ -125,25 +151,50 @@ export class QuotesComponent implements OnDestroy {
   readonly go = output<{ tab: string; id: string }>();
   readonly list = signal<any[]>([]);
   readonly f = signal<Draft | null>(null);
+  /** V23.4: quotes for a contract, and contractors who have asked to quote. */
+  readonly forContract = input<ContractSeed | null>(null); readonly formOpened = output<void>();
+  readonly cf = signal<ContractSeed | null>(null); readonly asks = signal<any[]>([]);
+  private session = inject(Session);
+  top() { return ['ceo', 'senior', 'admin'].includes(this.session.me()?.role ?? ''); }
+  chosen(r: any) { return r.status === 'Open' && r.chosen_quote ? r.quotes.find((q: any) => q.id === r.chosen_quote && q.status === 'Submitted') ?? null : null; }
+  termsText(r: any) { const t = r.terms ?? {}; return `${monthsText(t.months)} from ${fmtDate(t.start)}${t.visits ? ' · ' + t.visits : ''}`; }
+  diff(a: number, b: number) { const n = Math.round(+a - +b); return n === 0 ? 'Same as now' : `${gbp(Math.abs(n)).replace('.00', '')} a year ${n < 0 ? 'less' : 'more'} than now`; }
+  async noAsk(a: any) { const why = await this.ui.ask('Not now?', `${a.contractor} is told. Say why in a few words.`, { placeholder: 'e.g. Under contract until June' }, 'Send'); if (!why) return; if (await this.ui.run(() => this.api.quoteAskDecline(a.id, why).then(() => true), 'Contractor told')) this.load(); }
+  private async acceptContract(r: any, q: any) {
+    const over = +q.amount > LIMIT && !this.top(), others = r.quotes.filter((x: any) => x.id !== q.id && ['Invited', 'Submitted'].includes(x.status)).map((x: any) => x.contractor), flats = this.b().units_count || 1, s20 = +r.terms.months > 12 && +q.amount / flats > 100;
+    const rows: [string, string][] = [['Contract', `${r.title} (${r.ref})`], ['Price', `${gbp(q.amount)} + VAT a year`], ['Runs', this.termsText(r)]];
+    if (s20) rows.push(['Section 20', `About ${gbp(+q.amount / flats)} a flat a year on a contract over 12 months: consult leaseholders before you sign`]);
+    if (r.old && r.old.contractor_id !== q.contractor_id) rows.push(['Replaces', `${r.old.who}. You get a task to give them ${r.old.notice_days} days notice`]);
+    rows.push(['Then', over ? `It is over ${gbp(LIMIT).replace('.00', '')} a year, so it goes to the CEO or a senior manager to approve` : `The contract is set up under Contracts and ${q.contractor} is told`]); if (!over && others.length) rows.push(['Told not chosen', others.join(', ')]);
+    if (!await this.ui.sure(over ? `Recommend ${q.contractor}?` : `Accept ${q.contractor}'s quote?`, rows, over ? 'Yes, send for approval' : 'Yes, accept')) return;
+    const x: any = await this.ui.run(() => this.api.quoteAccept(q.id), over ? 'Sent for approval' : 'Quote accepted, contract set up'); if (!x) return;
+    await this.load(); this.changed.emit(); if (x.contract && await this.ui.choose('Contract set up. What next?', `${q.contractor}: ${r.title}, ${gbp(q.amount)} + VAT a year.`, [{ text: 'Open the contract', value: 'c' }]) === 'c') this.go.emit({ tab: 'contracts', id: x.contract.id });
+  }
   readonly showAll = signal(false);
   readonly more = signal<Record<string, boolean>>({});
   extra: Record<string, string[]> = {};
   readonly today = today(); readonly schedules = SCHEDULES; fmtDate = fmtDate; gbp = gbp;
   readonly open = computed(() => this.list().filter(r => r.status === 'Open'));
   readonly closedCount = computed(() => this.list().length - this.open().length);
-  readonly shown = computed(() => this.showAll() ? this.list() : this.open());
+  /** V23.5: the pipeline: by due date or most recent, with what is waiting and what is ready to decide. */
+  readonly show = signal<'all' | 'wait' | 'ready'>('all'); readonly sort = signal<'due' | 'new'>('due');
+  private is(r: any, k: string) { return k === 'all' || (r.status === 'Open' && (k === 'ready' ? this.submitted(r) > 0 : this.submitted(r) === 0)); }
+  readonly shows = computed(() => ([['all', 'All open'], ['wait', 'Waiting for quotes'], ['ready', 'Quotes in']] as const).map(([k, t]) => ({ k, t, n: this.open().filter(r => this.is(r, k)).length })));
+  readonly shown = computed(() => { const by = (L: any[]) => L.slice().sort((a, z) => this.sort() === 'due' ? String(a.due_by).localeCompare(String(z.due_by)) || String(z.created_at).localeCompare(String(a.created_at)) : String(z.created_at).localeCompare(String(a.created_at)));
+    const live = by(this.open().filter(r => this.is(r, this.show()))); return this.showAll() && this.show() === 'all' ? [...live, ...this.list().filter(r => r.status !== 'Open')] : live; });
   readonly headsAll = computed(() => { const h = this.heads(); return h.length ? h : ['Repairs and maintenance']; });
-  private off = this.api.onChange(t => { if (['quotes', 'quote_requests', 'contractors', 'all'].includes(t)) this.load(); });
+  private off = this.api.onChange(t => { if (['quotes', 'quote_requests', 'quote_asks', 'contractors', 'all'].includes(t)) this.load(); });
   constructor() {
-    effect(() => { this.b(); this.load(); if (!this.contractors().length) this.api.contractors().then(c => this.conList.set(c)).catch(() => {}); });
+    effect(() => { const s = this.forContract(); if (!s) return; this.f.set(null); this.cf.set(s); this.formOpened.emit(); setTimeout(() => document.querySelector('app-contract-quote-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150); });
+    effect(() => { this.b(); arrival(); this.show.set('all'); this.load(); if (!this.contractors().length) this.api.contractors().then(c => this.conList.set(c)).catch(() => {}); });
     effect(() => { const id = this.forTask(), t = this.tasks().find(x => x.id === id); if (id && t && !this.f()) {
       this.toggle(); const d = this.f()!; d.title = t.title.slice(0, 120); d.task_id = t.id; d.scope = (t.description ?? '').slice(0, 2000);
       this.f.set({ ...d }); setTimeout(() => document.querySelector('app-quotes .qform')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100); } });
   }
   ngOnDestroy() { this.off?.(); }
 
-  async load() { const l = await this.api.quoteList(this.b().id).catch(() => []); this.list.set(l); const sp = this.spot(); if (sp && l.some((r: any) => r.id === sp && r.status !== 'Open')) this.showAll.set(true); }
-  expired(c: Contractor) { return !!c.insurance_expiry && c.insurance_expiry < this.today; }
+  async load() { const [l, k] = await Promise.all([this.api.quoteList(this.b().id).catch(() => []), this.api.quoteAsks(this.b().id).catch(() => [])]); this.list.set(l); this.asks.set(k); const sp = this.spot(); if (sp && l.some((r: any) => r.id === sp && r.status !== 'Open')) this.showAll.set(true); }
+  expired(c: { insurance_expiry?: string | null }) { return !!c.insurance_expiry && c.insurance_expiry < this.today; }
   picked(d: Draft) { return Object.values(d.cons).filter(Boolean).length; }
   submitted(r: any) { return r.quotes.filter((q: any) => q.status === 'Submitted').length; }
   cheapest(r: any) { return r.quotes.filter((q: any) => q.status === 'Submitted').sort((a: any, z: any) => a.amount - z.amount)[0]?.id; }
@@ -161,6 +212,7 @@ export class QuotesComponent implements OnDestroy {
     if (r) { this.f.set(null); await this.load(); }
   }
   async accept(r: any, q: any) {
+    if (r.kind === 'Contract') return this.acceptContract(r, q);
     const others = r.quotes.filter((x: any) => x.id !== q.id && ['Invited', 'Submitted'].includes(x.status)).map((x: any) => x.contractor);
     if (!await this.ui.sure(`Accept ${q.contractor}'s quote?`, [['Job', `${r.title} (${r.ref})`], ['Price', `${gbp(q.amount)} + VAT`], ['Then', `A works order is raised for ${gbp(q.amount)} on ${r.heading}. Over the approval limit it goes to the CEO or a senior manager first.`],
       ['The work', this.workLine(r, q)], ...(others.length ? [['Told not chosen', others.join(', ')] as [string, string]] : [])], 'Yes, accept')) return;

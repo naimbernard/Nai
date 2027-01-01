@@ -1,4 +1,4 @@
-# JFM Platform (V23, Ionic, Angular and Supabase)
+# JFM Platform (V23.10, Ionic, Angular and Supabase)
 
 The scalable rebuild of the JFM Property Platform. Standard for every project: **Ionic, Angular, Supabase, TypeScript**.
 
@@ -216,6 +216,26 @@ Before any real resident data: change the demo passwords, and tighten V13's open
 9. Every smaller V13 detail (alphas 9 to 13) ✓
 10. Replace Asana and Blockman: live confirmation and the sealed record (alpha 15) ✓
 11. Switch off V13
+
+## Added in V23.3 to V23.10
+
+* **Links to an item**: always use `openLink(router, url)` from `shared/goto.ts`, never `navigateByUrl` plus `spotlight`. The router ignores a link to the current address, so pages listen to `arrival()`. Put `[attr.data-spot]="id"` on anything a notification can point at.
+* Migration 0050 `notifications_open`: `notification_go(org, person, link, body)` works out where a notification leads as it is saved. A new kind of notification should be given its link with `?tab=` and `&spot=`, or a rule here and in `core/demo-go.ts`.
+* Migration 0051 `contract_quotes`: `quote_requests.kind` (Job or Contract), `terms`, `contract_id`, `new_contract_id`, `chosen_quote`; `contracts.replaced_by`; table `quote_asks`. Functions `contract_quote_create`, `quote_accept` (hands a contract to `contract_quote_accept`, never callable from the app), `cx_contracts`, `cx_quote_ask`, `quote_ask_list`, `quote_ask_decline`. Demo: `core/demo-cquotes.ts`.
+* `shared/contract-services.ts` lists the usual services. `pages/building/works-orders.component.ts` is the works order list and search (`findOrders`). `pages/building/event-panel.component.ts` shows a calendar event.
+* Migration 0052 `letter_files`: `letters.files`, `emails.files`, private store `v23-letter-files`. Show them with `app-letter-files`. `functions/send-email` attaches them, and sends nothing if one cannot be read.
+* `invoiceSheet()` in `accounts.component.ts` builds the merged Invoices sheet. **Accounts downloads carry no names or contact details of residents**: use flat, account number and payment reference.
+* Migration 0053 `price_back`: `purchase_orders.cx_offer`, written only by `cx_offer` (contractor) and `po_offer_reply` (staff) through the transaction setting `jfm.offer`; `po_rules` blocks any other change. Shown with `app-price-offer`.
+* SQL: `supabase/JFM_V23.10_update.sql`, for a database on V23. It holds 0049 to 0053.
+
+## Added in V23.2: invoice to the client
+
+* Migration 0049 `invoice_to_client`: trigger `ab_po_invoice_to` sets `purchase_orders.invoice_to` to the client's name (the building's if none) and keeps it once set. SQL: `supabase/JFM_V23.10_update.sql`, for a database on V23.
+
+## Added in V23.1: alerts by device
+
+* `shared/device.ts`: `thisDevice()` (phone, tablet, computer), `isApple()`, `deviceName(ua)`. Use `thisDevice()` in any wording about a device.
+* Off is kept per person and device in localStorage `jfm_alerts_off`. `prefs.phoneAlerts` is false only when no device is left. `app-alerts` input is `heading`, not `title`.
 
 ## Added in V23: one set up for every company
 

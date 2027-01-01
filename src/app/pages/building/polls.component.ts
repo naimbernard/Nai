@@ -38,7 +38,7 @@ const plus = (n: number) => new Date(Date.now() + n * 864e5).toISOString().slice
     }
 
     @for (p of list(); track p.id) {
-      <div class="poll" [class.closed]="!p.open">
+      <div class="poll" [attr.data-spot]="p.id" [class.closed]="!p.open">
         <div class="top"><b>{{ p.question }}</b><span [class]="'pill ' + (p.open ? 'info' : 'muted')">{{ p.open ? 'Open' : 'Closed' }}</span></div>
         @if (p.details) { <p class="small">{{ p.details }}</p> }
         <p class="small muted">Leaseholders only · {{ p.open ? 'closes ' + fmtDate(p.closes_on) : 'closed' }}{{ p.by ? ' · asked by ' + p.by : '' }}</p>

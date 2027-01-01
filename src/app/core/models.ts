@@ -123,7 +123,7 @@ export interface Contract {
   id: string; org_id?: string; building_id: string; contractor_id: string; service: string; ref: string | null; heading: string | null;
   start_date: string; end_date: string | null; renewal: 'Fixed term' | 'Rolls yearly' | 'Rolls monthly'; notice_days: number; annual_value: number | null;
   contact_name: string | null; contact_phone: string | null; contact_email: string | null; notes: string | null; ended_on: string | null; ended_reason: string | null;
-  created_by?: string | null; created_at?: string;
+  created_by?: string | null; created_at?: string; replaced_by?: string | null;   // V23.4: the contract that takes over from this one
 }
 export type ContractState = 'Live' | 'Give notice' | 'Expired' | 'Ended' | 'Starts soon';
 /** Where a contract stands today, and the last day to give notice. */
@@ -133,6 +133,7 @@ export function contractState(c: Contract, today: string): { state: ContractStat
   if (c.start_date > today) return { state: 'Starts soon', noticeBy: null, daysLeft: null };
   if (!c.end_date) return { state: 'Live', noticeBy: null, daysLeft: null };
   const left = d(c.end_date, today), nb = new Date(Date.parse(c.end_date + 'T00:00:00Z') - c.notice_days * 864e5).toISOString().slice(0, 10);
+  if (c.replaced_by) return { state: left < 0 ? 'Ended' : 'Live', noticeBy: null, daysLeft: left };   // its successor is agreed
   if (left < 0) return { state: c.renewal === 'Fixed term' ? 'Expired' : 'Live', noticeBy: null, daysLeft: left };
   return { state: today >= nb ? 'Give notice' : 'Live', noticeBy: nb, daysLeft: left };
 }
@@ -159,7 +160,7 @@ export const ROLE_NAME: Record<Role, string> = { admin: 'Master Admin', ceo: 'CE
 /* ---------- V14 alpha 3: people and letters ---------- */
 export interface Letter {
   id: string; org_id?: string; building_id: string; unit_id: string; kind: 'leaseholder' | 'tenant'; to_name: string; address: string | null;
-  subject: string; body: string; template: string | null; batch: string | null; emailed: boolean; date: string; created_by: string | null; created_at?: string;
+  subject: string; body: string; template: string | null; batch: string | null; emailed: boolean; date: string; created_by: string | null; created_at?: string; files?: NoticeFile[];
 }
 /** Anything about money: never shown or sent to tenants. */
 export const MONEY = /£|\bservice charge\b|\bbalance\b|\barrears\b|\binvoice\b|\bpayment\b|\bbudget\b/i;
@@ -175,6 +176,8 @@ export interface PurchaseOrder {
   lines?: WoLine[]; quote_ref?: string | null; terms?: string | null; invoice_to?: string | null; email_id?: string | null; insp_id?: string | null; insp_key?: string | null; retro?: boolean; retro_inv?: string | null;
   /** V14.3: service charge schedule, and the contractor's own progress on the order. */
   schedule?: string | null; cx_sent?: string | null; cx_status?: string | null; cx_pct?: number | null; cx_updates?: { at: string; by: string; status: string; note?: string; pct?: number | null }[]; cx_closed?: string | null;
+  /** V23.10: the price the contractor sent back. */
+  cx_offer?: { amount: number; was: number; note: string; lines?: WoLine[]; at: string; by: string; status: 'Waiting' | 'Agreed' | 'Declined' | 'Withdrawn'; reply?: string | null; replied_at?: string; replied_by?: string; asked_by?: string } | null;
 }
 /** One line of a works order: what, how many, price each (excluding VAT). */
 export interface WoLine { d: string; qty: number; price: number; }
@@ -253,7 +256,7 @@ export const POSITIONS = ['Key Client Manager', 'Senior Manager', 'Accounts', 'C
 export interface Rcpt { name: string; email?: string | null; kind: 'leaseholder' | 'tenant' | 'other'; unit?: string | null; }
 export interface Email {
   id: string; org_id?: string; building_id: string | null; owner_id: string | null; dir: 'in' | 'out'; from_name: string | null; from_email: string | null; to_text: string | null; rcpts: Rcpt[];
-  subject: string; body: string; status: 'Received' | 'Draft' | 'Queued' | 'Sent' | 'Failed'; sent_by: string | null; read_at: string | null; task_ids: string[]; reply_to: string | null; created_at: string;
+  subject: string; body: string; status: 'Received' | 'Draft' | 'Queued' | 'Sent' | 'Failed'; sent_by: string | null; read_at: string | null; task_ids: string[]; reply_to: string | null; created_at: string; files?: NoticeFile[];
 }
 export interface BoardNotice { id: string; org_id?: string; building_id: string; title: string; body: string; audience: 'All residents' | 'Leaseholders'; blocks?: string[] | null; pinned: boolean; ends: string | null; emailed: boolean; created_by: string | null; created_at: string; files?: NoticeFile[]; }
 /** V19.7: a file attached to a notice by staff. */

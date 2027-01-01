@@ -32,7 +32,7 @@ import { Ico } from '../../shared/ico.component';
   @if (updates().length) {
     <section class="card">
       <div class="row-head"><h2>Latest updates for you</h2><button class="link" (click)="readAll.emit()">Mark all read</button></div>
-      @for (n of updates().slice(0, 5); track n.id) { <p class="upd">{{ n.body }} <span class="small muted">· {{ when(n.created_at) }}</span></p> }
+      @for (n of updates().slice(0, 5); track n.id) { @if (n.link) { <button class="upd tap" (click)="openNote.emit(n)">{{ n.body }} <span class="small muted">· {{ when(n.created_at) }}</span></button> } @else { <p class="upd">{{ n.body }} <span class="small muted">· {{ when(n.created_at) }}</span></p> } }
     </section>
   }
 
@@ -57,7 +57,7 @@ import { Ico } from '../../shared/ico.component';
     .acts button:hover { border-color: var(--brand); transform: translateY(-1px); } .acts i { width: 40px; height: 40px; border-radius: 11px; display: grid; place-items: center; background: var(--accent-soft, #eef6dc); color: var(--accent, #4f6b12); font-style: normal; margin-bottom: 6px; }
     .acts b { font-size: 14.5px; } .acts small { font-size: 12px; color: var(--muted); line-height: 1.3; } .acts .n { position: absolute; top: 10px; right: 10px; background: #d33; color: #fff; border-radius: 99px; font: 700 11.5px sans-serif; padding: 2px 7px; }
     .acts button:first-child { background: var(--charcoal, #3A3E42); color: #fff; border-color: transparent; } .acts button:first-child small { color: #d8ecad; } .acts button:first-child i { background: var(--brand, #9DC33C); color: #fff; }
-    .upd { margin: 6px 0; font-size: 14px; } .link { border: 0; background: transparent; color: var(--accent, #4f6b12); font: 600 13px var(--body); cursor: pointer; text-decoration: underline; }
+    .upd { margin: 6px 0; font-size: 14px; } .upd.tap { display: block; width: 100%; text-align: left; border: 0; background: var(--accent-soft); color: inherit; font: inherit; font-size: 14px; padding: 10px 12px; border-radius: 10px; cursor: pointer; } .link { border: 0; background: transparent; color: var(--accent, #4f6b12); font: 600 13px var(--body); cursor: pointer; text-decoration: underline; }
     .wk { display: flex; justify-content: space-between; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); } .wk:last-child { border: 0; } .wk div { display: flex; flex-direction: column; gap: 2px; }
     @media (max-width: 600px) { .hero { padding: 14px; } .hero h1 { font-size: 19px; } .team { text-align: left; } .acts { grid-template-columns: 1fr 1fr; } .acts button { min-height: 96px; padding: 12px; } }
   `],
@@ -69,7 +69,7 @@ export class ResidentHomeComponent {
   readonly unit = input<Unit | null>(null);
   readonly lead = input('');
   readonly works = input<Task[]>([]);
-  readonly updates = input<Notice[]>([]);
+  readonly updates = input<Notice[]>([]); readonly openNote = output<Notice>();
   readonly go = output<string>();
   readonly readAll = output<void>();
   readonly stages = STAGES; readonly when = when;

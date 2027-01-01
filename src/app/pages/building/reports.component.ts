@@ -1,3 +1,4 @@
+import { arrival } from '../../shared/goto';
 import { concerns, serial } from '../../shared/fresh';
 import { WorkFlatsComponent } from '../../shared/work-flats.component';
 import { Component, computed, effect, inject, input, OnDestroy, output, signal } from '@angular/core';
@@ -158,7 +159,7 @@ export class ReportsComponent implements OnDestroy {
   readonly urgentCount = computed(() => this.openList().filter(r => r.urgency === 'Urgent').length);
   readonly shown = computed(() => (this.showAll() ? this.list() : this.openList()).slice().sort((a, z) => (+(z.urgency === 'Urgent' && this.open(z)) - +(a.urgency === 'Urgent' && this.open(a))) || (+(z.status === 'Received') - +(a.status === 'Received')) || z.updated_at.localeCompare(a.updated_at)));
   private off = this.api.onChange(t => { if (['resident_reports', 'tasks', 'all'].includes(t)) this.load(); });
-  constructor() { effect(() => { this.b(); this.load(); }); }
+  constructor() { effect(() => { this.b(); arrival(); this.load(); }); }
   ngOnDestroy() { this.off(); }
   async load() {
     const [r, p] = await Promise.all([this.api.reports(this.b().id).catch(() => []), this.staff() ? this.api.people().catch(() => []) : Promise.resolve([] as Profile[])]);

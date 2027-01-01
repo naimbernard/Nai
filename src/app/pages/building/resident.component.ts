@@ -1,3 +1,5 @@
+import { NoticeFile } from '../../core/models';
+import { LetterFilesComponent } from '../../shared/letter-files.component';
 import { CO } from '../../shared/company';
 import { Component, computed, inject, Input, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -19,7 +21,7 @@ type View = 'details' | 'account' | 'documents';
 /** One flat: details, account and everything issued to the people there. Staff only. */
 @Component({
   selector: 'app-resident',
-  imports: [FormsModule, ChargeBreakdownComponent, IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonContent, IonSegment, IonSegmentButton, IonLabel, IonList, IonItem, IonInput, IonSelect, IonSelectOption],
+  imports: [LetterFilesComponent, FormsModule, ChargeBreakdownComponent, IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonContent, IonSegment, IonSegmentButton, IonLabel, IonList, IonItem, IonInput, IonSelect, IonSelectOption],
   template: `
   <ion-header>
     <ion-toolbar><ion-title>{{ flatName(u().unit) }}, {{ u().leaseholder }}@if (u().unit_code) { <span class="ucode">{{ u().unit_code }}</span> }</ion-title><ion-buttons slot="end"><ion-button (click)="m.dismiss(changed)">Close</ion-button></ion-buttons></ion-toolbar>
@@ -108,7 +110,7 @@ type View = 'details' | 'account' | 'documents';
           <div class="dchips">@for (c of DOC_KINDS; track c) { <button [class.on]="dkind() === c" (click)="dkind.set(c)">{{ c }} ({{ count(c) }})</button> }</div>
           <ion-list lines="full">
             @for (x of shownDocs(); track x.key) {
-              <ion-item><ion-label class="ion-text-wrap"><h3>{{ x.title }} <span class="pill" [class.danger]="x.bad">{{ x.tag }}</span></h3><p>{{ fmtDate(x.date) }} · {{ x.sub }}</p></ion-label>@if (x.open) { <ion-button slot="end" size="small" fill="outline" (click)="x.open()">PDF</ion-button> }</ion-item>
+              <ion-item><ion-label class="ion-text-wrap"><h3>{{ x.title }} <span class="pill" [class.danger]="x.bad">{{ x.tag }}</span></h3><p>{{ fmtDate(x.date) }} · {{ x.sub }}</p>@if (x.files?.length) { <app-letter-files [files]="x.files" /> }</ion-label>@if (x.open) { <ion-button slot="end" size="small" fill="outline" (click)="x.open()">PDF</ion-button> }</ion-item>
             } @empty { <ion-item><ion-label class="muted">Nothing issued yet.</ion-label></ion-item> }
           </ion-list>
         }
@@ -151,12 +153,12 @@ export class ResidentComponent implements OnInit {
   readonly DOC_KINDS = ['All', 'Demands', 'Letters', 'Building documents'];
   readonly dkind = signal('All');
   readonly allDocs = computed(() => {
-    const u = this.u(), b = this.building, L: { key: string; date: string; title: string; sub: string; tag: string; group: string; bad?: boolean; open?: () => void }[] = [];
+    const u = this.u(), b = this.building, L: { key: string; date: string; title: string; sub: string; tag: string; group: string; bad?: boolean; files?: NoticeFile[]; open?: () => void }[] = [];
     for (const d of (this.sd()?.demands ?? []).filter((x: any) => x.unit_id === u.id))
       L.push({ key: 'd' + d.id, date: d.issue_date, group: 'Demands', title: `${d.kind === 'Service charge' ? 'Service charge demand' : d.kind === 'Ground rent' ? 'Ground rent notice' : d.kind === 'Balancing charge' ? (d.amount < 0 ? 'Balancing credit' : 'Balancing charge') : d.kind === 'Rent' ? 'Rent demand' : d.kind}, ${d.period}`,
         sub: `${d.ref} · ${this.money2(+d.amount)} · due ${fmtDate(d.due_date)}${d.status === 'Cancelled' ? ' · cancelled: ' + (d.cancelled_reason ?? '') : ''}${d.emailed_at ? ' · emailed' : ''}`, tag: d.status === 'Cancelled' ? 'Cancelled' : d.kind, bad: d.status === 'Cancelled', open: () => this.demandPdf(d) });
     for (const l of this.letters())
-      L.push({ key: 'l' + l.id, date: l.date, group: 'Letters', title: l.subject, sub: `Letter to ${l.to_name} (${l.kind})${l.emailed ? ' · also emailed' : ''}`, tag: /balance|arrears|owe/i.test(l.subject + ' ' + l.body) ? 'Arrears' : 'Letter', open: () => this.pdf(l) });
+      L.push({ key: 'l' + l.id, date: l.date, group: 'Letters', title: l.subject, sub: `Letter to ${l.to_name} (${l.kind})${l.emailed ? ' · also emailed' : ''}`, tag: /balance|arrears|owe/i.test(l.subject + ' ' + l.body) ? 'Arrears' : 'Letter', files: l.files, open: () => this.pdf(l) });
     for (const d of this.docs())
       L.push({ key: 'o' + d.id, date: d.date, group: 'Building documents', title: d.name, sub: `${d.category} · seen by ${d.visibility === 'All residents' ? 'all residents' : 'leaseholders'}`, tag: 'Building' });
     return L.sort((a, z) => z.date.localeCompare(a.date));
@@ -196,6 +198,6 @@ export class ResidentComponent implements OnInit {
     if (r) { this.u.set(r); this.editing.set(false); this.changed = true; }
   }
   pdf(l: Letter) {
-    lettersPdf(`Letter_${fileSafe(this.building.name)}_Flat_${this.u().unit}_${l.date}`, [{ to: l.to_name, address: (l.address ?? '').split(/,\s*|\n/), date: fmtDate(l.date), subject: l.subject, body: l.body, footer: `${this.building.name} · Flat ${this.u().unit}` }]);
+    lettersPdf(`Letter_${fileSafe(this.building.name)}_Flat_${this.u().unit}_${l.date}`, [{ to: l.to_name, address: (l.address ?? '').split(/,\s*|\n/), date: fmtDate(l.date), subject: l.subject, body: l.body, files: l.files?.map(f => f.name), footer: `${this.building.name} · Flat ${this.u().unit}` }]);
   }
 }

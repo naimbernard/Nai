@@ -1,3 +1,4 @@
+import { PurchaseOrder } from './models';
 import { VERSION } from '../version';
 import { emailDraft } from '../shared/email-draft';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
@@ -130,7 +131,7 @@ export class SupabaseApi extends DataApi {
     return this.must<TaskFile>(this.sb.from('task_files').insert({ task_id, name: file.name, size_bytes: file.size, storage_path: path }).select().single());
   }
   async fileUrl(f: TaskFile) { const { data } = await this.sb.storage.from('task-files').createSignedUrl(f.storage_path, 600); return data?.signedUrl ?? null; }
-  async notify(to_id: string, body: string, task_id: string | null = null, urgent = false) { await this.must(this.sb.from('notifications').insert({ to_id, body, task_id, urgent })); }
+  async notify(to_id: string, body: string, task_id: string | null = null, urgent = false, link: string | null = null) { await this.must(this.sb.from('notifications').insert({ to_id, body, task_id, urgent, link })); }
   notices() { return this.must<Notice[]>(this.sb.from('notifications').select('*').eq('to_id', this.me?.id ?? '').order('created_at', { ascending: false }).limit(60)); }
   async markRead(ids: string[]) { if (ids.length) await this.must(this.sb.from('notifications').update({ read_at: new Date().toISOString() }).in('id', ids)); }
   staffLinks() { return this.must<StaffLink[]>(this.sb.from('building_staff').select('building_id, profile_id')); }
@@ -327,6 +328,8 @@ export class SupabaseApi extends DataApi {
     const up = await this.sb.storage.from('v14-contractor-invoices').upload(path, file, { contentType: file.type || 'application/octet-stream' });
     if (up.error) throw new Error(up.error.message); return path;
   }
+  cxOffer(po: string, f: any) { return this.must<any>(this.sb.rpc('cx_offer', { po, amt: f.amount, items: f.lines ?? [], msg: f.note })); }
+  offerReply(po: string, ok: boolean, msg: string) { return this.must<any>(this.sb.rpc('po_offer_reply', { po, ok, msg })); }
   cxDecline(po: string, why: string) { return this.must<any>(this.sb.rpc('cx_decline', { po, why })); }
   cxBook(po: string, at: string, note: string) { return this.must<any>(this.sb.rpc('cx_book', { po, at: new Date(at).toISOString(), note })); }
   async cxAddFile(po: string, kind: string, file: File) { const fpath = await this.cxUpload(`jobs/${po}`, file); return this.must<any>(this.sb.rpc('cx_add_file', { po, kind, fname: file.name, fpath })); }
@@ -368,10 +371,13 @@ export class SupabaseApi extends DataApi {
     return this.must<ResidentReport>(this.sb.from('resident_reports').insert({ ...f, photos: up, building_id: this.me?.building_id }).select().single());
   }
   reportMove(id: string, patch: any) { return this.must<ResidentReport>(this.sb.from('resident_reports').update(patch).eq('id', id).select().single()); }
-  async noticeUpload(b: string, f: File) {
+  noticeUpload(b: string, f: File) { return this.keepFile('v19-notice-files', b, f); }
+  letterUpload(b: string, f: File) { return this.keepFile('v23-letter-files', b, f); }
+  async letterFile(path: string) { const { data } = await this.sb.storage.from('v23-letter-files').createSignedUrl(path, 600); return data?.signedUrl ?? null; }
+  private async keepFile(bucket: string, b: string, f: File) {
     if (f.size > 10e6) throw new Error(`${f.name} is over 10 MB.`);
     const path = `${b}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${f.name.replace(/[^\w.]+/g, '_').slice(-60)}`;
-    const { error } = await this.sb.storage.from('v19-notice-files').upload(path, f, { contentType: f.type || 'application/octet-stream' });
+    const { error } = await this.sb.storage.from(bucket).upload(path, f, { contentType: f.type || 'application/octet-stream' });
     if (error) throw new Error(`${f.name} could not be uploaded. Try again.`);
     return { name: f.name, path, size: f.size, type: f.type };
   }
@@ -386,6 +392,12 @@ export class SupabaseApi extends DataApi {
   quoteInviteMore(req: string, cons: string[]) { return this.must<number>(this.sb.rpc('quote_invite_more', { req, cons })); }
   quoteAccept(q: string) { return this.must<any>(this.sb.rpc('quote_accept', { q })); }
   async quoteCancel(req: string, why: string) { await this.must(this.sb.rpc('quote_cancel', { req, why })); }
+  findOrders(ref: string) { return this.must<PurchaseOrder[]>(this.sb.from('purchase_orders').select('*').ilike('ref', '%' + ref.replace(/[^A-Za-z0-9-]/g, '') + '%').order('created_at', { ascending: false }).limit(10)); }
+  contractQuote(b: string, f: any) { return this.must<any>(this.sb.rpc('contract_quote_create', { b, f })); }
+  quoteAsks(b: string) { return this.must<any[]>(this.sb.rpc('quote_ask_list', { b })).then(r => r ?? []); }
+  async quoteAskDecline(ask: string, why: string) { await this.must(this.sb.rpc('quote_ask_decline', { ask, why })); }
+  cxContracts() { return this.must<any>(this.sb.rpc('cx_contracts')); }
+  cxQuoteAsk(f: any) { return this.must<any>(this.sb.rpc('cx_quote_ask', { b: f.building_id, service: f.service, msg: f.note ?? '', contract: f.contract_id ?? null, price: f.price ?? null })); }
   cxQuotes() { return this.must<any[]>(this.sb.rpc('cx_quotes')).then(r => r ?? []); }
   async cxQuoteSubmit(q: string, f: any) {
     const fpath = f.file ? await this.cxUpload('quotes', f.file) : null;
@@ -405,7 +417,7 @@ export class SupabaseApi extends DataApi {
   private static readonly LIVE = ['tasks', 'task_steps', 'task_notes', 'task_files', 'buildings', 'building_staff', 'building_private', 'units', 'blocks', 'assets', 'key_dates',
     'compliance', 'inspections', 'documents', 'letters', 'invoices', 'purchase_orders', 'contractors', 'contracts', 'budget_lines', 'schedules', 'apportionments',
     'accounts_versions', 'bank_accounts', 'bank_tx', 'manual_payments', 'reconciliations', 'demands', 'commercial_leases', 'year_end_accounts', 'notifications',
-    'profiles', 'clients', 'emails', 'notices', 'notice_reads', 'complaints', 'legal_matters', 'detail_requests', 'quotes', 'quote_requests', 'resident_reports',
+    'profiles', 'clients', 'emails', 'notices', 'notice_reads', 'complaints', 'legal_matters', 'detail_requests', 'quotes', 'quote_requests', 'quote_asks', 'resident_reports',
     'polls', 'poll_votes', 'cx_msgs', 'rmc_access', 'rmc_members', 'rmc_comments', 'work_flats', 'work_comments', 'privacy_notice', 'adjustments', 'payment_runs', 'building_forms', 'future_notices'];
   onChange(cb: (table: string, info?: { b: string[] | null; ids: string[]; rows?: any[] }) => void) {
     this.liveCbs.add(cb);

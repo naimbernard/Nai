@@ -1,3 +1,4 @@
+import { LetterFilesComponent } from '../../shared/letter-files.component';
 import { concerns, serial } from '../../shared/fresh';
 import { Component, computed, effect, inject, input, OnDestroy, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -19,7 +20,7 @@ const REPORTS = ['Fire risk assessment', 'Building survey', 'Asbestos survey', '
 /** Documents, plus upload a survey or report and turn each issue found into a work. */
 @Component({
   selector: 'app-documents',
-  imports: [FormsModule, IonList, IonItem, IonLabel, IonButton, IonInput, IonSelect, IonSelectOption, IonTextarea, PeriodComponent],
+  imports: [LetterFilesComponent, FormsModule, IonList, IonItem, IonLabel, IonButton, IonInput, IonSelect, IonSelectOption, IonTextarea, PeriodComponent],
   template: `
   @if (staff()) {
     <div class="card-pad">
@@ -38,7 +39,7 @@ const REPORTS = ['Fire risk assessment', 'Building survey', 'Asbestos survey', '
     <div class="card-pad">
       <div class="row-head"><h2>Letters to you</h2></div>
       <ion-list lines="full">
-        @for (l of letters(); track l.id) { <ion-item><ion-label class="ion-text-wrap"><h3>{{ l.subject }}</h3><p>{{ fmtDate(l.date) }}</p></ion-label><ion-button slot="end" size="small" fill="outline" (click)="letterPdf(l)">PDF</ion-button></ion-item> }
+        @for (l of letters(); track l.id) { <ion-item><ion-label class="ion-text-wrap"><h3>{{ l.subject }}</h3><p>{{ fmtDate(l.date) }}</p><app-letter-files [files]="l.files" /></ion-label><ion-button slot="end" size="small" fill="outline" (click)="letterPdf(l)">PDF</ion-button></ion-item> }
         @empty { <ion-item><ion-label class="muted">No letters yet.</ion-label></ion-item> }
       </ion-list>
     </div>

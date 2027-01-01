@@ -1,3 +1,4 @@
+import { LetterFilesComponent } from './letter-files.component';
 import { CO } from './company';
 import { concerns, serial } from './fresh';
 import { Component, computed, effect, inject, input, OnDestroy, signal } from '@angular/core';
@@ -20,7 +21,7 @@ import { PeriodComponent } from './period.component';
 import { raiseOrder } from './raise-order.component';
 @Component({
   selector: 'app-inbox',
-  imports: [FormsModule, IonButton, IonInput, IonTextarea, IonSearchbar, IonSelect, IonSelectOption, RecipientsComponent, PeriodComponent],
+  imports: [LetterFilesComponent, FormsModule, IonButton, IonInput, IonTextarea, IonSearchbar, IonSelect, IonSelectOption, RecipientsComponent, PeriodComponent],
   template: `
   <div class="card-pad">
     <div class="row-head"><div><h2>{{ b() ? b()!.name + ' inbox' : 'My inbox' }}</h2><span class="small muted">{{ b()?.inbox_email ?? 'Your own messages. Only you see these.' }}</span></div>
@@ -51,6 +52,7 @@ import { raiseOrder } from './raise-order.component';
           <h3>{{ e.subject }}</h3>
           <p class="small muted">{{ e.dir === 'out' ? 'Sent to ' + e.to_text : 'From ' + e.from_name + (e.from_email ? ' <' + e.from_email + '>' : '') }} · {{ when(e.created_at) }}</p>
           <p class="wrap">{{ e.body }}</p>
+          @if (e.files?.length) { <app-letter-files [files]="e.files" /> }
           <div class="actions">
             @if (e.dir === 'in') { <ion-button size="small" (click)="toTasks(e)">Create tasks from email</ion-button>@if (session.staff()) { <ion-button size="small" fill="outline" (click)="order(e)">Raise works order</ion-button> }<ion-button size="small" fill="outline" (click)="reply(e)">Reply</ion-button> }
           </div>

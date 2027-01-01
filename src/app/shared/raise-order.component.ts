@@ -31,7 +31,7 @@ export interface OrderFrom {
       <div class="ok">
         <h2>{{ p.status === 'Issued' ? 'Issued' : 'Sent for approval' }}</h2>
         <p>Works order <b>{{ p.ref }}</b> to <b>{{ con()?.name }}</b>, {{ m2(+p.amount) }} plus VAT, for {{ b()?.name }}.</p>
-        <p class="small muted">{{ p.status === 'Issued' ? 'It was emailed to the contractor from the building inbox.' : 'Over ' + m2(limit) + ', so the CEO or a senior manager approves it first. It is emailed to the contractor once approved.' }} It shows under Accounts, Purchase orders, and in Approvals while it waits.</p>
+        <p class="small muted">{{ p.status === 'Issued' ? 'It was emailed to the contractor from the building inbox.' : 'Over ' + m2(limit) + ', so the CEO or a senior manager approves it first. It is emailed to the contractor once approved.' }} Find it at any time on the building's Works tab: search {{ p.ref }} to open it or download it again.</p>
         <div class="actions"><ion-button (click)="pdf(p)">Download works order, PDF</ion-button><ion-button fill="outline" (click)="close()">Done</ion-button></div>
       </div>
     } @else {
@@ -43,7 +43,7 @@ export interface OrderFrom {
         <ion-select fill="outline" label="Budget heading" labelPlacement="stacked" interface="popover" [(ngModel)]="f.heading">@for (h of heads; track h) { <ion-select-option [value]="h">{{ h }}</ion-select-option> }</ion-select>
         <ion-select fill="outline" label="Schedule" labelPlacement="stacked" interface="popover" [(ngModel)]="f.schedule"><ion-select-option value="">No schedule</ion-select-option>@for (x of schedOpts(); track x.v) { <ion-select-option [value]="x.v">{{ x.l }}</ion-select-option> }</ion-select>
         <ion-input fill="outline" label="Deadline date" labelPlacement="stacked" type="date" [min]="today" [(ngModel)]="f.needed_by" />
-        <ion-input fill="outline" label="Invoice to" labelPlacement="stacked" [(ngModel)]="f.invoice_to" maxlength="120" />
+        @if (b(); as x) { <div class="inv"><span>Invoice to</span><b>{{ f.invoice_to }}</b><em>{{ x.client_id ? "The building's client" : 'No client linked to this building yet' }}</em></div> }
         <ion-select fill="outline" label="For work" labelPlacement="stacked" interface="popover" [(ngModel)]="f.task_id"><ion-select-option [value]="null">Not linked</ion-select-option>@for (t of tasks(); track t.id) { <ion-select-option [value]="t.id">{{ t.ref ? t.ref + ' · ' : '' }}{{ t.title }}</ion-select-option> }</ion-select>
       </div>
       @if (con(); as c) { @if (ins(c) !== 'In date') { <p [class]="ins(c) === 'Expired' ? 'bad' : 'warn'">{{ c.name }}: insurance {{ ins(c) === 'Expired' ? 'expired ' + fmtDate(c.insurance_expiry) + '. Orders are blocked until it is updated.' : ins(c) === 'Not recorded' ? 'not recorded.' : 'ends ' + fmtDate(c.insurance_expiry) + '.' }}</p> }
@@ -72,16 +72,17 @@ export interface OrderFrom {
   styles: [`
     .src { background: var(--accent-soft); color: var(--ink); border-radius: 10px; padding: 8px 12px; font-size: 13px; }
     .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; margin-bottom: 10px; }
+    .inv { min-height: 56px; border: 1px dashed var(--line); border-radius: 4px; padding: 7px 16px; display: flex; flex-direction: column; justify-content: center; } .inv span { font-size: 12px; color: var(--muted); } .inv em { font: 12px var(--body); color: var(--muted); }
     h3 { margin: 14px 0 6px; font: 700 15px var(--display); }
     .hint { margin: 0 0 8px; }
-    .lines { display: flex; flex-direction: column; gap: 10px; }
+    .lines { container-type: inline-size; display: flex; flex-direction: column; gap: 10px; }
     .ln { display: grid; grid-template-columns: minmax(0, 1fr) 110px 170px 120px; gap: 10px; align-items: end; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px 12px; background: var(--surface); }
     .lnh { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; font-size: 13px; }
     .ln ion-input { --placeholder-color: var(--muted); --placeholder-opacity: .9; --color: var(--ink); --background: var(--surface); --border-color: var(--line); min-height: 56px; }
     .tot { display: flex; flex-direction: column; align-items: flex-end; font-variant-numeric: tabular-nums; } .tot span { font-size: 12px; color: var(--muted); } .tot b { font-size: 16px; }
     .x { border: 0; background: none; font-size: 22px; color: var(--muted); cursor: pointer; width: 34px; height: 34px; border-radius: 50%; } .x:hover:not(:disabled) { background: var(--crit-bg); color: var(--crit); } .x:disabled { opacity: .3; }
     .add { --border-width: 2px; --border-style: dashed; font-weight: 700; margin-top: 2px; }
-    @media (max-width: 640px) { .ln { grid-template-columns: 1fr 1fr; } .ln .d { grid-column: 1 / -1; } .tot { grid-column: 1 / -1; flex-direction: row; justify-content: space-between; align-items: baseline; } }
+    @container (max-width: 680px) { .ln { grid-template-columns: 1fr 1fr; } .ln .d { grid-column: 1 / -1; } .tot { grid-column: 1 / -1; flex-direction: row; justify-content: space-between; align-items: baseline; } }
     .sum { display: grid; grid-template-columns: auto auto; justify-content: end; gap: 4px 18px; margin: 12px 0; font-variant-numeric: tabular-nums; } .sum b { text-align: right; } .gt { font-size: 17px; }
     .warn { background: var(--warn-bg); color: var(--warn); border-radius: 9px; padding: 8px 12px; font-size: 13px; } .bad { background: var(--crit-bg); color: var(--crit); border-radius: 9px; padding: 8px 12px; font-size: 13px; }
     .ok h2 { font: 700 20px var(--display); margin: 6px 0; }
@@ -136,7 +137,7 @@ export class RaiseOrderComponent implements OnInit {
     if (!(sub > 0)) return this.ui.say('The order total must be above £0.', true);
     const scope = String(this.f.scope ?? '').trim() || lines[0].d;
     if (!await this.ui.sure('Raise this works order?', [['Building', b.name], ['Contractor', c.name], ['Items', lines.map(l => `${l.d} (${l.qty} × ${m2(l.price)})`).join('; ')], ['Total', `${m2(sub)} + VAT ${m2(sub * 0.2)} = ${m2(sub * 1.2)}`],
-      ...(this.f.schedule ? [['Schedule', this.f.schedule] as [string, string]] : []), ['Budget heading', this.f.heading], ['Deadline', this.f.needed_by ? fmtDate(this.f.needed_by) : 'None'], ['What happens', sub <= LIMIT ? `Issued now and emailed to ${c.email ?? 'the contractor'} from the building inbox` : 'Sent to the CEO or a senior manager to approve, then emailed to the contractor']], 'Yes, raise it')) return;
+      ['Invoice to', this.f.invoice_to], ...(this.f.schedule ? [['Schedule', this.f.schedule] as [string, string]] : []), ['Budget heading', this.f.heading], ['Deadline', this.f.needed_by ? fmtDate(this.f.needed_by) : 'None'], ['What happens', sub <= LIMIT ? `Issued now and emailed to ${c.email ?? 'the contractor'} from the building inbox` : 'Sent to the CEO or a senior manager to approve, then emailed to the contractor']], 'Yes, raise it')) return;
     this.busy.set(true);
     const p = await this.ui.run(() => this.api.insert<PurchaseOrder>('purchase_orders', { building_id: b.id, contractor_id: c.id, task_id: this.f.task_id || null, scope: scope.slice(0, 500), schedule: this.f.schedule || null, heading: this.f.heading, amount: sub, lines,
       needed_by: this.f.needed_by || null, quote_ref: String(this.f.quote_ref ?? '').trim() || null, terms: String(this.f.terms ?? '').trim() || null, invoice_to: String(this.f.invoice_to ?? '').trim() || null,

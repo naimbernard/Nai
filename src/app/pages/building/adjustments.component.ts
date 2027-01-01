@@ -34,7 +34,7 @@ const r2 = (n: number) => Math.round(n * 100) / 100 || 0;
       <div class="actions"><ion-button (click)="raise()" [disabled]="busy()">Send for approval</ion-button></div>
     }
     @for (a of list(); track a.id) {
-      <div class="aj">
+      <div class="aj" [attr.data-spot]="a.id">
         <div><b>{{ a.kind }} {{ a.ref }}</b> · {{ gbp(+a.amount) }} · Flat {{ flat(a.unit_id) }}@if (a.demand_id) { · demand {{ dem(a.demand_id) }} }
           <div class="small muted">{{ a.reason }}</div>
           <div class="small muted">Raised by {{ who(a.raised_by) }}, {{ fmtDate(a.raised_at.slice(0, 10)) }}@if (a.decided_by) { · {{ a.status === 'Rejected' ? 'rejected' : 'approved' }} by {{ who(a.decided_by) }}, {{ fmtDate(a.decided_at!.slice(0, 10)) }} }@if (a.decided_reason) { : {{ a.decided_reason }} }@if (a.reversed_reason) { · reversed {{ fmtDate(a.reversed_at!.slice(0, 10)) }}: {{ a.reversed_reason }} }</div></div>

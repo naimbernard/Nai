@@ -1,3 +1,4 @@
+import { PurchaseOrder } from './models';
 import { DraftTask } from '../shared/survey';
 import { emailDraft } from '../shared/email-draft';
 import { LedgerEntry, LedgerStatus, TrialRow, GroundRentRow, UnitFunds, Fund, CommercialLease, YearEndFigures, YearEndAccount, YearEndCheck, SetupStatus, BuildingForm, FutureItem, FutureNotice, Adjustment, ContractorBank, PaymentRun, Demand, DemandRow, DemandSettings, Apportionment, ChargeLine, Frequency, Schedule, Activity, BankAccount, Building, Client, Contractor, Email, Notice, NoticeRead, StaffLink, BudgetLine, BuildingFacts, NewTask, Profile, Table, Task, TaskFile, TaskNote, TaskStep, Unit , AccFigs, AccountsVersion, Spend, LedgerCheck, Complaint, ResidentReport, Poll } from './models';
@@ -41,7 +42,7 @@ export abstract class DataApi {
   abstract addFile(taskId: string, file: File): Promise<TaskFile>;
   abstract fileUrl(f: TaskFile): Promise<string | null>;
   /** Sends a bell notification to a colleague. */
-  abstract notify(toId: string, body: string, taskId?: string | null, urgent?: boolean): Promise<void>;
+  abstract notify(toId: string, body: string, taskId?: string | null, urgent?: boolean, link?: string | null): Promise<void>;
   /** My bell: newest first. */
   abstract notices(): Promise<Notice[]>;
   abstract markRead(ids: string[]): Promise<void>;
@@ -65,6 +66,9 @@ export abstract class DataApi {
   /** V19.7: staff upload a file for a notice on a building; anyone who can see the notice can open it. */
   abstract noticeUpload(buildingId: string, file: File): Promise<import('./models').NoticeFile>;
   abstract noticeFile(path: string): Promise<string | null>;
+  /** V23.7: attachments sent with letters and their emails. */
+  abstract letterUpload(buildingId: string, file: File): Promise<import('./models').NoticeFile>;
+  abstract letterFile(path: string): Promise<string | null>;
   /** A resident raises a complaint for their own building. */
   abstract raiseComplaint(c: Pick<Complaint, 'category' | 'subject' | 'details'>): Promise<Complaint>;
   abstract saveClient(c: Partial<Client>): Promise<Client>;
@@ -209,6 +213,9 @@ export abstract class DataApi {
   abstract cxWorkers(list: any[], contact?: any): Promise<Contractor>;
   /** V17: the contractor job flow. */
   abstract cxDecline(po: string, why: string): Promise<any>;
+  /** V23.10: the contractor sends the job back with their own price and a comment; JFM answers. */
+  abstract cxOffer(po: string, f: { amount: number; lines: { d: string; qty: number; price: number }[]; note: string }): Promise<any>;
+  abstract offerReply(po: string, ok: boolean, msg: string): Promise<any>;
   abstract cxBook(po: string, at: string, note: string): Promise<any>;
   abstract cxAddFile(po: string, kind: 'before' | 'after' | 'certificate' | 'other', file: File): Promise<any>;
   abstract cxDone(po: string, signed: string, note: string): Promise<any>;
@@ -249,6 +256,14 @@ export abstract class DataApi {
   abstract quoteInviteMore(requestId: string, contractors: string[]): Promise<number>;
   abstract quoteAccept(quoteId: string): Promise<any>;
   abstract quoteCancel(requestId: string, why: string): Promise<void>;
+  /** V23.5: works orders by number, across every building you can see. */
+  abstract findOrders(ref: string): Promise<PurchaseOrder[]>;
+  /** V23.4: quotes for contracts, and what contractors ask for themselves. */
+  abstract contractQuote(buildingId: string, f: { service: string; scope: string; heading: string; start: string; months: number; visits: string; renewal: string; notice_days: number; due_by: string; contractors: string[]; contract_id?: string | null; ask_id?: string | null }): Promise<any>;
+  abstract quoteAsks(buildingId: string): Promise<any[]>;
+  abstract quoteAskDecline(id: string, why: string): Promise<void>;
+  abstract cxContracts(): Promise<{ contracts: any[]; buildings: { id: string; name: string }[]; asks: any[] }>;
+  abstract cxQuoteAsk(f: { building_id: string; service: string; note: string; contract_id?: string | null; price?: number | null }): Promise<any>;
   abstract cxQuotes(): Promise<any[]>;
   abstract cxQuoteSubmit(quoteId: string, f: { amount: number; lines: { d: string; qty: number; price: number }[]; note: string; valid_until: string | null; start_by: string | null; file: File | null; takes?: string | null }): Promise<any>;
   /** V19.4: the contractor needs to see it first: propose a visit; JFM confirms or asks for another time. */

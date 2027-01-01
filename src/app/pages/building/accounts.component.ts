@@ -1,3 +1,4 @@
+import { PriceOfferComponent } from '../../shared/price-offer.component';
 import { CO } from '../../shared/company';
 import { concerns, serial } from '../../shared/fresh';
 import { openApproval } from '../../shared/approval-detail.component';
@@ -12,14 +13,14 @@ import { OfficialFormsComponent } from './official-forms.component';
 import { buildStatement, statementData, statementPdf } from '../../shared/statement';
 import { CommercialComponent } from './commercial.component';
 import { spotlight } from '../../shared/spot';
-import { Component, computed, effect, inject, input, OnDestroy, output, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, OnDestroy, output, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { IonButton, IonInput, IonItem, IonLabel, IonList, IonSelect, IonSelectOption, IonTextarea, ModalController } from '@ionic/angular';
 import { DataApi } from '../../core/api';
 import { Adjustment, BankAccount, AccFigs, AccountsVersion, Building, BudgetLine, Contractor, Invoice, invParts, isTop, LIMIT, Schedule, Apportionment, Profile, PurchaseOrder, Task, Unit, yearEndOf, yeMonth } from '../../core/models';
 import { Session } from '../../core/session';
 import { addDays } from '../../shared/dates';
-import { styledExcel } from '../../shared/excel';
+import { styledExcel, XSheet } from '../../shared/excel';
 import { fmtDate, money, today } from '../../shared/format';
 import { fileSafe, tablePdf } from '../../shared/pdf';
 import { Ui } from '../../shared/ui';
@@ -37,7 +38,7 @@ import { payRef } from '../../shared/bank';
 import { worksOrderPdf } from '../../shared/works-order-pdf';
 @Component({
   selector: 'app-accounts',
-  imports: [FormsModule, IonList, IonItem, IonLabel, IonButton, IonInput, IonSelect, IonSelectOption, IonTextarea, SchedulesComponent, DemandsComponent, YearEndComponent, LedgerComponent, AgedComponent, AdjustmentsComponent, OfficialFormsComponent, CommercialComponent, RouterLink],
+  imports: [PriceOfferComponent, FormsModule, IonList, IonItem, IonLabel, IonButton, IonInput, IonSelect, IonSelectOption, IonTextarea, SchedulesComponent, DemandsComponent, YearEndComponent, LedgerComponent, AgedComponent, AdjustmentsComponent, OfficialFormsComponent, CommercialComponent, RouterLink],
   template: `
   <div class="tiles">
     @for (t of tileList(); track t.k) {
@@ -184,7 +185,7 @@ import { worksOrderPdf } from '../../shared/works-order-pdf';
     @if (bySchedule().length > 1 || (bySchedule()[0] && bySchedule()[0].k !== 'No schedule')) { <p class="small">Spent by schedule: @for (x of bySchedule(); track x.k; let last = $last) { <span class="part">{{ x.k }} <b>{{ money2(x.n) }}</b></span> }</p> }
     <ion-list lines="full">
       @for (v of yInv(); track v.id) {
-        <ion-item><ion-label class="ion-text-wrap">
+        <ion-item [attr.data-spot]="v.id"><ion-label class="ion-text-wrap">
           <h3>{{ money2(v.amount) }} · {{ v.supplier }}@if (v.inv_no) { · <span class="muted">Invoice {{ v.inv_no }}</span> }</h3>
           <p>{{ fmtDate(v.date) }} · {{ v.splits?.length ? 'Split' : v.heading }}@if (v.description) { · {{ v.description }} } · @if (v.po_id) { order {{ poRef(v.po_id) }}{{ poOf(v.po_id)?.retro ? ' (retrospective)' : '' }} } @else { <span class="nopo">No works order</span> }</p>
           @if (v.splits?.length) { <p class="small">@for (p of v.splits; track $index) { <span class="part">{{ p.heading }}{{ p.schedule ? ' · ' + p.schedule : '' }} <b>{{ money2(+p.amount) }}</b></span> }</p> }
@@ -225,6 +226,7 @@ import { worksOrderPdf } from '../../shared/works-order-pdf';
         <ion-item [attr.data-spot]="p.id"><ion-label class="ion-text-wrap">
           <h3 class="polink" (click)="openPo(p)" role="button" tabindex="0" (keydown.enter)="openPo(p)">Works order {{ p.ref }} · {{ conName(p.contractor_id) }} · {{ money2(+p.amount) }} + VAT</h3>
           <p>{{ p.scope }}</p>
+          @if (p.cx_offer) { <app-price-offer [po]="p" [con]="conName(p.contractor_id)" (done)="load()" /> }
           @if ((p.lines?.length ?? 0) > 1) { <p class="small">@for (l of p.lines; track $index; let last = $last) { {{ l.d }} {{ l.qty }} × {{ money2(l.price) }}{{ last ? '' : ' · ' }} }</p> }
           @if (p.quote_ref || p.invoice_to) { <p class="small muted">{{ p.quote_ref ? 'Quote ' + p.quote_ref : '' }}{{ p.quote_ref && p.invoice_to ? ' · ' : '' }}{{ p.invoice_to ? 'Invoice to ' + p.invoice_to : '' }}</p> }
           <p>{{ p.heading }}@if (p.needed_by) { · needed by {{ fmtDate(p.needed_by) }} } · raised by {{ name(p.raised_by) }}@if (p.task_id) { · for {{ taskTitle(p.task_id) }} }@if (p.reason) { · "{{ p.reason }}" }</p>
@@ -337,6 +339,7 @@ export class AccountsComponent implements OnDestroy {
   /** V19.5: after a quote is accepted, open the order's budget heading and outline the works order. */
   readonly focusPo = input<string | null>(null);
   private focused: string | null = null;
+  private readonly yearKey = computed(() => this.b().id + '|' + yeMonth(this.b()));
   readonly money = money; readonly money2 = m2; readonly fmtDate = fmtDate; readonly today = today; readonly abs = Math.abs; readonly limit = LIMIT;
   /** This service charge year of the building, from its own year end (V14.6). */
   get thisYear() { return yearEndOf(today(), yeMonth(this.b())); }
@@ -440,11 +443,13 @@ export class AccountsComponent implements OnDestroy {
   constructor() {
     effect(() => { this.b(); this.load(); });
     effect(() => { this.year(); this.head.set(null); });
-    effect(() => { yeMonth(this.b()); this.year.set(this.thisYear); });   // the building's year end changed
-    effect(() => { const id = this.focusPo(), p = this.pos().find(x => x.id === id), L = this.lines();
-      if (!id || !p || id === this.focused) return; this.focused = id;
-      const h = L.find(l => l.heading === p.heading && (!p.schedule || this.label(l).includes(p.schedule))) ?? L.find(l => l.heading === p.heading);
-      setTimeout(() => { if (h) this.head.set(h.id); spotlight(p.id); }); });
+    effect(() => { this.yearKey(); this.year.set(untracked(() => this.thisYear)); });   // the building's year end changed
+    effect(() => { const id = this.focusPo(); if (!id) { this.focused = null; return; }
+      const p = this.pos().find(x => x.id === id), v = p ? undefined : this.invoices().find(x => x.id === id); this.yearKey();
+      if ((!p && !v) || id === this.focused) return; this.focused = id;
+      // an order or invoice from an earlier year: show that year first
+      setTimeout(() => { const y = yearEndOf(p ? p.created_at.slice(0, 10) : v!.date, yeMonth(this.b())); if (y !== this.year()) this.year.set(y);
+        setTimeout(() => { if (p) { const L = this.lines(), h = L.find(l => l.heading === p.heading && (!p.schedule || this.label(l).includes(p.schedule))) ?? L.find(l => l.heading === p.heading); if (h) this.head.set(h.id); } spotlight(id); }); }); });
     effect(() => { const id = this.poFor(); if (id) { this.year.set(this.thisYear); setTimeout(() => this.raise(id)); } });
   }
   ngOnDestroy() { this.off(); }
@@ -454,13 +459,30 @@ export class AccountsComponent implements OnDestroy {
     this.invoices.set(i); this.pos.set(p); this.contractors.set(c); this.distances(); this.schedules.set(sc); this.shares.set(ap); this.api.bankAccount(id).then(x => this.bankAcc.set(x)).catch(() => null);
     this.versions.set(await this.api.accountsVersions(id)); this.loadDemands();
   }
+  /** V23.8: one sheet for both: each invoice with the works order it is against, then orders that have no invoice yet. An order's
+      own amounts show once, on its first line, so the totals are right when it has several invoices. */
+  private invoiceSheet(title: string, inv: Invoice[], po: PurchaseOrder[]): XSheet {
+    const at = (x?: string | null) => (x ?? '').slice(0, 16).replace('T', ' '), sum = (L: Invoice[]) => L.reduce((n, v) => n + +v.amount, 0), seen = new Set<string>(), r2 = (n: number) => Math.round(n * 100) / 100;
+    const order = (o: PurchaseOrder | null | undefined): (string | number)[] => {
+      if (!o) return Array(16).fill('');
+      const first = !seen.has(o.id); seen.add(o.id); const done = sum(this.invoices().filter(v => v.po_id === o.id && v.status !== 'Rejected')), closed = ['Rejected', 'Cancelled'].includes(o.status);
+      return [o.ref ?? '', o.created_at.slice(0, 10), o.scope, (o.lines ?? []).map(l => `${l.d} ${l.qty} x ${m2(+l.price)}`).join('; '), o.status, first ? +o.amount : '', first ? r2(+o.amount * 1.2) : '', first ? (closed ? 0 : Math.max(0, r2(+o.amount - done))) : '', o.needed_by ?? '', o.quote_ref ?? '', this.tasks().find(t => t.id === o.task_id)?.title ?? '', o.cx_status ?? '', this.name(o.raised_by), o.decided_by ? this.name(o.decided_by) : '', o.retro ? 'Yes' : '', o.reason ?? ''];
+    };
+    const head = ['Date', 'Type', 'Invoice no.', 'Supplier', 'Heading and schedule', 'Description', 'Invoice amount', 'Invoice status', 'Paid on', 'Works order', 'Order raised', 'Order job', 'Order items', 'Order status', 'Order amount (net)', 'Order with VAT 20%', 'Left to invoice', 'Needed by', 'Quote ref', 'Work', 'Contractor status', 'Order raised by', 'Order authorised by', 'Retrospective order', 'Order reason',
+      'Paid from', 'From contractor portal', 'File', 'Entered by', 'Entered at', 'Approver', 'Decided by', 'Decided at', 'Reason', 'Amended', 'Amendment trail'];
+    const rows: { d: string; k: number; r: () => (string | number | null)[] }[] = [
+      ...inv.map(v => ({ d: v.date, k: 0, r: () => [v.date, 'Invoice', v.inv_no ?? '', v.supplier, invParts(v).map(p => `${p.heading}${p.schedule ? ' (' + p.schedule + ')' : ''} ${m2(p.amount)}`).join('; '), v.description ?? '', +v.amount, v.status === 'Approved' ? 'Approved, not paid' : v.status, v.paid_on ?? '', ...order(v.po_id ? this.poOf(v.po_id) : null),
+        v.fund === 'RF' ? 'Reserve fund' : 'Service charge', v.from_contractor ? 'Yes' : '', v.file_name ?? '', this.name(v.requested_by), at(v.created_at), v.approver_id ? this.name(v.approver_id) : '', v.decided_by ? this.name(v.decided_by) : '', at(v.decided_at), v.reason ?? '', v.amended_at ? `${fmtDate(v.amended_at.slice(0, 10))} by ${this.name(v.amended_by ?? null)}: ${v.amend_note ?? ''}` : '', (v.amend_log ?? []).map((a: any) => `${(a.at ?? '').slice(0, 10)} ${a.by_name ?? ''} ${a.note ?? ''}`).join(' | ')] as (string | number | null)[] })),
+      ...po.filter(p => !inv.some(v => v.po_id === p.id)).map(p => ({ d: p.created_at.slice(0, 10), k: 1, r: () => [p.created_at.slice(0, 10), this.invoices().some(v => v.po_id === p.id) ? 'Order, invoiced in another year' : 'Order, no invoice yet', '', this.conName(p.contractor_id), `${p.heading}${p.schedule ? ' (' + p.schedule + ')' : ''}`, p.scope, '', '', '', ...order(p), ...Array(11).fill('')] as (string | number | null)[] })),
+    ].sort((a, z) => z.d.localeCompare(a.d) || a.k - z.k);
+    return { name: 'Invoices', title, head, money: [6, 14, 15, 16], total: true, rows: rows.map(x => x.r()) };
+  }
   headExcel(d: NonNullable<ReturnType<typeof this.hd>>) {
     const yr = 'year to ' + fmtDate(this.year());
     styledExcel(`Heading_${fileSafe(d.h.heading)}_${fileSafe(this.b().name)}_${this.year()}`, this.session.label(), [
       { name: 'Summary', title: `${this.b().name}, ${d.h.heading}, ${yr}`, head: ['Item', 'Amount'], money: [1], rows: [['Budget', +d.h.budget], ['Spent', +d.h.actual], ['Committed on open orders', d.committed], ['Waiting for approval', d.waiting], ['Remaining after orders', d.after], ['Forecast at current rate', d.forecast], ['Per flat, budget', d.perFlat], ['Per flat, spent', d.spentFlat], ['Spent before records were kept on the platform', Math.max(0, d.before)]] },
       { name: 'Spent breakdown', title: `What makes up spent, ${d.h.heading}`, head: ['Date', 'Invoice no.', 'Contractor', 'Works order', 'Description', 'Amount', 'Status'], money: [5], total: true, rows: [...d.spent.map(v => { const p = this.poOf(v.po_id); return [v.date, v.inv_no ?? '', v.supplier, p ? `${p.ref} ${p.scope}` : '', v.description ?? '', +v.amount, v.status === 'Approved' ? 'Approved, not paid' : v.status]; }), ...(d.before > 0 ? [['', 'Not itemised', 'Brought over from Blockman', '', 'Spent before the platform', d.before, 'Opening figures']] : [])] },
-      { name: 'All invoices', title: `Invoices, ${d.h.heading}`, head: ['Date', 'Invoice no.', 'Supplier', 'Description', 'Amount', 'Status'], money: [4], total: true, rows: d.inv.map(v => [v.date, v.inv_no ?? '', v.supplier, v.description ?? '', +v.amount, v.status === 'Approved' ? 'Approved, not paid' : v.status]) },
-      { name: 'Purchase orders', title: `Purchase orders, ${d.h.heading}`, head: ['Order', 'Contractor', 'Scope', 'Amount (net)', 'Status'], money: [3], total: true, rows: d.po.map(p => [p.ref, this.conName(p.contractor_id), p.scope, +p.amount, p.status]) },
+      this.invoiceSheet(`Invoices and works orders, ${d.h.heading}`, d.inv, d.po),
       { name: 'Earlier years', title: `Earlier years, ${d.h.heading}`, head: ['Year to', 'Budget', 'Actual', 'Variance'], money: [1, 2, 3], rows: d.prev.map(p => [p.year_end, +p.budget, +p.actual, +p.budget - +p.actual]) },
     ]);
   }
@@ -565,12 +587,13 @@ export class AccountsComponent implements OnDestroy {
     if (!this.demands().length) await this.loadDemands();
     const start = (() => { const d = new Date(y + 'T12:00:00Z'); d.setUTCFullYear(d.getUTCFullYear() - 1); d.setUTCDate(d.getUTCDate() + 1); return d.toISOString().slice(0, 10); })();
     const sch = (id?: string | null) => { const x = this.schedules().find(k => k.id === id); return x ? `Schedule ${x.no} ${x.name}` : ''; };
-    const invOf = (poId: string) => this.invoices().filter(v => v.po_id === poId);
-    const task = (id: string | null) => id ? this.tasks().find(t => t.id === id)?.title ?? '' : '';
     const sum = (L: Invoice[]) => L.reduce((n, v) => n + +v.amount, 0);
     const lines = this.groups().flatMap(g => g.lines);
     const comOn = (h: BudgetLine) => po.filter(p => p.status === 'Issued' && p.heading === h.heading).reduce((n, p) => n + +p.amount, 0);
     const flats = this.units().length || 1;
+    const SC = this.schedules().slice().sort((a, z) => a.no - z.no), AP = new Map(this.shares().map(a => [a.unit_id + a.schedule_id, a])), equal = new Map<string, number>();
+    for (const a of this.shares()) if (a.method === 'Equal' && a.charged !== false) equal.set(a.schedule_id, (equal.get(a.schedule_id) ?? 0) + 1);
+    const shareOf = (unit: string, s: string): string | number => { const a = AP.get(unit + s); return !a ? '' : a.charged === false ? 'Not charged' : a.method === 'Fixed' ? `Fixed ${m2(+(a.fixed ?? 0))} a year` : a.method === 'Equal' ? Math.round(1e8 / (equal.get(s) || 1)) / 1e6 : +a.pct; };
     styledExcel(`Accounts_${fileSafe(B.name)}_${y}`, this.session.label(), [
       { name: 'Summary', title: `${B.name}, ${yr}`, head: ['Item', 'Amount'], money: [1], rows: [['Budget', this.sel().bud], [this.live() ? 'Spent to date' : 'Actual spend', this.sel().act], [this.live() ? 'Left to spend' : this.sel().bud >= this.sel().act ? 'Surplus' : 'Deficit', this.sel().bud - this.sel().act], ['Committed on orders', this.committed()], ['Arrears today', this.arrears()], ['Reserve fund', +B.reserve], ['Flats asking for Direct Debit', this.ddUnits().length],
         ['Invoices waiting for approval', sum(inv.filter(v => v.status === 'Awaiting approval'))], ['Invoices approved, not paid', sum(inv.filter(v => v.status === 'Approved'))], ['Invoices paid', sum(inv.filter(v => v.status === 'Paid'))], ['Invoices rejected', sum(inv.filter(v => v.status === 'Rejected'))]] },
@@ -580,15 +603,14 @@ export class AccountsComponent implements OnDestroy {
       { name: 'Budget', title: `Service charge budget, ${yr}`, head: ['Heading', 'Budget', 'Actual', 'Variance', 'Status'], money: [1, 2, 3], total: true, rows: lines.map(h => [this.label(h), +h.budget, +h.actual, +h.budget - +h.actual, h.actual > h.budget ? 'Over budget' : 'Under budget']) },
       { name: 'Budget detail', title: `Budget by schedule and heading, ${yr}`, head: ['Schedule', 'Code', 'Group', 'Heading', 'Reserve contribution', 'Budget', 'Actual', 'Committed on open orders', 'Left after orders', 'Used %', 'Budget per flat', 'Status'], money: [5, 6, 7, 8, 10], total: true,
         rows: lines.map(h => { const c = comOn(h); return [sch(h.schedule_id), h.code ?? '', h.grp ?? '', h.heading, h.reserve ? 'Yes' : 'No', +h.budget, +h.actual, c, +h.budget - +h.actual - c, h.budget ? Math.round(h.actual / h.budget * 100) : '', Math.round(+h.budget / flats * 100) / 100, h.actual > h.budget ? 'Over budget' : h.actual + c > h.budget ? 'Over once orders are invoiced' : 'Within budget']; }) },
-      { name: 'Invoices', title: `Supplier invoices, ${yr}`, head: ['Date', 'Invoice no.', 'Supplier', 'Heading and schedule', 'Description', 'Amount (net)', 'Paid from', 'Status', 'Works order', 'Order job', 'Retrospective order', 'From contractor portal', 'File', 'Entered by', 'Entered at', 'Approver', 'Decided by', 'Decided at', 'Reason', 'Paid on', 'Amended', 'Amendment trail'], money: [5], total: true,
-        rows: inv.map(v => { const o = v.po_id ? this.poOf(v.po_id) : null; return [v.date, v.inv_no ?? '', v.supplier, invParts(v).map(p => `${p.heading}${p.schedule ? ' (' + p.schedule + ')' : ''} ${m2(p.amount)}`).join('; '), v.description ?? '', +v.amount, v.fund === 'RF' ? 'Reserve fund' : 'Service charge', v.status === 'Approved' ? 'Approved, not paid' : v.status, o?.ref ?? '', o?.scope ?? '', o?.retro ? 'Yes' : '', v.from_contractor ? 'Yes' : '', v.file_name ?? '', this.name(v.requested_by), (v.created_at ?? '').slice(0, 16).replace('T', ' '), v.approver_id ? this.name(v.approver_id) : '', v.decided_by ? this.name(v.decided_by) : '', (v.decided_at ?? '').slice(0, 16).replace('T', ' '), v.reason ?? '', v.paid_on ?? '', v.amended_at ? `${fmtDate(v.amended_at.slice(0, 10))} by ${this.name(v.amended_by ?? null)}: ${v.amend_note ?? ''}` : '', (v.amend_log ?? []).map((a: any) => `${(a.at ?? '').slice(0, 10)} ${a.by_name ?? ''} ${a.note ?? ''}`).join(' | ')]; }) },
-      { name: 'Purchase orders', title: `Purchase orders, ${yr}`, head: ['Order', 'Raised', 'Contractor', 'Job', 'Work', 'Heading', 'Schedule', 'Items', 'Amount (net)', 'VAT 20%', 'Total', 'Needed by', 'Quote ref', 'Status', 'Contractor status', 'Progress %', 'Raised by', 'Authorised by', 'Authorised at', 'Reason', 'Retrospective', 'Invoices against it', 'Invoiced (net)', 'Left to invoice'], money: [8, 9, 10, 22, 23], total: true,
-        rows: po.map(p => { const I = invOf(p.id), done = sum(I.filter(v => v.status !== 'Rejected')); return [p.ref, p.created_at.slice(0, 10), this.conName(p.contractor_id), p.scope, task(p.task_id), p.heading, p.schedule ?? '', (p.lines ?? []).map(l => `${l.d} ${l.qty} x ${m2(+l.price)}`).join('; '), +p.amount, Math.round(+p.amount * 20) / 100, Math.round(+p.amount * 120) / 100, p.needed_by ?? '', p.quote_ref ?? '', p.status, p.cx_status ?? '', p.cx_pct ?? '', this.name(p.raised_by), p.decided_by ? this.name(p.decided_by) : '', (p.decided_at ?? '').slice(0, 16).replace('T', ' '), p.reason ?? '', p.retro ? 'Yes' : '', I.map(v => v.inv_no || v.supplier).join(', '), done, Math.max(0, +p.amount - done)]; }) },
-      { name: 'Arrears', title: `Arrears on ${fmtDate(today())}`, head: ['Flat', 'Account no.', 'Payment reference', 'Leaseholder', 'Phone', 'Email', 'Correspondence address', 'Unpaid since', 'Days overdue', 'Asked for Direct Debit', 'Balance'], money: [10], total: true,
-        rows: this.arrearsRows().map(r => [r.u.unit, r.u.unit_code ?? '', r.ref, r.u.leaseholder ?? '', r.u.details?.lh_phone ?? '', r.u.details?.lh_email ?? '', (r.u.details as any)?.lh_addr ?? '', r.due ?? 'Before the platform', r.due ? Math.max(0, r.days) : '', r.u.wants_dd ? 'Yes' : '', +r.u.balance]) },
-      { name: 'Flats', title: `Every flat, ${B.name}`, head: ['Flat', 'Account no.', 'Payment reference', 'Leaseholder', 'Phone', 'Email', 'Tenant', 'Tenant phone', 'Tenant email', 'Lease start', 'Lease term (years)', 'Ground rent', 'Direct Debit asked', 'Balance'], money: [11, 13], total: true,
-        rows: this.units().slice().sort((a, z) => a.unit.localeCompare(z.unit, undefined, { numeric: true })).map(u => [u.unit, u.unit_code ?? '', payRef(B, u), u.leaseholder ?? '', u.details?.lh_phone ?? '', u.details?.lh_email ?? '', u.tenant ?? '', u.details?.t_phone ?? '', u.details?.t_email ?? '', u.lease_start ?? '', u.lease_term ?? '', u.ground_rent ?? '', u.wants_dd ? u.wants_dd.slice(0, 10) : '', +u.balance]) },
-      { name: 'Direct Debit', title: 'Leaseholders asking for Direct Debit', head: ['Flat', 'Account no.', 'Leaseholder', 'Phone', 'Email', 'Asked on', 'Balance'], money: [6], rows: this.ddUnits().map(u => [u.unit, u.unit_code ?? '', u.leaseholder, u.details?.lh_phone ?? '', u.details?.lh_email ?? '', u.wants_dd!.slice(0, 10), +u.balance]) },
+      this.invoiceSheet(`Invoices and works orders, ${yr}`, inv, po),
+      { name: 'Arrears', title: `Arrears on ${fmtDate(today())}`, head: ['Flat', 'Account no.', 'Payment reference', 'Unpaid since', 'Days overdue', 'Asked for Direct Debit', 'Balance'], money: [6], total: true,
+        rows: this.arrearsRows().map(r => [r.u.unit, r.u.unit_code ?? '', r.ref, r.due ?? 'Before the platform', r.due ? Math.max(0, r.days) : '', r.u.wants_dd ? 'Yes' : '', +r.u.balance]) },
+      // V23.9: no names or contact details in the accounts: flat, account number and payment reference are enough. People has those, in its own Excel.
+      // Each schedule has its own column with the flat's share of it. The total of a schedule shared by percentage must be 100%.
+      { name: 'Flats', title: `Every flat, with its share of each service charge schedule, ${B.name}`, head: ['Flat', 'Account no.', 'Payment reference', ...SC.map(s => `${/^schedule/i.test(s.name) ? s.name : `Schedule ${s.no} ${s.name}`}, share %`), 'Lease start', 'Lease term (years)', 'Ground rent', 'Direct Debit asked', 'Balance'], pct: SC.map((_, i) => 3 + i), money: [5 + SC.length, 7 + SC.length], total: true,
+        rows: this.units().slice().sort((a, z) => a.unit.localeCompare(z.unit, undefined, { numeric: true })).map(u => [u.unit, u.unit_code ?? '', payRef(B, u), ...SC.map(s => shareOf(u.id, s.id)), u.lease_start ?? '', u.lease_term ?? '', u.ground_rent ?? '', u.wants_dd ? u.wants_dd.slice(0, 10) : '', +u.balance]) },
+      { name: 'Direct Debit', title: 'Flats asking for Direct Debit', head: ['Flat', 'Account no.', 'Asked on', 'Balance'], money: [3], rows: this.ddUnits().map(u => [u.unit, u.unit_code ?? '', u.wants_dd!.slice(0, 10), +u.balance]) },
     ], { layout: ACC_LAYOUT, building: this.b().id, building_name: this.b().name, year_end: y, version: this.latest() });
   }
 }

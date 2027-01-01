@@ -5,6 +5,7 @@ import { vatText, Building, Contractor, Invoice, invParts, LIMIT, Profile, Purch
 import { Session } from '../core/session';
 import { Decisions } from './decisions';
 import { styledExcel } from './excel';
+import { PriceOfferComponent } from './price-offer.component';
 import { fmtDate, today } from './format';
 import { editInvoice } from './invoice-edit.component';
 import { fileSafe, tablePdf } from './pdf';
@@ -16,7 +17,7 @@ interface Line { d: string; qty: number; price: number; total: number; }
  *  PDF and Excel, the invoice file if the contractor uploaded one, and Amend, Approve or Reject in the same place. */
 @Component({
   selector: 'app-approval-detail',
-  imports: [IonHeader, IonToolbar, IonButtons, IonButton, IonContent],
+  imports: [IonHeader, IonToolbar, IonButtons, IonButton, IonContent, PriceOfferComponent],
   template: `
   <ion-header><ion-toolbar class="dk"><div class="hd"><span class="kick">{{ kicker }}</span><b>{{ title }}</b></div><ion-buttons slot="end"><ion-button (click)="close()" aria-label="Close">Close</ion-button></ion-buttons></ion-toolbar></ion-header>
   <ion-content class="ion-padding">
@@ -32,6 +33,7 @@ interface Line { d: string; qty: number; price: number; total: number; }
       <table class="bd">@for (p of parts; track $index) { <tr><td>{{ p.heading }}</td><td>{{ p.schedule || 'No schedule' }}</td><td class="n">{{ m2(p.amount) }}</td></tr> }</table>
     }
     @if (po) {
+      @if (po.cx_offer) { <app-price-offer [po]="po" [con]="poCon()" (done)="close(true)" /> }
       @if (pf.length) {
         <h3>Photos and files from the contractor</h3>
         <div class="files">@for (f of pf; track f.path) { <button class="fbtn" (click)="openCx(f)"><span class="fk">{{ f.kind || 'File' }}</span>{{ f.name }}<span class="fa">{{ f.at ? stamp(f.at) : '' }}</span></button> }</div>
@@ -158,6 +160,7 @@ export class ApprovalDetailComponent {
     const ok = this.inv ? await this.dec.invoice(this.inv, yes, this.b) : await this.dec.order(this.po!, yes, this.b!, this.contractors.find(c => c.id === this.po!.contractor_id) ?? null);
     if (ok) this.close(true);
   }
+  poCon() { return this.contractors.find(c => c.id === this.po?.contractor_id)?.name ?? 'The contractor'; }
   close(changed = false) { this.mc.dismiss(null, changed ? 'changed' : 'close'); }
 }
 

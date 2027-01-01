@@ -1,6 +1,6 @@
 # JFM Property Platform: version history
 
-**Current version: V23** (29 Dec 2026). Built and checked, not pushed yet. Live now: V22 (pushed 29 Dec 2026, 22:18, Nai commit a277592). V23 needs JFM_V23_update.sql, which includes V20.10, V21, V21.1, V22 and V22.1. V13.13 is the last V13 version: it stays available at nai-jet.vercel.app/v13/.
+**Current version: V23.10** (1 Jan 2027). Built and checked, not pushed yet: V23.1 to V23.10 go live together. Needs JFM_V23.10_update.sql, one file on top of V23 that holds every database change since V23 (0049 to 0053). Live now: V23 (pushed 29 Dec 2026, 23:36, Nai commit ccde4c2; database updated 23:38, reported by Naim). V13.13 is the last V13 version: it stays available at nai-jet.vercel.app/v13/.
 
 ## How versions are numbered
 
@@ -624,6 +624,81 @@ From Kadri's MyBlockman screenshot (unit P11CEF/023).
 * Unit codes in the MyBlockman style (P11CEF/023) work as they are.
 * 222 automatic database checks pass.
 
+### V23.10: contractors can send back a fair price (1 Jan 2027)
+
+* On a works order a contractor can now Accept at the price, Change the price, or Decline. Change the price sends back what they think is fair, as one figure or item by item, with a comment. They can edit it until JFM answers, and until the job has started.
+* JFM is told with the comment, and sees it on the order in Accounts, on Works and in its details: Agree or Not agreed, with a reason. Agreeing changes the order and its PDF, accepts the job and tells the contractor. The original order stands until then.
+* A higher price over the approval limit goes to the CEO or a senior manager.
+* Quotes already sent show what was sent, with Edit my quote, until JFM decides. The comment is in the alert to JFM.
+* No reminder goes to the contractor to accept while JFM is the one who has to answer.
+* Database: 0053.
+
+### V23.9: accounts Excel: no personal details, and each flat's schedule shares (1 Jan 2027)
+
+* The accounts Excel for a building, and the one for all buildings, no longer hold names, phone numbers, emails or addresses of leaseholders or tenants. Flats, Arrears and Direct Debit use the flat, account number and payment reference.
+* Contact details stay on People and in its own Excel, and in the Arrears list used for chasing. No database change.
+* The Flats sheet has a column for each service charge schedule with the percentage that flat pays, and a total that confirms each schedule adds up to 100%. A flat on a fixed amount, or not charged, says so.
+* Company set up: schedules, budget and each flat's share are now marked as set by the CEO or account manager at launch.
+
+### V23.8: orders and invoices on one sheet (1 Jan 2027)
+
+* The accounts Excel has one Invoices sheet in place of Invoices and Purchase orders: every invoice with the works order it is against, then orders with no invoice yet, marked as such. An order with several invoices counts once, so the totals are right. The same in the Excel for one heading and for all buildings.
+
+### V23.7: attachments with letters (1 Jan 2027)
+
+* Mail merge letters can carry up to 5 files (PDF, photo, Word or Excel, 15 MB in all). Each letter lists them as enclosed, the person can open them with the letter in their account, and they go with the email.
+* If tenants are included, a file whose name mentions money is stopped, and staff are reminded to check the rest.
+* Database: 0052. The send-email function is updated too and must be put in Supabase when email is connected.
+
+### V23.6: the calendar stays open (1 Jan 2027)
+
+* Tapping an event opens it in a panel beside the calendar. Closing it leaves the calendar on the same month, so every event can be checked one after another. Before, a work moved the page to Works.
+* Works open the full work, contractor visits open the works order, and services, compliance, key dates and inspections open their details with a button to go to their own tab.
+* Tapping a day lists that day only.
+
+### V23.5: find and download any works order, and the quotes pipeline (1 Jan 2027)
+
+* The Works tab has every works order of the building, with Download PDF and Details, at any time after it was raised. The search box finds one by its number, contractor or job, and a number from another of your buildings is found too.
+* Quotes, for contractors and for staff: sort by due date or most recent, and filter by what is still to price, sent and waiting, or in. Each shows how many days are left.
+
+### V23.4: quotes for contracts, from both sides (1 Jan 2027)
+
+* Staff: Get quotes on the Contracts tab (for a new contract, or to renew or replace one) and For a contract on Quotes. Twelve usual services such as cleaning, lifts and fire alarms fill in the heading and what to price. Contractors give a price a year, shown side by side against what is paid now.
+* Accepting a quote sets up the contract, ends the old one the day before, moves its compliance items across and creates a task to give notice to the firm being replaced. Over the approval limit the manager recommends one and the CEO or a senior manager approves it.
+* Contractors: a Contracts tab with their own contracts, Ask to quote for a service at a building they work at, and Offer a renewal price. JFM can ask for a price or say not now with a reason.
+* Contractors are never shown what is paid now or other prices. A contract over 12 months shows a section 20 reminder.
+* Database: 0051.
+
+### V23.3: notifications open what they are about (1 Jan 2027)
+
+Reported by Naim: tapping a quote notification left the page on Site.
+
+* Every notification opens the exact quote, order, invoice, report, contract, message or building and highlights it, even if that link was opened before, from the bell, a phone alert or a whole new page. An invoice or order that has been decided since opens in the building's accounts.
+* The same for residents' updates and contractors' notifications, which could not be tapped before.
+* Accounts keep the year you chose when figures refresh.
+* Database: 0050, which also points notifications already sent to the right place.
+
+### V23.2: works orders are always invoiced to the client (1 Jan 2027)
+
+Rule from Naim: Invoice to is always the client name.
+
+* Invoice to on a works order fills itself with the building's client and can no longer be typed over. It also shows on the check screen before the order is raised.
+* The database sets it, so it is the same for orders raised from a quote or after an invoice came in. Those were left empty before, and their PDF showed the building's name.
+* Existing orders that were empty are filled in. Ones already filled keep what they said.
+* If a building has no client linked, its own name is used and the form says so.
+* The item description on the form takes the full width when the form is narrow.
+* Database: 0049, in JFM_V23.10_update.sql.
+
+### V23.1: alerts for phones, laptops and PCs, each on its own (29 Dec 2026)
+
+From Naim's photo of the contractor screen on a computer, which said "Get new jobs on your phone" and "Not set up".
+
+* Everything about alerts and installing the app now names what the person is using: this phone, this tablet or this computer, with the right steps for it.
+* On and off is for each device. Before, turning alerts off on a laptop also stopped them on the phone. Someone who turned them off before is offered them again on each device.
+* The panel lists the other devices that get alerts, for example "You also get alerts on: iPhone".
+* Until a master admin has switched alerts on for the company, everyone else sees "Waiting for JFM" and that there is nothing for them to do.
+* No database change. Alerts still need the send-push function in Supabase and "Set up alerts for everyone" pressed once.
+
 ### V23: one set up for every company (29 Dec 2026, major)
 
 Asked for by Naim: the platform is built for JFM and then sold to other companies one by one, so there must be a set way to set it up.
@@ -647,6 +722,7 @@ Asked for by Naim: the platform is built for JFM and then sold to other companie
 
 * Database: 0048, in JFM_V23_update.sql.
 * Still to do: sign ins for leaseholders and tenants from inside the platform.
+* Pushed live 29 Dec 2026, 23:36 (Nai commit ccde4c2, Vercel success).
 
 ### V22.1: the new official forms for service and administration charges (29 Dec 2026)
 
@@ -1232,7 +1308,7 @@ Kadri confirmed the year end varies by building, set by the terms of the lease.
 
 ## Where we are (16 Dec 2026)
 
-* V21 is live at nai-jet.vercel.app (pushed 29 Dec 2026), with its own live database. It is the task manager (instead of Asana) and the finance system (instead of Blockman), with every change confirmed live and sealed with its exact time.
+* V23 is live at nai-jet.vercel.app (pushed 29 Dec 2026), with its own live database. It is the task manager (instead of Asana) and the finance system (instead of Blockman), with every change confirmed live and sealed with its exact time.
 * V13.13 is at nai-jet.vercel.app/v13/.
 * Asana and Blockman: replaced in the platform (V15 added issuing demands and year end accounts; V16 the double entry ledger with separate funds and ground rent). Cortile: replaced, including alerts when the app is closed (V15). Re-Leased: replaced for flats and commercial leases (V15). Still to do: the Xero sync, real JFM data and the pilot.
 * All people, buildings and figures are still fictional demo data. Change the demo passwords before any real data.

@@ -1,6 +1,8 @@
+import { arrival, linkParam, openLink } from '../../shared/goto';
 import { concerns, serial } from '../../shared/fresh';
-import { Component, computed, inject, OnDestroy, OnInit, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Component, computed, inject, OnDestroy, OnInit, signal, effect, untracked } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
+import { spotlight } from '../../shared/spot';
 import { IonButton, IonButtons, IonContent, IonHeader, IonMenuButton, IonToolbar, ModalController } from '@ionic/angular';
 import { editInvoice } from '../../shared/invoice-edit.component';
 import { openApproval } from '../../shared/approval-detail.component';
@@ -37,7 +39,7 @@ type Row<T> = T & { b: Building };
         <h2>Invoices waiting ({{ inv().length }})</h2>
         <p class="muted small">Up to {{ m2(limit) }} any staff member on the building can approve. Above that it goes to the named CEO or senior manager.</p>
         @for (v of inv(); track v.id) {
-          <div class="item clk" [class.big]="+v.amount > limit" (click)="openInv(v, $event)">
+          <div class="item clk" [attr.data-spot]="v.id" [class.big]="+v.amount > limit" (click)="openInv(v, $event)">
             <div class="main">
               <div class="top"><b>{{ v.supplier }}</b><span class="amt">{{ m2(+v.amount) }}</span></div>
               <div class="small">Invoice <b>{{ v.inv_no || 'no number' }}</b> · dated {{ fmtDate(v.date) }}@if (poOf(v.po_id); as p) { · works order <b>{{ p.ref }}</b>{{ p.retro ? ' (retrospective)' : '' }} {{ p.scope }} } @else { · <span class="nopo">No works order: amend it to link one or raise one retrospectively</span> }</div>
@@ -59,7 +61,7 @@ type Row<T> = T & { b: Building };
         <h2>Orders waiting ({{ po().length }})</h2>
         <p class="muted small">Orders over {{ m2(limit) }} need the CEO or a senior manager before they are issued.</p>
         @for (p of po(); track p.id) {
-          <div class="item big clk" (click)="openPo(p, $event)">
+          <div class="item big clk" [attr.data-spot]="p.id" (click)="openPo(p, $event)">
             <div class="main">
               <div class="top"><b>{{ p.ref }} · {{ conName(p.contractor_id) }}</b><span class="amt">{{ m2(+p.amount) }} + VAT</span></div>
               <div class="small">{{ p.scope }} · {{ p.schedule ? p.schedule + ' · ' : '' }}{{ p.heading }}{{ p.needed_by ? ' · needed by ' + fmtDate(p.needed_by) : '' }}</div>
@@ -109,6 +111,14 @@ export class ApprovalsPage implements OnInit, OnDestroy {
   readonly recent = computed(() => { const since = new Date(Date.now() - 14 * 864e5).toISOString();
     return this.invoices().filter(v => v.decided_at && v.decided_at >= since && (v.status !== 'Awaiting approval') && (!this.bf() || v.building_id === this.bf())).sort((a, z) => z.decided_at!.localeCompare(a.decided_at!)).slice(0, 20); });
   private off?: () => void;
+  private router = inject(Router); private placed = ''; private ready = false;
+  constructor() { effect(() => { arrival(); untracked(() => this.place()); }); }
+  /** V23.3: opened for one invoice or order: clear the filters and show it. If it has been decided since, open it in the building's accounts. */
+  private place() {
+    const s = linkParam('spot'), key = s + ':' + arrival().n; if (!s || !this.ready || key === this.placed || !location.href.includes('/approvals')) return; this.placed = key;
+    if (this.allInv().some(v => v.id === s) || this.allPo().some(p => p.id === s)) { this.bf.set(''); this.onlyMine.set(false); spotlight(s); return; }
+    const x = this.invoices().find(v => v.id === s) ?? this.orders().find(p => p.id === s); if (x) openLink(this.router, `/buildings/${x.building_id}?tab=accounts&spot=${s}`);
+  }
   async ngOnInit() { await this.load(); this.off = this.api.onChange(t => { if (['invoices', 'purchase_orders', 'all'].includes(t)) this.load(); }); }
   ngOnDestroy() { this.off?.(); }
   async load() {
@@ -116,6 +126,7 @@ export class ApprovalsPage implements OnInit, OnDestroy {
     const [I, O] = await Promise.all([Promise.all(B.map(b => this.api.list<Invoice>('invoices', b.id).catch(() => []))), Promise.all(B.map(b => this.api.list<PurchaseOrder>('purchase_orders', b.id).catch(() => [])))]);
     this.buildings.set(B); this.people.set(P); this.contractors.set(C);
     this.invoices.set(B.flatMap((b, i) => I[i].map(v => ({ ...v, b })))); this.orders.set(B.flatMap((b, i) => O[i].map(p => ({ ...p, b }))));
+    this.ready = true; this.place();
   }
   sum(L: { amount: number }[]) { return L.reduce((s, x) => s + +x.amount, 0); }
   countFor(b: string) { return this.allInv().filter(v => v.building_id === b).length + this.allPo().filter(p => p.building_id === b).length; }

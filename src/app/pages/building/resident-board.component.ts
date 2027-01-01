@@ -32,7 +32,7 @@ export const COMPLAINT_STEPS = ['Received', 'Acknowledged', 'In progress', 'Reso
   <div class="card-pad">
     <h2>Your maintenance issues</h2>
     @for (c of mine(); track c.id) {
-      <div class="cp">
+      <div class="cp" [attr.data-spot]="c.id">
         <div class="top"><b>{{ c.subject }}</b><span [class]="'pill ' + tone(c.status)">{{ c.status }}</span></div>
         <p class="small muted">{{ c.category }} · raised {{ when(c.created_at) }}</p>
         <div class="steps">@for (s of steps; track s; let i = $index) { <span class="st" [class.on]="reached(c, i)"><i></i>{{ s }}</span> }</div>

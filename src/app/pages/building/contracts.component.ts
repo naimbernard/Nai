@@ -29,7 +29,8 @@ const HEADS = ['Cleaning and grounds', 'Repairs and maintenance', 'Lifts', 'Util
       <div class="actions" style="margin:0">
         <ion-button class="vw" size="small" fill="outline" (click)="dl('pdf', false)">Contracts, PDF</ion-button><ion-button class="vw" size="small" fill="outline" (click)="dl('xlsx', false)">Contracts, Excel</ion-button>
         <ion-button class="vw" size="small" fill="clear" (click)="dl('pdf', true)">All buildings, PDF</ion-button><ion-button class="vw" size="small" fill="clear" (click)="dl('xlsx', true)">All buildings, Excel</ion-button>
-        @if (session.staff()) { <ion-button size="small" (click)="edit(null)">{{ form() && !form().id ? 'Cancel' : 'Add contract' }}</ion-button> }
+        @if (session.staff()) { <ion-button size="small" (click)="quotes.emit(null)">Get quotes</ion-button> }
+        @if (session.staff()) { <ion-button size="small" fill="outline" (click)="edit(null)">{{ form() && !form().id ? 'Cancel' : 'Add contract' }}</ion-button> }
       </div>
     </div>
     <p class="muted small">Every service contract on {{ b().name }}: who holds it, until when, the notice to give, and the compliance items it covers. Contracts are ended with a reason, never deleted.</p>
@@ -71,9 +72,10 @@ const HEADS = ['Cleaning and grounds', 'Repairs and maintenance', 'Lifts', 'Util
           @if (k.links.length) { <a (click)="openCompliance.emit()">Open compliance</a> }
         </div>
         @if (k.c.notes) { <p class="small">{{ k.c.notes }}</p> }
+        @if (next(k.c); as n) { <p class="small"><b>{{ n.contractor_id === k.c.contractor_id ? 'Renewed' : 'Taken over' }} from {{ fmtDate(n.start_date) }}</b> by {{ who(n) }}, {{ m0(n.annual_value) }} a year.</p> }
         @if (k.c.ended_on) { <p class="small bad">Ended {{ fmtDate(k.c.ended_on) }}: {{ k.c.ended_reason }}</p> }
         @if (session.staff() && !k.c.ended_on) {
-          <div class="actions"><ion-button size="small" fill="outline" (click)="edit(k.c)">Edit</ion-button><ion-button size="small" fill="outline" (click)="task(k.c)">Renewal task</ion-button><ion-button size="small" fill="clear" color="danger" (click)="end(k.c)">End contract</ion-button></div>
+          <div class="actions">@if (!k.c.replaced_by && !policy(k.c)) { <ion-button size="small" [fill]="k.s.state === 'Give notice' || k.s.state === 'Expired' ? 'solid' : 'outline'" (click)="quotes.emit(k.c)">Get quotes</ion-button> }<ion-button size="small" fill="outline" (click)="edit(k.c)">Edit</ion-button><ion-button size="small" fill="outline" (click)="task(k.c)">Renewal task</ion-button><ion-button size="small" fill="clear" color="danger" (click)="end(k.c)">End contract</ion-button></div>
         }
         @if (form()?.id === k.c.id && form(); as f) {
           <div class="form">
@@ -118,6 +120,12 @@ export class ContractsComponent implements OnDestroy {
   readonly b = input.required<Building>();
   readonly focus = input<string | null>(null);
   readonly openCompliance = output<void>();
+  /** V23.4: get prices for a new contract (null) or to renew or replace this one. */
+  readonly quotes = output<Contract | null>();
+  next(c: Contract) { return c.replaced_by ? this.contracts().find(x => x.id === c.replaced_by) ?? null : null; }
+  /** A policy is renewed through the broker, on Insurance renewals. */
+  policy(c: Contract) { return /insur/i.test(c.service); }
+  who(c: Contract) { return this.cons().find(k => k.id === c.contractor_id)?.name ?? 'a contractor'; }
   readonly m0 = m0; readonly fmtDate = fmtDate; readonly heads = HEADS; readonly cst = compStatus; readonly today = today();
   readonly contracts = signal<Contract[]>([]); readonly comp = signal<ComplianceItem[]>([]); readonly cons = signal<Contractor[]>([]); readonly inv = signal<Invoice[]>([]);
   readonly form = signal<any>(null);

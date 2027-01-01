@@ -1,3 +1,7 @@
+import { WorksOrdersComponent } from './works-orders.component';
+import { ContractSeed } from './contract-quote-form.component';
+import { Router } from '@angular/router';
+import { arrival, linkParam, linkPath, openLink } from '../../shared/goto';
 import { SetupCardComponent } from './setup-card.component';
 import { CO } from '../../shared/company';
 import { concerns, serial } from '../../shared/fresh';
@@ -13,7 +17,7 @@ import { confirmFx } from '../../shared/feel';
 import { ResidentHomeComponent } from './resident-home.component';
 import { ResidentInfoComponent } from './resident-info.component';
 import { MyDetailsComponent } from './my-details.component';
-import { Component, computed, inject, input, OnDestroy, OnInit, signal, effect } from '@angular/core';
+import { Component, computed, inject, input, OnDestroy, OnInit, signal, effect, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AlertController, IonButton, IonInput, IonTextarea, IonButtons, IonContent, IonFab, IonFabButton, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonMenuButton, IonNote, IonSearchbar, IonSegment, IonSegmentButton, IonTitle, IonToolbar, ModalController, ToastController } from '@ionic/angular';
 import { addIcons } from 'ionicons';
@@ -54,7 +58,7 @@ type Tab = 'info' | 'mydetails' | 'overview' | 'works' | 'inspection' | 'site' |
 
 @Component({
   selector: 'app-building',
-  imports: [SetupCardComponent, ResidentHomeComponent, ResidentInfoComponent, MyDetailsComponent, QuotesComponent, BlocksComponent, ResidentCalendarComponent, RmcSettingsComponent, ReportsComponent, PollsComponent, TopComponent, ChargeBreakdownComponent, ContractsComponent, StaffBoardComponent, ResidentBoardComponent, FormsModule, IonButton, IonInput, IonTextarea, IonHeader, IonToolbar, IonTitle, IonButtons, IonMenuButton, IonContent, IonSegment, IonSegmentButton, IonLabel, IonList, IonItem, IonNote, IonFab, IonFabButton, IonIcon, IonSearchbar, TaskCardComponent, PeriodComponent, FactsComponent, SiteComponent, CalendarComponent, ComplianceComponent, InspectionComponent, DocumentsComponent, PeopleComponent, AccountsComponent, ClientAccountComponent, NoticesComponent, KeyDatesComponent, LegalComponent, InboxComponent],
+  imports: [WorksOrdersComponent, SetupCardComponent, ResidentHomeComponent, ResidentInfoComponent, MyDetailsComponent, QuotesComponent, BlocksComponent, ResidentCalendarComponent, RmcSettingsComponent, ReportsComponent, PollsComponent, TopComponent, ChargeBreakdownComponent, ContractsComponent, StaffBoardComponent, ResidentBoardComponent, FormsModule, IonButton, IonInput, IonTextarea, IonHeader, IonToolbar, IonTitle, IonButtons, IonMenuButton, IonContent, IonSegment, IonSegmentButton, IonLabel, IonList, IonItem, IonNote, IonFab, IonFabButton, IonIcon, IonSearchbar, TaskCardComponent, PeriodComponent, FactsComponent, SiteComponent, CalendarComponent, ComplianceComponent, InspectionComponent, DocumentsComponent, PeopleComponent, AccountsComponent, ClientAccountComponent, NoticesComponent, KeyDatesComponent, LegalComponent, InboxComponent],
   template: `
   <ion-header>
     <ion-toolbar><ion-buttons slot="start"><ion-menu-button /></ion-buttons><app-top [title]="b()?.name || 'Building'" [sub]="bsub()" /></ion-toolbar>
@@ -97,7 +101,7 @@ type Tab = 'info' | 'mydetails' | 'overview' | 'works' | 'inspection' | 'site' |
       @if (session.auditor()) { <p class="vobar"><b>View only.</b> You can read and download everything here. You cannot change it.</p> }
       @switch (tab()) {
         @case ('overview') {
-          @if (!staff()) { <app-res-home [b]="bl" [unit]="myUnit()" [lead]="lead()" [works]="open()" [updates]="myNotes()" (go)="tab.set($any($event))" (readAll)="readMine()" /> }
+          @if (!staff()) { <app-res-home [b]="bl" [unit]="myUnit()" [lead]="lead()" [works]="open()" [updates]="myNotes()" (go)="tab.set($any($event))" (readAll)="readMine()" (openNote)="openNote($event)" /> }
           @else {
           <div class="tiles">
             <div class="tile"><span>Units</span><b>{{ bl.units_count }}</b></div>
@@ -127,7 +131,8 @@ type Tab = 'info' | 'mydetails' | 'overview' | 'works' | 'inspection' | 'site' |
         @case ('mydetails') { <app-my-details /> }
         @case ('works') {
           <div class="row-head"><app-period /><div class="actions" style="margin:0">@if (staff()) { <ion-button size="small" fill="outline" (click)="worksExcel(bl)">Works, Excel</ion-button> }</div></div>
-          <ion-searchbar placeholder="Find a work by title or reference" [value]="q()" (ionInput)="q.set($any($event.target).value || '')" />
+          <ion-searchbar [placeholder]="staff() ? 'Find by works order number, work or contractor' : 'Find a work by title or reference'" [value]="q()" (ionInput)="q.set($any($event.target).value || '')" />
+          @if (staff() && orderFirst()) { <app-works-orders [b]="bl" [people]="people()" [query]="q()" /> }
           <ion-list lines="full" class="card">
             @for (t of shownOpen(); track t.id) { <app-task-card [attr.data-spot]="t.id" [task]="t" [canTick]="staff()" (open)="open1(t)" (tick)="tick(t)" /> }
             @empty { <ion-item><ion-label>No open works{{ q() ? ' match' : '' }}.</ion-label></ion-item> }
@@ -136,6 +141,7 @@ type Tab = 'info' | 'mydetails' | 'overview' | 'works' | 'inspection' | 'site' |
             <h2>Completed, {{ period.name().toLowerCase() }} ({{ done().length }})</h2>
             <ion-list lines="full" class="card">@for (t of done(); track t.id) { <app-task-card [attr.data-spot]="t.id" [task]="t" [canTick]="staff()" (open)="open1(t)" (tick)="tick(t)" /> }</ion-list>
           }
+          @if (staff() && !orderFirst()) { <app-works-orders [b]="bl" [people]="people()" [query]="q()" /> }
         }
         @case ('accounts') {
           @if (staff()) { <app-accounts [b]="bl" [budget]="budget()" [units]="units()" [tasks]="tasks()" [people]="people()" [poFor]="poFor()" [focusPo]="focusPo()" (changed)="load()" /> }
@@ -183,16 +189,16 @@ type Tab = 'info' | 'mydetails' | 'overview' | 'works' | 'inspection' | 'site' |
         @case ('client') { <app-client-account [b]="bl" [units]="units()" [budget]="curBudget()" [people]="people()" /> }
         @case ('inspection') { <app-inspection [b]="bl" [tasks]="tasks()" [people]="people()" (raisePo)="raisePo($event)" /> }
         @case ('site') { <app-site [b]="bl" /> }
-        @case ('calendar') { @if (staff()) { <app-calendar [b]="bl" [tasks]="tasks()" (go)="goTo($event)" /> } @else { <app-resident-calendar [b]="bl" /> } }
+        @case ('calendar') { @if (staff()) { <app-calendar [b]="bl" [tasks]="tasks()" [people]="people()" (go)="goTo($event)" /> } @else { <app-resident-calendar [b]="bl" /> } }
         @case ('board') {
           <div class="boardhead"><span>NOTICE BOARD</span><b>{{ bl.name }}</b></div>
           @if (staff()) { <app-staff-board [b]="bl" [units]="units()" /><app-polls [b]="bl" /> }
           @else { <app-notices [b]="bl" [units]="units()" />@if (session.me()?.role === 'leaseholder') { <app-polls [b]="bl" /> }<app-resident-board [b]="bl" [tasks]="tasks()" /> }
         }
-        @case ('quotes') { <app-quotes [b]="bl" [heads]="quoteHeads()" [tasks]="tasks()" [forTask]="qquote()" [spot]="qspot()" (changed)="load()" (go)="goTo($event)" /> }
+        @case ('quotes') { <app-quotes [b]="bl" [heads]="quoteHeads()" [tasks]="tasks()" [forTask]="qquote()" [spot]="qspot()" [forContract]="quoteContract()" (formOpened)="quoteContract.set(null)" (changed)="load()" (go)="goTo($event)" /> }
         @case ('reports') { <app-reports [b]="bl" [units]="units()" [tasks]="tasks()" [spot]="qspot()" (changed)="load()" /> }
         @case ('compliance') { <app-compliance [b]="bl" (openContracts)="goTo({ tab: 'contracts', id: $event ?? '' })" /> }
-        @case ('contracts') { <app-contracts [b]="bl" [focus]="focusContract()" (openCompliance)="tab.set('compliance')" /> }
+        @case ('contracts') { <app-contracts [b]="bl" [focus]="focusContract()" (openCompliance)="tab.set('compliance')" (quotes)="quoteContract.set({ contract: $event }); tab.set('quotes')" /> }
         @case ('people') { @if (staff()) { <app-blocks [b]="bl" (changed)="load()" /> }<app-people [b]="bl" [units]="units()" [budget]="curBudget()" [people]="people()" (changed)="load()" /> }
         @case ('documents') { <app-documents [b]="bl" [people]="people()" /> }
         @case ('legal') { <app-legal [b]="bl" [people]="people()" (toInbox)="tab.set('inbox')" /> }
@@ -234,8 +240,11 @@ export class BuildingPage implements OnInit, OnDestroy {
   readonly qspot = input<string | undefined>(undefined, { alias: 'spot' });
   readonly bsub = computed(() => { const m = this.session.me(); if (!m) return ''; return this.session.staff() ? `${m.short_name}, ${m.title || CO.short}` : `${this.myUnit() ? 'Flat ' + this.myUnit()!.unit + ' · ' : ''}${m.role === 'leaseholder' ? 'Leaseholder' : 'Resident'}`; });
   readonly tab = signal<Tab>('overview');
+  readonly quoteContract = signal<ContractSeed | null>(null);
   readonly focusContract = signal<string | null>(null);
   readonly q = signal('');
+  /** V23.5: typing a works order number brings the orders to the top. */
+  readonly orderFirst = computed(() => /\d{3,}/.test(this.q()));
   readonly b = signal<Building | null>(null);
   readonly loaded = signal(false);
   readonly tasks = signal<Task[]>([]);
@@ -268,7 +277,9 @@ export class BuildingPage implements OnInit, OnDestroy {
   readonly myShares = signal<Apportionment[]>([]);
   /** A leaseholder's share of one budget line: their percentage of its schedule, or an equal share when no schedules are set. */
   shareOf(h: BudgetLine, bl: Building) { const a = this.myShares().find(x => x.schedule_id === h.schedule_id); return h.schedule_id ? (a ? h.budget * a.pct / 100 : 0) : h.budget / (bl.units_count || 1); }
+  private router = inject(Router);
   readonly myNotes = signal<Notice[]>([]);
+  async openNote(n: Notice) { await this.api.markRead([n.id]).catch(() => undefined); this.myNotes.set(this.myNotes().filter(x => x.id !== n.id)); if (n.link) openLink(this.router, n.link); }
   async readMine() { await this.api.markRead(this.myNotes().map(n => n.id)).catch(() => undefined); this.myNotes.set([]); }
   readonly spend = signal<Spend[]>([]);
   readonly money2 = (n: number) => new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' }).format(n);
@@ -303,7 +314,15 @@ export class BuildingPage implements OnInit, OnDestroy {
 
   constructor() {
     addIcons({ add });
-    effect(() => { this.id(); const t = (this.qtab() as Tab) ?? 'overview'; this.tab.set(this.session.auditor() && !['accounts', 'client', 'contracts', 'compliance', 'history'].includes(t) ? 'accounts' : t); this.q.set(''); this.load(); });
+    effect(() => { this.id(); const t = (this.qtab() as Tab) ?? 'overview', s = this.qspot(); this.q.set(''); this.show(t, s ?? null); if (s) spotlight(s); this.load(); });
+    /* V23.3: a notification or link opened while already here: always switch to its tab and show the item. */
+    effect(() => { const a = arrival(); if (a.n === this.seen) return; this.seen = a.n; if (linkPath(a.url) === '/buildings/' + this.id()) untracked(() => { this.q.set(''); this.show((linkParam('tab', a.url) as Tab) ?? 'overview', linkParam('spot', a.url)); }); });
+  }
+  private seen = arrival().n;
+  private show(t: Tab, spot: string | null) {
+    this.tab.set(this.session.auditor() && !['accounts', 'client', 'contracts', 'compliance', 'history'].includes(t) ? 'accounts' : t);
+    if (spot && t === 'contracts') this.focusContract.set(spot);
+    this.focusPo.set(null); if (spot && t === 'accounts') setTimeout(() => this.focusPo.set(spot));
   }
   async ngOnInit() { this.off = this.api.onChange((t, i) => { if (t === 'tasks' && i?.rows?.length) this.applyTasks(i.rows); if (['all', 'buildings', 'tasks', 'units', 'budget_lines', 'profiles', 'notices', 'notice_reads', 'complaints', 'resident_reports', 'bank_accounts', 'demands', 'apportionments'].includes(t) && concerns(i, this.id())) this.load(); }); }
   ngOnDestroy() { this.off?.(); }

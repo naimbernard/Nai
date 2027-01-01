@@ -1,4 +1,5 @@
 import { CO } from './company';
+import { isApple } from './device';
 import { Capacitor } from '@capacitor/core';
 import { Prefs } from '../core/models';
 
@@ -23,7 +24,7 @@ export async function enableAlerts(): Promise<{ ok: boolean; msg: string; token?
     const token = await new Promise<string>(res => { PushNotifications.addListener('registration', t => res(t.value)); PushNotifications.addListener('registrationError', () => res('')); PushNotifications.register(); });
     return token ? { ok: true, msg: 'Phone alerts are on.', token } : { ok: false, msg: 'This phone could not register for alerts.' };
   }
-  if (!('Notification' in window)) return { ok: false, msg: 'This browser cannot show alerts. On iPhone, add ' + CO.short + ' to your Home Screen first.' };
+  if (!('Notification' in window)) return { ok: false, msg: isApple() ? 'Add ' + CO.short + ' to your Home Screen first, then open it from there.' : 'This browser cannot show alerts. Use Chrome or Edge.' };
   const r = await Notification.requestPermission();
   if (r !== 'granted') return { ok: false, msg: 'Alerts were blocked. Allow notifications for this site in the browser settings.' };
   return { ok: true, msg: 'Alerts are on while ' + CO.short + ' is open, including in the background.' };
@@ -33,7 +34,7 @@ export async function enableAlerts(): Promise<{ ok: boolean; msg: string; token?
 export async function subscribeClosedAlerts(publicKey: string | null, save: (ep: string, key: string, auth: string, device: string) => Promise<void>): Promise<string> {
   if (isNative()) return '';
   if (!publicKey) return ' Alerts when ' + CO.short + ' is closed are not set up on this database yet; a master admin can switch them on in Settings.';
-  if (!('serviceWorker' in navigator) || !('PushManager' in window)) return ' This browser cannot get alerts when ' + CO.short + ' is closed. On iPhone, add ' + CO.short + ' to your Home Screen and turn alerts on from there.';
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) return isApple() ? ' Add ' + CO.short + ' to your Home Screen and turn alerts on from there.' : ' This browser cannot get alerts when ' + CO.short + ' is closed. Use Chrome or Edge.';
   try {
     const reg = (await navigator.serviceWorker.getRegistration('/')) ?? await navigator.serviceWorker.register('/sw.js'); await navigator.serviceWorker.ready;
     const key = Uint8Array.from(atob(publicKey.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - publicKey.length % 4) % 4)), c => c.charCodeAt(0));
@@ -51,9 +52,13 @@ export async function unsubscribeClosedAlerts(drop: (ep: string) => Promise<void
   try { const reg = await navigator.serviceWorker?.getRegistration('/'); const sub = await reg?.pushManager.getSubscription(); if (sub) { await drop(sub.endpoint).catch(() => null); await sub.unsubscribe(); } } catch { /* nothing to stop */ }
 }
 
+/** V23.1: this person turned alerts off on this device. */
+let offHere = false;
+export function setAlertsOff(v: boolean) { offHere = v; }
+
 /** Shows a phone or desktop alert when JFM is in the background and alerts are on. */
 export async function alertNow(prefs: Prefs | undefined, title: string, body: string) {
-  if (!prefs?.phoneAlerts || isNative() || !('Notification' in window) || Notification.permission !== 'granted' || !document.hidden) return;
+  if (!prefs?.phoneAlerts || offHere || isNative() || !('Notification' in window) || Notification.permission !== 'granted' || !document.hidden) return;
   try { const reg = await navigator.serviceWorker?.getRegistration(); if (await reg?.pushManager?.getSubscription()) return;   // the server's alert reaches this device: not twice
     if (reg) await reg.showNotification(title, { body, icon: 'icon-192.png', badge: 'badge-96.png', tag: 'jfm' }); else new Notification(title, { body, icon: 'icon-192.png' }); } catch { /* not allowed */ }
 }

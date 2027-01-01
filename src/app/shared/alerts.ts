@@ -1,7 +1,8 @@
 import { computed, effect, inject, Injectable, signal } from '@angular/core';
 import { DataApi, PushStatus } from '../core/api';
 import { Session } from '../core/session';
-import { enableAlerts, isNative, subscribeClosedAlerts, unsubscribeClosedAlerts } from './native';
+import { deviceName, isApple, thisDevice } from './device';
+import { enableAlerts, isNative, setAlertsOff, subscribeClosedAlerts, unsubscribeClosedAlerts } from './native';
 
 export type AlertState = 'checking' | 'on' | 'off' | 'blocked' | 'iphone' | 'unsupported' | 'notready';
 
@@ -29,15 +30,16 @@ export class Alerts {
   async check(repair = false) {
     if (isNative()) { this.state.set('unsupported'); return; }
     const st = await this.api.pushStatus().catch(() => null); this.status.set(st);
-    const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const ios = isApple();
     const app = matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone === true;
     if (!st?.ready) return this.state.set('notready');
     if (ios && !app) return this.state.set('iphone');
     if (!('Notification' in window) || !('serviceWorker' in navigator) || !('PushManager' in window)) return this.state.set('unsupported');
     if (Notification.permission === 'denied') return this.state.set('blocked');
     this.endpoint = (await this.sub())?.endpoint ?? '';
-    const off = this.session.me()?.prefs?.phoneAlerts === false;
+    const off = this.offHere(); setAlertsOff(off);
     if (repair && !off && !this.mine() && Notification.permission === 'granted' && !this.api.viewingFrom()) { await this.save(); this.status.set(await this.api.pushStatus().catch(() => st)); }
+    if (this.mine() && !off && this.session.me()?.prefs?.phoneAlerts === false && !this.api.viewingFrom()) await this.pref(true).catch(() => null);   // turned off on another device: this one still gets them
     this.state.set(this.mine() && !off ? 'on' : 'off');
   }
 
@@ -46,6 +48,12 @@ export class Alerts {
     this.endpoint = (await this.sub())?.endpoint ?? '';
     return r;
   }
+  /** V23.1: on or off is for this device only. Turning alerts off on a laptop leaves the phone alone. */
+  private offList(): string[] { try { return JSON.parse(localStorage.getItem('jfm_alerts_off') ?? '[]'); } catch { return []; } }
+  offHere() { return this.offList().includes(this.session.me()?.id ?? ''); }
+  private setOff(off: boolean) { const id = this.session.me()?.id; if (!id) return; try { localStorage.setItem('jfm_alerts_off', JSON.stringify([...this.offList().filter(x => x !== id), ...(off ? [id] : [])])); } catch { /* fine */ } setAlertsOff(off); }
+  /** This person's other devices that get alerts. */
+  readonly others = computed(() => (this.status()?.devices ?? []).filter(d => d.endpoint !== this.endpoint).map(d => deviceName(d.device)));
   private async pref(on: boolean) {
     const me = this.session.me(); if (!me || me.prefs?.phoneAlerts === on) return;
     this.session.me.set(await this.api.updateProfile(me.id, { prefs: { ...(me.prefs ?? {}), phoneAlerts: on } }));
@@ -58,14 +66,14 @@ export class Alerts {
     try {
       const r = await enableAlerts();
       if (!r.ok) this.msg.set(r.msg);
-      else { const x = await this.save(); await this.pref(true); await this.check(); this.msg.set(this.state() === 'on' ? 'Alerts are on. Send yourself a test to be sure.' : x.trim() || 'Alerts could not be turned on for this browser.'); }
+      else { this.setOff(false); const x = await this.save(); await this.pref(true); await this.check(); this.msg.set(this.state() === 'on' ? 'Alerts are on. Send yourself a test to be sure.' : x.trim() || 'Alerts could not be turned on for this browser.'); }
       if (!r.ok) await this.check();
     } catch (e: any) { this.msg.set(e?.message ?? 'Alerts could not be turned on.'); }
     this.busy.set(false);
   }
   async off() {
     this.busy.set(true);
-    try { await unsubscribeClosedAlerts(ep => this.api.dropPush(ep)); await this.pref(false); await this.check(); this.msg.set('Alerts are off.'); } catch (e: any) { this.msg.set(e?.message ?? 'Could not turn alerts off.'); }
+    try { await unsubscribeClosedAlerts(ep => this.api.dropPush(ep)); this.setOff(true); await this.check(); if (!this.status()?.devices.length) await this.pref(false); this.msg.set(`Alerts are off on this ${thisDevice()}.${this.others().length ? ' Your other devices still get them.' : ''}`); } catch (e: any) { this.msg.set(e?.message ?? 'Could not turn alerts off.'); }
     this.busy.set(false);
   }
 
@@ -84,7 +92,7 @@ export class Alerts {
         const d = this.mine();
         if (!d) { this.msg.set('This device is no longer registered. Turn alerts on again.'); await this.check(); return; }
         if (d.error) { this.msg.set(`Not delivered: ${d.error}`); return; }
-        if ((d.ok_at ?? '') > before) { this.msg.set('Delivered to this device. If you did not see it, check Do Not Disturb, Focus and battery saver, and that this browser may show notifications.'); return; }
+        if ((d.ok_at ?? '') > before) { this.msg.set(thisDevice() === 'computer' ? 'Delivered to this computer. If you did not see it, check Focus or Do not disturb, and that Windows or Mac settings allow notifications from this browser.' : `Delivered to this ${thisDevice()}. If you did not see it, check Do Not Disturb, Focus and battery saver.`); return; }
       }
       this.msg.set('No answer from the alert service. The send-push function may be missing or out of date on Supabase.');
     } catch (e: any) { this.msg.set(e?.message ?? 'The test could not be sent.'); }
@@ -93,7 +101,7 @@ export class Alerts {
 
   async setup() {
     this.busy.set(true); this.msg.set('');
-    try { await this.api.setupPush(); await this.check(); this.msg.set('Alerts are set up for everyone. Now turn them on for this device.'); } catch (e: any) { this.msg.set(e?.message ?? 'Could not set up alerts.'); }
+    try { await this.api.setupPush(); await this.check(); this.msg.set('Alerts are set up for everyone. Now turn them on for this ' + thisDevice() + '.'); } catch (e: any) { this.msg.set(e?.message ?? 'Could not set up alerts.'); }
     this.busy.set(false);
   }
 }

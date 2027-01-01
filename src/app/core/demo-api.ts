@@ -1,8 +1,10 @@
+import { demoGo } from './demo-go';
 import { emailDraft } from '../shared/email-draft';
 import { DataApi } from './api';
 import { cxAwaitingOrders, cxImpl, cxSeed, installCx } from './demo-cx';
 import { chargeFor, lineFor, seedSchedules, setYearEndIn, unitCodeOf } from './demo-sched';
 import { cx17, quotes17 } from './demo-cx17';
+import { cquotes } from './demo-cquotes';
 import { res18, flats181 } from './demo-res18';
 import { rmc19, seedRmc19, seedBlocks, cal19 } from './demo-rmc19';
 import { res20 } from './demo-res20';
@@ -390,7 +392,7 @@ export class DemoApi extends DataApi {
     });
     if (n) { this.save('notifications'); this.save('tasks'); } return n;
   }
-  async notices() { return this.clone(this.s.notifications.filter(n => n.to_id === this.me?.id).slice(0, 60).map(n => ({ ...n, link: this.spotLink(n) }))) as any; }
+  async notices() { return this.clone(this.s.notifications.filter(n => n.to_id === this.me?.id).slice(0, 60).map(n => ({ ...n, link: demoGo(this.s, this.me, n, this.spotLink(n)) }))) as any; }
   /** V19.5: as notification_spot() in the database: point quote and report alerts at the exact item. */
   private spotLink(n: any) {
     const l: string | null = n.link ?? null; if (!l || !l.startsWith('/buildings/') || l.includes('spot=')) return l;
@@ -434,7 +436,7 @@ export class DemoApi extends DataApi {
   async sendEmail(e: Partial<Email>) {
     if (e.building_id) this.mustEdit(e.building_id); else if (!isStaff(this.me)) throw new Error('Only JFM staff can send email.');
     if ((e.rcpts ?? []).some(r => r.kind === 'tenant') && MONEY.test((e.subject ?? '') + ' ' + (e.body ?? ''))) throw new Error('This email mentions money and has tenants on it. Send it to leaseholders only.');
-    const r: Email = { id: this.id('em'), building_id: e.building_id ?? null, owner_id: e.building_id ? null : this.me!.id, dir: 'out', from_name: this.me!.full_name, from_email: null, to_text: e.to_text ?? '', rcpts: e.rcpts ?? [], subject: e.subject || '(no subject)', body: e.body ?? '', status: 'Sent', sent_by: this.me!.id, read_at: new Date().toISOString(), task_ids: [], reply_to: e.reply_to ?? null, created_at: new Date().toISOString() };
+    const r: Email = { id: this.id('em'), building_id: e.building_id ?? null, owner_id: e.building_id ? null : this.me!.id, dir: 'out', from_name: this.me!.full_name, from_email: null, to_text: e.to_text ?? '', rcpts: e.rcpts ?? [], subject: e.subject || '(no subject)', body: e.body ?? '', files: e.files ?? [], status: 'Sent', sent_by: this.me!.id, read_at: new Date().toISOString(), task_ids: [], reply_to: e.reply_to ?? null, created_at: new Date().toISOString() };
     this.s.emails.unshift(r); this.log('emails', r as any, 'insert', null, r, r.building_id); this.save('emails'); return this.clone(r);
   }
   async markEmail(id: string, patch: Partial<Pick<Email, 'read_at' | 'task_ids'>>) {
@@ -449,6 +451,8 @@ export class DemoApi extends DataApi {
     this.s.emails.unshift(r); this.log('emails', r as any, 'insert', null, r, building_id); this.save('emails');
   }
   async noticeReads(b: string) { const ids = new Set(this.s.notices.filter(n => n.building_id === b).map(n => n.id)); return isStaff(this.me) ? this.clone(this.s.notice_reads.filter(r => ids.has(r.notice_id))) : this.clone(this.s.notice_reads.filter(r => r.profile_id === this.me?.id && ids.has(r.notice_id))); }
+  async letterUpload(b: string, f: File) { const { data, ...x } = await this.noticeUpload(b, f); const S: any = this.s; (S.letter_files ??= {})[x.path] = data; this.save('letters'); return x; }
+  async letterFile(path: string) { const ok = (L: any[]) => L.some(l => (l.files ?? []).some((z: any) => z.path === path) && this.canRead('letters', l)); return isStaff(this.me) || ok(this.s.letters) ? (this.s as any).letter_files?.[path] ?? null : null; }
   async noticeUpload(b: string, f: File) {
     if (f.size > 2e6) throw new Error(`${f.name} is over 2 MB, the most the demo keeps on this device.`);
     const data = await new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result as string); r.onerror = () => no(new Error('The file could not be read.')); r.readAsDataURL(f); });
@@ -500,9 +504,9 @@ export class DemoApi extends DataApi {
     this.s.files.push(f); this.log('task_files', { id: task_id }, 'insert', null, f, t.building_id); this.save('task_files'); return this.clone(f);
   }
   async fileUrl(f: TaskFile) { const b = await idbGet(f.id).catch(() => null); return b ? URL.createObjectURL(b) : null; }
-  async notify(to_id: string, body: string, task_id: string | null = null, urgent = false) {
+  async notify(to_id: string, body: string, task_id: string | null = null, urgent = false, link: string | null = null) {
     if (!isStaff(this.me)) throw new Error('Only JFM staff can send notifications.');
-    this.s.notifications.unshift({ id: this.id('nt'), to_id, body, urgent, task_id, created_at: new Date().toISOString(), read_at: null }); this.save('notifications');
+    this.s.notifications.unshift({ id: this.id('nt'), to_id, body, urgent, task_id, link, created_at: new Date().toISOString(), read_at: null }); this.save('notifications');
   }
   private rows(table: Table) { if (table === 'blocks') seedBlocks(this.s as any); return (this.s as any)[table] as any[]; }
   private canRead(table: Table, row: any) {
@@ -582,6 +586,7 @@ export class DemoApi extends DataApi {
   private money(table: Table, r: any, old: any | null) {
     const me = this.me!, top = isTop(me), now = new Date().toISOString();
     if (table === 'purchase_orders') {
+      { const b = this.s.buildings.find(x => x.id === r.building_id); r.invoice_to = old?.invoice_to ?? this.s.clients.find(x => x.id === b?.client_id)?.name ?? b?.name ?? null; }   // V23.2: always the client
       if (Array.isArray(r.lines) && r.lines.length) {
         if (r.lines.some((l: any) => !String(l.d ?? '').trim() || !(+l.qty > 0) || !(+l.price >= 0))) throw new Error('Every line needs a description, a quantity above 0 and a price.');
         const total = Math.round(r.lines.reduce((n: number, l: any) => n + +l.qty * +l.price, 0) * 100) / 100;
@@ -1168,6 +1173,8 @@ export class DemoApi extends DataApi {
   async cxInvoiceFile(...a: any[]): Promise<any> { return (cxImpl as any).cxInvoiceFile.apply(this, a); }
   async cxPortal(...a: any[]): Promise<any> { (this as any).cxPortalOld = (cxImpl as any).cxPortal; return (cx17 as any).cxPortal17.apply(this, a); }
   /* V17: the contractor job flow (demo-cx17.ts). */
+  async cxOffer(...a: any[]): Promise<any> { return (cx17 as any).cxOffer.apply(this, a); }
+  async offerReply(...a: any[]): Promise<any> { return (cx17 as any).offerReply.apply(this, a); }
   async cxDecline(...a: any[]): Promise<any> { return (cx17 as any).cxDecline.apply(this, a); }
   async cxBook(...a: any[]): Promise<any> { return (cx17 as any).cxBook.apply(this, a); }
   async cxAddFile(...a: any[]): Promise<any> { return (cx17 as any).cxAddFile.apply(this, a); }
@@ -1251,7 +1258,13 @@ export class DemoApi extends DataApi {
   async quoteList(...a: any[]): Promise<any[]> { return (quotes17 as any).quoteList.apply(this, a); }
   async quoteRequest(...a: any[]): Promise<any> { return (quotes17 as any).quoteRequest.apply(this, a); }
   async quoteInviteMore(...a: any[]): Promise<number> { return (quotes17 as any).quoteInviteMore.apply(this, a); }
-  async quoteAccept(...a: any[]): Promise<any> { return (quotes17 as any).quoteAccept.apply(this, a); }
+  async findOrders(ref: string): Promise<PurchaseOrder[]> { if (!isStaff(this.me)) return []; return this.clone(this.s.purchase_orders.filter(p => (p.ref ?? '').toLowerCase().includes(ref.toLowerCase()) && this.canRead('purchase_orders', p)).sort((a, z) => z.created_at.localeCompare(a.created_at)).slice(0, 10)) as PurchaseOrder[]; }
+  async contractQuote(...a: any[]): Promise<any> { return (cquotes as any).contractQuote.apply(this, a); }
+  async quoteAsks(...a: any[]): Promise<any[]> { return (cquotes as any).quoteAsks.apply(this, a); }
+  async quoteAskDecline(...a: any[]): Promise<void> { return (cquotes as any).quoteAskDecline.apply(this, a); }
+  async cxContracts(): Promise<any> { return (cquotes as any).cxContracts.apply(this); }
+  async cxQuoteAsk(...a: any[]): Promise<any> { return (cquotes as any).cxQuoteAsk.apply(this, a); }
+  async quoteAccept(...a: any[]): Promise<any> { const S: any = this.s, q = (S.quotes ?? []).find((x: any) => x.id === a[0]); if (S.quote_requests?.find((r: any) => r.id === q?.request_id)?.kind === 'Contract') return (cquotes as any).contractQuoteAccept.apply(this, a); return (quotes17 as any).quoteAccept.apply(this, a); }
   async quoteCancel(...a: any[]): Promise<void> { return (quotes17 as any).quoteCancel.apply(this, a); }
   async cxQuotes(): Promise<any[]> { return (quotes17 as any).cxQuotes.apply(this); }
   async cxQuoteSubmit(...a: any[]): Promise<any> { return (quotes17 as any).cxQuoteSubmit.apply(this, a); }

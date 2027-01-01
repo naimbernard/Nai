@@ -9,7 +9,7 @@ import { CO, Company, setCompany } from '../../shared/company';
 import { serial } from '../../shared/fresh';
 import { Book, downloadBook, readBook } from '../../shared/setup-book';
 import { BUILDING_STEPS, COMPANY_STEPS, left, ready, Step, stepUrl } from '../../shared/setup-steps';
-import { spotlight } from '../../shared/spot';
+import { openLink } from '../../shared/goto';
 import { Ui } from '../../shared/ui';
 
 const gbp = (n: number) => new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' }).format(n);
@@ -82,7 +82,7 @@ export class SetupPage implements OnInit, OnDestroy {
   private off = this.api.onChange(t => { if (['buildings', 'units', 'budget_lines', 'building_forms', 'compliance', 'bank_accounts', 'apportionments', 'profiles', 'all'].includes(t)) this.load(); });
   ngOnInit() { this.load(); } ngOnDestroy() { this.off(); }
   async load() { this.st.set(await this.api.setupStatus().catch(() => null)); }
-  async go(u: string) { await this.router.navigateByUrl(u); spotlight(new URL(u, location.origin).searchParams.get('spot')); }
+  async go(u: string) { await openLink(this.router, u); }
   private ceo() { const ok = ['ceo', 'admin'].includes(this.session.me()?.role ?? ''); if (!ok) this.ui.say('Only the CEO or a master admin can do this step.', true); return ok; }
   open(s: Step) { if (s.link) { this.go(s.link); return; } if (!this.ceo()) return; if (s.k === 'details') { this.f = { ...CO }; this.form.set(!this.form()); } if (s.k === 'logo') this.logo.set(!this.logo()); if (s.k === 'buildings') this.bookOpen.set(!this.bookOpen()); }
   private async store(d: Partial<Company>, say: string) { this.busy.set(true); const ok = await this.ui.run(() => this.api.companySave(d).then(() => true), say); if (ok) { const i = await this.api.companyInfo().catch(() => null); setCompany(i); try { localStorage.setItem('jfm_company', JSON.stringify(i)); } catch { /* fine */ } await this.load(); } this.busy.set(false); return ok; }

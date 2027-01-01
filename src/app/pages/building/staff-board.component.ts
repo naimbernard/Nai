@@ -1,5 +1,6 @@
+import { arrival, linkParam } from '../../shared/goto';
 import { concerns, serial } from '../../shared/fresh';
-import { Component, computed, effect, inject, input, OnDestroy, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, OnDestroy, signal, untracked } from '@angular/core';
 import { IonButton, ModalController } from '@ionic/angular';
 import { DataApi } from '../../core/api';
 import { Building, Complaint, ComplaintStatus, Profile, STAGES, Task, Unit } from '../../core/models';
@@ -62,7 +63,8 @@ export class StaffBoardComponent implements OnDestroy {
   readonly shown = computed(() => (this.showAll() ? this.list() : this.openList()).slice().sort((a, z) => (+(z.status === 'Received') - +(a.status === 'Received')) || z.updated_at.localeCompare(a.updated_at)));
   readonly resWorks = computed(() => this.tasks().filter(t => t.visibility === 'Residents' && t.stage < 4));
   private off = this.api.onChange(t => { if (['complaints', 'tasks', 'all'].includes(t)) this.load(); });
-  constructor() { effect(() => { this.b(); this.load(); }); }
+  constructor() { effect(() => { this.b(); arrival(); this.load(); });
+    effect(() => { arrival(); const s = linkParam('spot'); if (s && this.list().some(c => c.id === s) && !untracked(() => this.openList()).some(c => c.id === s)) this.showAll.set(true); }); }
   ngOnDestroy() { this.off(); }
   async load() {
     const id = this.b().id;

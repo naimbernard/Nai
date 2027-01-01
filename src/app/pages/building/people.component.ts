@@ -4,7 +4,7 @@ import { Component, computed, effect, inject, input, OnDestroy, output, signal }
 import { FormsModule } from '@angular/forms';
 import { IonButton, IonCheckbox, IonInput, IonSearchbar, IonSelect, IonSelectOption, IonTextarea, ModalController } from '@ionic/angular';
 import { DataApi } from '../../core/api';
-import { Building, BudgetLine, DETAIL_LABEL, DetailRequest, Letter, MONEY, Profile, Unit } from '../../core/models';
+import { Building, BudgetLine, DETAIL_LABEL, DetailRequest, Letter, MONEY, NoticeFile, Profile, Unit } from '../../core/models';
 import { Session } from '../../core/session';
 import { fmtDate, money, today } from '../../shared/format';
 import { leaseOf, leaseTone } from '../../shared/lease';
@@ -32,7 +32,7 @@ interface Target { u: Unit; kind: 'leaseholder' | 'tenant'; name: string; addres
   imports: [FormsModule, IonButton, IonSearchbar, IonSelect, IonSelectOption, IonInput, IonTextarea, IonCheckbox],
   template: `
   @if (reqs().length) {
-    <div class="card-pad dreq">
+    <div class="card-pad dreq" data-spot="dreq">
       <div class="row-head"><h2>Detail changes from residents ({{ reqs().length }} to check)</h2></div>
       <p class="muted small">Residents asked to update the details we hold. Approve to update the flat, or reject with a reason; they are told either way.</p>
       @for (r of reqs(); track r.id) {
@@ -87,18 +87,25 @@ interface Target { u: Unit; kind: 'leaseholder' | 'tenant'; name: string; addres
         <ion-input label="Subject" labelPlacement="stacked" [value]="subject()" (ionInput)="subject.set($any($event.target).value ?? '')" maxlength="200" />
         <ion-textarea label="Letter" labelPlacement="stacked" fill="outline" rows="9" [value]="body()" (ionInput)="body.set($any($event.target).value ?? '')" />
         <p class="small muted">Merge fields: @for (f of fields; track f) { <button class="fld" (click)="addField(f)">{{ '{' + f + '}' }}</button> }</p>
-        @if (moneyToTenants()) { <div class="warn">Tenants are included and this letter mentions money. Choose leaseholders only, or remove the money details.</div> }
+        @if (moneyToTenants()) { <div class="warn">Tenants are included and this letter mentions money. Choose leaseholders only, or remove the money details (check the attachments too).</div> }
         <div class="preview">
           <b>Preview</b>
           @if (targets()[0]; as t) { <span class="small muted"> ({{ t.name }}, Flat {{ t.u.unit }})</span><p class="small"><b>{{ fill(subject(), t) }}</b></p><p class="small wrap">{{ fill(body(), t) }}</p> }
           @else { <p class="small muted">No one matches. Choose who to send to.</p> }
+        </div>
+        <div class="attb">
+          <b>Attachments</b> <span class="small muted">Anything to go with the letter: an agenda, a notice, a form, photos.</span>
+          @for (x of files(); track $index) { <div class="afile"><span>📎 {{ x.name }} <span class="small muted">{{ size(x) }}</span></span><button type="button" (click)="files.set(files().slice(0, $index).concat(files().slice($index + 1)))" [attr.aria-label]="'Remove ' + x.name">Remove</button></div> }
+          <label class="att"><span>{{ files().length ? 'Add another file' : 'Add attachments' }}</span><small>PDF, photo, Word or Excel, up to 5 files, 10 MB each, 15 MB in all</small><input type="file" multiple accept="application/pdf,image/*,.doc,.docx,.xls,.xlsx" (change)="attach($event)" /></label>
+          @if (files().length) { <p class="small muted">{{ alsoEmail() ? 'They go with each email, and the' : 'The' }} letter lists them as enclosed. Each person can open them with the letter in their account. Posting it? Print them to go in the envelope.</p>@if (hasTenants()) { <p class="small">Tenants are included: check that no attachment mentions money.</p> } }
         </div>
         <ion-checkbox labelPlacement="end" [checked]="alsoEmail()" (ionChange)="alsoEmail.set($event.detail.checked)">Also email each one from the building inbox ({{ withEmail().length }} of {{ targets().length }} have an email address)</ion-checkbox>
         <div class="actions"><ion-button (click)="create()" [disabled]="!targets().length || moneyToTenants()">Create {{ targets().length }} letter{{ targets().length === 1 ? '' : 's' }}</ion-button></div>
       }
     </div>
   }`,
-  styles: [`.dreq { border: 1.5px solid var(--brand); } .dr { border-top: 1px solid var(--line); padding: 10px 0; } .dr table { font-size: 13.5px; margin: 6px 0; } .dr td { padding: 4px 8px 4px 0; border: 0; }
+  styles: [`.attb { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin: 12px 0; } .afile { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; overflow-wrap: anywhere; } .afile button { border: 0; background: none; color: var(--crit); font: 600 13px var(--body); cursor: pointer; min-height: 36px; } .att { position: relative; display: flex; flex-direction: column; gap: 2px; align-items: center; text-align: center; border: 1.5px dashed var(--line); border-radius: 10px; padding: 14px; margin-top: 10px; cursor: pointer; } .att:hover { border-color: var(--brand); background: var(--accent-soft); } .att span { font-weight: 600; } .att small { color: var(--muted); } .att input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+    .dreq { border: 1.5px solid var(--brand); } .dr { border-top: 1px solid var(--line); padding: 10px 0; } .dr table { font-size: 13.5px; margin: 6px 0; } .dr td { padding: 4px 8px 4px 0; border: 0; }
     .tablewrap { overflow-x: auto; } table { width: 100%; border-collapse: collapse; font-size: 14px; } th { text-align: left; color: var(--ion-color-medium); font-weight: 600; font-size: 12px; padding: 6px 8px; border-bottom: 1px solid var(--ion-color-light-shade); }
     td { padding: 8px; border-bottom: 1px solid var(--ion-color-light); } tbody tr { cursor: pointer; } tbody tr:hover { background: var(--ion-color-light); } .n { text-align: right; } .bad { color: var(--crit); font-weight: 600; } .lnk { color: var(--accent); }
     .flats { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 8px 0; } .fld { border: 1px solid var(--ion-color-light-shade); background: none; border-radius: 999px; padding: 2px 8px; margin: 2px; font-family: ui-monospace, monospace; font-size: 12px; cursor: pointer; }
@@ -161,7 +168,8 @@ export class PeopleComponent {
   readonly alsoEmail = signal(false);
   readonly withEmail = computed(() => this.targets().filter(t => this.emailOf(t)));
   emailOf(t: Target) { return (t.kind === 'tenant' ? t.u.details?.t_email : t.u.details?.lh_email) || null; }
-  readonly moneyToTenants = computed(() => this.targets().some(t => t.kind === 'tenant') && (/\{(balance|reference)\}/.test(this.subject() + this.body()) || MONEY.test(this.subject() + ' ' + this.body())));
+  readonly moneyToTenants = computed(() => this.targets().some(t => t.kind === 'tenant') && (/\{(balance|reference)\}/.test(this.subject() + this.body()) || MONEY.test(this.subject() + ' ' + this.body()) || this.files().some(f => MONEY.test(f.name.replace(/[_-]+/g, ' ')))));
+  readonly hasTenants = computed(() => this.targets().some(t => t.kind === 'tenant'));
 
   left(u: Unit) { const l = leaseOf(u).left; return l == null ? 'Not recorded' : l + ' years'; }
   tone(u: Unit) { return leaseTone(leaseOf(u)); }
@@ -179,22 +187,35 @@ export class PeopleComponent {
   useTpl(t: string) { const x = TPL[t]; this.tpl.set(t); this.subject.set(x[0]); this.body.set(x[1]); if (x[2] && (this.aud() === 'tenants' || this.aud() === 'everyone')) this.aud.set('arrears'); }
   pick(id: string, on: boolean) { this.chosen.set(on ? [...new Set([...this.chosen(), id])] : this.chosen().filter(x => x !== id)); }
   addField(f: string) { this.body.set(this.body() + '{' + f + '}'); }
+  /** V23.7: files added by hand to go with the letter. */
+  readonly files = signal<File[]>([]);
+  size(f: File) { return f.size > 1e6 ? (f.size / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(f.size / 1e3)) + ' KB'; }
+  attach(e: Event) {
+    const i = e.target as HTMLInputElement, L = this.files().slice();
+    for (const f of [...(i.files ?? [])]) {
+      if (L.length >= 5) { this.ui.say('Up to 5 attachments.', true); break; } if (f.size > 10e6) { this.ui.say(`${f.name} is over 10 MB.`, true); continue; }
+      if (L.reduce((n, x) => n + x.size, f.size) > 15e6) { this.ui.say(`${f.name} takes the attachments over 15 MB, more than many mailboxes accept.`, true); continue; }
+      if (!L.some(x => x.name === f.name && x.size === f.size)) L.push(f);
+    }
+    this.files.set(L); i.value = '';
+  }
   async create() {
     const T = this.targets(); if (!this.subject().trim() || !this.body().trim()) return this.ui.say('Add a subject and the letter.', true);
-    if (!await this.ui.sure(`Create ${T.length} letter${T.length === 1 ? '' : 's'}?`, [['Template', this.tpl()], ['Recipients', `${T.filter(t => t.kind === 'leaseholder').length} leaseholders, ${T.filter(t => t.kind === 'tenant').length} tenants`], ['Saved', "On each person's record"], ['Download', 'One PDF with every letter'], ['Email', this.alsoEmail() ? `${this.withEmail().length} emailed from the building inbox${T.length > this.withEmail().length ? `, ${T.length - this.withEmail().length} without an email address get the letter only` : ''}` : 'Not emailed']], 'Yes, create')) return;
+    if (!await this.ui.sure(`Create ${T.length} letter${T.length === 1 ? '' : 's'}?`, [['Template', this.tpl()], ['Recipients', `${T.filter(t => t.kind === 'leaseholder').length} leaseholders, ${T.filter(t => t.kind === 'tenant').length} tenants`], ['Attachments', this.files().map(f => f.name).join(', ') || 'None'], ['Saved', "On each person's record"], ['Download', 'One PDF with every letter'], ['Email', this.alsoEmail() ? `${this.withEmail().length} emailed from the building inbox${T.length > this.withEmail().length ? `, ${T.length - this.withEmail().length} without an email address get the letter only` : ''}` : 'Not emailed']], 'Yes, create')) return;
     const batch = crypto.randomUUID(), made: Letter[] = [];
     const ok = await this.ui.run(async () => {
+      const files: NoticeFile[] = []; for (const f of this.files()) files.push(await this.api.letterUpload(this.b().id, f));
       for (const t of T) {
         const subject = this.fill(this.subject(), t), body = this.fill(this.body(), t), to = this.alsoEmail() ? this.emailOf(t) : null;
-        if (to) await this.api.sendEmail({ building_id: this.b().id, to_text: to, rcpts: [{ name: t.name, email: to, kind: t.kind, unit: t.u.unit }], subject, body });
-        made.push(await this.api.insert<Letter>('letters', { building_id: this.b().id, unit_id: t.u.id, kind: t.kind, to_name: t.name, address: t.address, subject, body, template: this.tpl(), batch, date: today(), emailed: !!to }));
+        if (to) await this.api.sendEmail({ building_id: this.b().id, to_text: to, rcpts: [{ name: t.name, email: to, kind: t.kind, unit: t.u.unit }], subject, body, files });
+        made.push(await this.api.insert<Letter>('letters', { building_id: this.b().id, unit_id: t.u.id, kind: t.kind, to_name: t.name, address: t.address, subject, body, template: this.tpl(), batch, date: today(), emailed: !!to, files }));
       }
       return true;
     });
     if (!ok) return;
-    await lettersPdf(`Letters_${fileSafe(this.b().name)}_${fileSafe(this.tpl())}_${today()}`, made.map(l => ({ to: l.to_name, address: (l.address ?? '').split(/,\s*/), date: fmtDate(l.date), subject: l.subject, body: l.body, footer: `${this.b().name} · Flat ${T.find(t => t.u.id === l.unit_id)?.u.unit}` })));
+    await lettersPdf(`Letters_${fileSafe(this.b().name)}_${fileSafe(this.tpl())}_${today()}`, made.map(l => ({ to: l.to_name, address: (l.address ?? '').split(/,\s*/), date: fmtDate(l.date), subject: l.subject, body: l.body, files: l.files?.map(f => f.name), footer: `${this.b().name} · Flat ${T.find(t => t.u.id === l.unit_id)?.u.unit}` })));
     const em = made.filter(l => l.emailed).length;
-    this.ui.say(`${made.length} letters saved to each record${em ? `, ${em} emailed` : ''}`); this.mm.set(false);
+    this.ui.say(`${made.length} letters saved to each record${em ? `, ${em} emailed` : ''}`); this.mm.set(false); this.files.set([]);
   }
   async statements() {
     const owing = this.units().filter(u => u.balance > 0).length;

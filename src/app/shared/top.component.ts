@@ -4,6 +4,7 @@ import { DataApi } from '../core/api';
 import { Building } from '../core/models';
 import { Session } from '../core/session';
 import { Ui } from './ui';
+import { openLink } from './goto';
 
 /** The page heading as on V13: big title, a line under it, Go to, Reset demo and Sign out. */
 @Component({
@@ -52,7 +53,7 @@ export class TopComponent implements OnInit {
   readonly buildings = signal<Building[]>([]);
   readonly here = computed(() => this.router.url.split('?')[0]);
   async ngOnInit() { this.buildings.set(await this.api.buildings().catch(() => [])); }
-  go(url: string) { if (url) this.router.navigateByUrl(url); }
+  go(url: string) { if (url) openLink(this.router, url); }
   async reset() {
     if (!await this.ui.sure('Reset the demo?', [['What happens', 'Every change made on this device goes back to the starting demo data.']], 'Yes, reset')) return;
     (this.api as any).reset?.(); location.reload();
