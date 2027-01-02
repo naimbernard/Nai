@@ -1,3 +1,4 @@
+import { openDocument } from '../../shared/open-document';
 import { NoticeFile } from '../../core/models';
 import { LetterFilesComponent } from '../../shared/letter-files.component';
 import { CO } from '../../shared/company';
@@ -160,7 +161,7 @@ export class ResidentComponent implements OnInit {
     for (const l of this.letters())
       L.push({ key: 'l' + l.id, date: l.date, group: 'Letters', title: l.subject, sub: `Letter to ${l.to_name} (${l.kind})${l.emailed ? ' · also emailed' : ''}`, tag: /balance|arrears|owe/i.test(l.subject + ' ' + l.body) ? 'Arrears' : 'Letter', files: l.files, open: () => this.pdf(l) });
     for (const d of this.docs())
-      L.push({ key: 'o' + d.id, date: d.date, group: 'Building documents', title: d.name, sub: `${d.category} · seen by ${d.visibility === 'All residents' ? 'all residents' : 'leaseholders'}`, tag: 'Building' });
+      L.push({ key: 'o' + d.id, date: d.date, group: 'Building documents', title: d.name, sub: `${d.category} · seen by ${d.visibility === 'All residents' ? 'all residents' : 'leaseholders'}`, tag: 'Building', ...(d.storage_path ? { open: () => openDocument(this.api, this.ui, d) } : {}) });
     return L.sort((a, z) => z.date.localeCompare(a.date));
   });
   readonly shownDocs = computed(() => this.dkind() === 'All' ? this.allDocs() : this.allDocs().filter(x => x.group === this.dkind()));

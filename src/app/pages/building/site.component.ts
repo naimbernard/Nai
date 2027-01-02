@@ -165,7 +165,7 @@ export class SiteComponent implements OnDestroy {
   async task(a: Asset) {
     const due = nextService(a)!, t: NewTask = { building_id: this.b().id, title: a.name + ' service', category: a.category === 'Fire safety' ? 'Safety' : 'Maintenance', priority: due < today() ? 'High' : 'Medium',
       due: due < today() ? today() : due, visibility: 'Internal', description: null, internal_note: `Service due ${fmtDate(due)}${a.contractor ? '. Usual contractor: ' + a.contractor : ''}`, owner_id: null, source: 'Created from the asset register' };
-    await this.ui.run(() => this.api.createTask(t), 'Task created in Works');
+    await this.ui.run(() => this.api.createTask(t), 'Work created. It is under Works and on the calendar');
   }
   pdf() {
     tablePdf('Asset_register_' + fileSafe(this.b().name) + '_' + today(), 'Asset register, ' + this.b().name, `${this.assets().length} assets`, this.session.label(), [

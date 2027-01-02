@@ -82,6 +82,8 @@ export interface Task {
   description: string | null; internal_note: string | null; repeat: string | null;
   created_by: string | null; created_at: string; updated_at: string; updated_by: string | null;
   source?: string | null; insp_key?: string | null; insp_id?: string | null;
+  /** V23.11: under Works or under Tasks on the building's Works tab. */
+  kind?: 'Work' | 'Task';
   assign?: Assign | null; next_id?: string | null; remind?: string | null; reminded?: boolean;
 }
 export interface TaskStep { id: string; task_id: string; position: number; body: string; done: boolean; done_by: string | null; done_at: string | null; owner_id?: string | null; due?: string | null; }
@@ -90,7 +92,7 @@ export interface TaskFile { id: string; task_id: string; name: string; size_byte
 export interface Activity { id: number; building_id: string | null; table_name: string; row_id: string | null; action: string; actor_id: string | null; at: string; before: any; after: any; seq?: number | null; hash?: string | null; }
 /** Result of checking the sealed change record. */
 export interface LedgerCheck { entries: number; intact: boolean; broken_at: number | null; last_at: string | null; }
-export type NewTask = Pick<Task, 'building_id' | 'title' | 'category' | 'priority' | 'due' | 'visibility' | 'description' | 'internal_note' | 'owner_id'> & Partial<Pick<Task, 'source' | 'insp_key' | 'insp_id'>>;
+export type NewTask = Pick<Task, 'building_id' | 'title' | 'category' | 'priority' | 'due' | 'visibility' | 'description' | 'internal_note' | 'owner_id'> & Partial<Pick<Task, 'source' | 'insp_key' | 'insp_id' | 'kind'>>;
 
 /* ---------- V14 alpha 2: site, assets, dates, compliance, inspections, documents ---------- */
 export type Table = 'demands' | 'complaints' | 'contracts' | 'assets' | 'key_dates' | 'compliance' | 'inspections' | 'documents' | 'letters' | 'purchase_orders' | 'invoices' | 'bank_tx' | 'manual_payments' | 'reconciliations' | 'notices' | 'legal_matters' | 'blocks';
@@ -145,7 +147,7 @@ export interface Inspection {
   started_by: string | null; started_at: string; completed_by: string | null; completed_at: string | null;
 }
 export const DOC_CATS = ['Leases', 'Insurance', 'Certificates', 'Surveys and reports', 'Budgets', 'Minutes', 'Legal', 'Letters', 'General'] as const;
-export interface Doc { id: string; org_id?: string; building_id: string; name: string; category: string; visibility: 'Staff' | 'Leaseholders' | 'All residents'; date: string; storage_path: string | null; created_by: string | null; created_at?: string; }
+export interface Doc { id: string; org_id?: string; building_id: string; name: string; category: string; visibility: 'Staff' | 'Leaseholders' | 'All residents'; date: string; storage_path: string | null; size_bytes?: number | null; created_by: string | null; created_at?: string; }
 export const SITE_FIELDS: [string, string, string?][] = [['address', 'Address'], ['access', 'Access and entry', 'Staff only. Door codes, key safe, where keys are kept'], ['bins', 'Bin collection days'], ['meters', 'Meter locations', 'Staff only'], ['stopcock', 'Water stopcock', 'Staff only'], ['alarm', 'Fire alarm panel', 'Staff only'], ['assembly', 'Fire assembly point'], ['parking', 'Parking'], ['contacts', 'Out of hours and emergency contacts'], ['notes', 'Other notes', 'Staff only']];
 
 /** V20: building information for residents, written by staff. */

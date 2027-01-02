@@ -21,7 +21,7 @@ export function stamp(iso: string) {
 /** One line in plain words for a change. */
 export function describe(a: Activity) {
   const x = a.after ?? a.before ?? {}, nm = x.title ?? x.name ?? x.item ?? x.what ?? x.subject ?? x.heading ?? x.supplier ?? x.body ?? '';
-  if (a.table_name === 'tasks') return a.action === 'insert' ? `Work added: ${nm}` : a.action === 'delete' ? `Work removed: ${nm}` : a.before?.stage !== a.after?.stage ? `${nm}: moved to ${STAGES[a.after?.stage] ?? ''}` : `${nm}: updated`;
+  if (a.table_name === 'tasks') return a.action === 'insert' ? `${(a.after as any)?.kind === 'Task' ? 'Task' : 'Work'} added: ${nm}` : a.action === 'delete' ? `Work removed: ${nm}` : a.before?.stage !== a.after?.stage ? `${nm}: moved to ${STAGES[a.after?.stage] ?? ''}` : `${nm}: updated`;
   if (a.table_name === 'task_steps') return `Step ${a.action === 'insert' ? 'added' : a.action === 'delete' ? 'removed' : x.done ? 'ticked off' : 'updated'}: ${x.body ?? ''}`;
   if (a.table_name === 'task_notes') return `Note: ${x.body ?? ''}`;
   if (a.table_name === 'task_files') return `File ${a.action === 'delete' ? 'removed' : 'added'}: ${x.name ?? ''}`;

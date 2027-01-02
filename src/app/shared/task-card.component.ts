@@ -2,6 +2,7 @@ import { Component, computed, input, output } from '@angular/core';
 import { IonItem } from '@ionic/angular';
 import { STAGES, Task } from '../core/models';
 import { dueText, PRIORITY_COLOR } from './format';
+import { kindOf } from './work-kind';
 
 @Component({
   selector: 'app-task-card',
@@ -16,7 +17,7 @@ import { dueText, PRIORITY_COLOR } from './format';
       <h4>{{ task().title }}</h4>
       <p class="meta"><span [class]="'due ' + due().tone">{{ due().text }}</span> · {{ stage() }}@if (task().priority === 'High' || task().priority === 'Critical') { · <span [class]="'pr ' + task().priority">{{ task().priority }} priority</span> }@if (buildingName()) { · {{ buildingName() }} }</p>
       <div class="bar slim"><span [style.width.%]="(task().stage + 1) * 20"></span></div>
-      <div class="foot"><span class="small muted">{{ task().ref ? task().ref + ' · ' : '' }}{{ task().category }} · {{ task().visibility === 'Residents' ? 'All residents' : 'Staff only' }}</span><span class="det">Details</span></div>
+      <div class="foot"><span class="small muted">{{ task().ref ? task().ref + ' · ' : '' }}{{ isTask() ? 'Task' : task().category }}@if (order() !== null) { · <span [class.wo]="order()">{{ order() ? 'Works order ' + order() : 'No order yet' }}</span> } · {{ task().visibility === 'Residents' ? 'All residents' : 'Staff only' }}</span><span class="det">Details</span></div>
     </div>
   </ion-item>`,
   styles: [`
@@ -33,6 +34,7 @@ import { dueText, PRIORITY_COLOR } from './format';
     .due.danger { color: var(--crit); font-weight: 600; } .due.warning { color: var(--warn); font-weight: 600; } .due.success { color: var(--good); }
     .pr { font-weight: 600; } .pr.Critical { color: var(--crit); } .pr.High { color: var(--warn); }
     .bar { background: var(--line); height: 5px; border-radius: 8px; overflow: hidden; margin: 8px 0 4px; } .bar span { display: block; height: 100%; background: var(--brand); }
+    .wo { color: var(--ink); font-weight: 600; }
     .foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
     .det { background: var(--accent-soft); color: var(--accent); border-radius: 8px; padding: 4px 12px; font: 600 12px var(--body); }
     .done h4 { text-decoration: line-through; opacity: .6; }`],
@@ -41,6 +43,9 @@ export class TaskCardComponent {
   readonly task = input.required<Task>();
   readonly canTick = input(false);
   readonly buildingName = input<string | null>(null);
+  /** V23.11: the works order number, '' for a work without one, null to leave it out. */
+  readonly order = input<string | null>(null);
+  readonly isTask = computed(() => !!this.task().building_id && kindOf(this.task()) === 'Task');
   readonly open = output<void>();
   readonly tick = output<void>();
   readonly due = computed(() => dueText(this.task().due, this.task().stage === 4));

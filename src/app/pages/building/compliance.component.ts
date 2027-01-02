@@ -83,7 +83,7 @@ export class ComplianceComponent implements OnDestroy {
   }
   async task(c: ComplianceItem) {
     await this.ui.run(() => this.api.createTask({ building_id: this.b().id, title: c.item + (c.due ? ' renewal' : ' needed'), category: 'Compliance', priority: compStatus(c)[0] === 'Due soon' ? 'Medium' : 'High',
-      due: c.due && c.due > today() ? c.due : addDays(today(), 7), visibility: 'Internal', description: null, internal_note: `${compStatus(c)[0]}. Due ${c.due ? fmtDate(c.due) : 'not recorded'}.`, owner_id: null, source: 'Created from the compliance register' }), 'Task created in Works');
+      due: c.due && c.due > today() ? c.due : addDays(today(), 7), visibility: 'Internal', description: null, internal_note: `${compStatus(c)[0]}. Due ${c.due ? fmtDate(c.due) : 'not recorded'}.`, owner_id: null, source: 'Created from the compliance register' }), 'Task created. It is under Works, Tasks, and on the calendar');
   }
   pdf() {
     tablePdf('Compliance_' + fileSafe(this.b().name) + '_' + today(), 'Compliance register, ' + this.b().name, `${this.items().length} items · ${this.bad()} to fix`, this.session.label(),

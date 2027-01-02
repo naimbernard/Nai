@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, OnDestroy, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, OnDestroy, output, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { IonButton, ModalController } from '@ionic/angular';
 import { DataApi } from '../../core/api';
@@ -41,6 +41,8 @@ export class WorksOrdersComponent implements OnDestroy {
   private readonly _serial_load = serial(this, 'load' as any);
   private api = inject(DataApi); private modal = inject(ModalController); private session = inject(Session); private router = inject(Router);
   readonly b = input.required<Building>(); readonly people = input<Profile[]>([]); readonly query = input('');
+  /** V23.11: the orders, for the works above to show their number. */
+  readonly loaded = output<PurchaseOrder[]>();
   readonly gbp = gbp; readonly fmtDate = fmtDate; readonly more = signal(8);
   readonly all = signal<PurchaseOrder[]>([]); readonly cons = signal<Contractor[]>([]); readonly blds = signal<Building[]>([]); readonly others = signal<PurchaseOrder[]>([]);
   readonly q = computed(() => this.query().trim());
@@ -54,7 +56,7 @@ export class WorksOrdersComponent implements OnDestroy {
       this.tm = setTimeout(async () => { const [L, B] = await Promise.all([this.api.findOrders(n).catch(() => []), this.blds().length ? this.blds() : this.api.buildings().catch(() => [])]); if (this.q().includes(n)) { this.blds.set(B); this.others.set(L.filter(p => p.building_id !== id)); } }, 250); });
   }
   ngOnDestroy() { this.off(); clearTimeout(this.tm); }
-  async load() { const [L, C] = await Promise.all([this.api.list<PurchaseOrder>('purchase_orders', this.id()), this.api.contractors().catch(() => this.cons())]); this.cons.set(C); this.all.set(L.slice().sort((a, z) => z.created_at.localeCompare(a.created_at))); }
+  async load() { const [L, C] = await Promise.all([this.api.list<PurchaseOrder>('purchase_orders', this.id()), this.api.contractors().catch(() => this.cons())]); this.cons.set(C); this.loaded.emit(L); this.all.set(L.slice().sort((a, z) => z.created_at.localeCompare(a.created_at))); }
   con(p: PurchaseOrder) { return this.cons().find(c => c.id === p.contractor_id)?.name ?? 'Contractor'; }
   who(id: string | null) { return this.people().find(x => x.id === id)?.short_name ?? CO.short; }
   bName(id: string) { return this.blds().find(x => x.id === id)?.name ?? ''; }

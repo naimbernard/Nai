@@ -23,7 +23,7 @@ import { AlertController, IonButton, IonInput, IonTextarea, IonButtons, IonConte
 import { addIcons } from 'ionicons';
 import { add } from 'ionicons/icons';
 import { DataApi } from '../../core/api';
-import { Demand, Apportionment, Activity, Building, BudgetLine, Complaint, ResidentReport, Notice, Profile, Spend, STAGES, legalStages, Task, Unit, yearEndOf, yeMonth } from '../../core/models';
+import { Demand, Apportionment, Activity, Building, BudgetLine, Complaint, ResidentReport, Notice, Profile, Spend, STAGES, legalStages, Task, Unit, yearEndOf, yeMonth, PurchaseOrder } from '../../core/models';
 import { Session } from '../../core/session';
 import { fmtDate, money, today, when } from '../../shared/format';
 import { newTask, openTask } from '../../shared/open-task';
@@ -49,6 +49,7 @@ import { adminJob, demandFiles, formOf, formsPdf } from '../../shared/official-p
 import { ADMIN, missing } from '../../shared/official-forms';
 import { Period } from '../../shared/period';
 import { PeriodComponent } from '../../shared/period.component';
+import { kindOf, WorkKind } from '../../shared/work-kind';
 import { worksExcel } from '../../shared/works-excel';
 import { buildStatement, statementData, statementPdf } from '../../shared/statement';
 import { PeopleComponent } from './people.component';
@@ -105,7 +106,7 @@ type Tab = 'info' | 'mydetails' | 'overview' | 'works' | 'inspection' | 'site' |
           @else {
           <div class="tiles">
             <div class="tile"><span>Units</span><b>{{ bl.units_count }}</b></div>
-            <div class="tile"><span>Open works</span><b>{{ open().length }}</b></div>
+            <div class="tile"><span>{{ staff() ? 'Open works and tasks' : 'Open works' }}</span><b>{{ open().length }}</b></div>
             @if (staff()) { <div class="tile"><span>Arrears</span><b>{{ money(arrears()) }}</b></div><div class="tile"><span>Reserve fund</span><b>{{ money(bl.reserve) }}</b></div> }
             @else { <div class="tile" [class.alert]="overdue().length"><span>Overdue</span><b>{{ overdue().length }}</b></div><div class="tile"><span>Key client manager</span><b class="sm">{{ lead() || 'To confirm' }}</b></div> }
           </div>
@@ -130,18 +131,25 @@ type Tab = 'info' | 'mydetails' | 'overview' | 'works' | 'inspection' | 'site' |
         @case ('info') { <app-res-info [b]="bl" [lead]="lead()" /> }
         @case ('mydetails') { <app-my-details /> }
         @case ('works') {
-          <div class="row-head"><app-period /><div class="actions" style="margin:0">@if (staff()) { <ion-button size="small" fill="outline" (click)="worksExcel(bl)">Works, Excel</ion-button> }</div></div>
-          <ion-searchbar [placeholder]="staff() ? 'Find by works order number, work or contractor' : 'Find a work by title or reference'" [value]="q()" (ionInput)="q.set($any($event.target).value || '')" />
-          @if (staff() && orderFirst()) { <app-works-orders [b]="bl" [people]="people()" [query]="q()" /> }
-          <ion-list lines="full" class="card">
-            @for (t of shownOpen(); track t.id) { <app-task-card [attr.data-spot]="t.id" [task]="t" [canTick]="staff()" (open)="open1(t)" (tick)="tick(t)" /> }
-            @empty { <ion-item><ion-label>No open works{{ q() ? ' match' : '' }}.</ion-label></ion-item> }
-          </ion-list>
-          @if (done().length) {
-            <h2>Completed, {{ period.name().toLowerCase() }} ({{ done().length }})</h2>
-            <ion-list lines="full" class="card">@for (t of done(); track t.id) { <app-task-card [attr.data-spot]="t.id" [task]="t" [canTick]="staff()" (open)="open1(t)" (tick)="tick(t)" /> }</ion-list>
+          <div class="row-head"><app-period /><div class="actions" style="margin:0">@if (staff()) { <ion-button size="small" fill="outline" (click)="worksExcel(bl)">Works and tasks, Excel</ion-button> }</div></div>
+          @if (staff()) {
+            <div class="wtabs" role="tablist" aria-label="Works or tasks">
+              <button role="tab" [attr.aria-selected]="side() === 'Work'" [class.on]="side() === 'Work'" (click)="pickSide('Work')">Works <span>{{ countOf('Work') }}</span></button>
+              <button role="tab" [attr.aria-selected]="side() === 'Task'" [class.on]="side() === 'Task'" (click)="pickSide('Task')">Tasks <span>{{ countOf('Task') }}</span></button>
+            </div>
+            <p class="muted small wnote">{{ side() === 'Work' ? 'Repairs and jobs that may need a contractor, a quote or a works order.' : 'Everyday jobs for the team, such as calls, checks and reminders. Only staff see these.' }}</p>
           }
-          @if (staff() && !orderFirst()) { <app-works-orders [b]="bl" [people]="people()" [query]="q()" /> }
+          <ion-searchbar [placeholder]="!staff() ? 'Find a work by title or reference' : side() === 'Work' ? 'Find by works order number, work or contractor' : 'Find a task'" [value]="q()" (ionInput)="q.set($any($event.target).value || '')" />
+          @if (staff() && orderFirst()) { <app-works-orders [b]="bl" [people]="people()" [query]="q()" (loaded)="setOrders($event)" /> }
+          <ion-list lines="full" class="card">
+            @for (t of sideOpen(); track t.id) { <app-task-card [attr.data-spot]="t.id" [task]="t" [order]="orderOf(t)" [canTick]="staff()" (open)="open1(t)" (tick)="tick(t)" /> }
+            @empty { <ion-item><ion-label class="ion-text-wrap">No open {{ side() === 'Work' ? 'works' : 'tasks' }}{{ q() ? ' match' : '' }}.@if (staff() && q() && otherHits(); as n) { <a class="oth" role="button" tabindex="0" (click)="pickSide(side() === 'Work' ? 'Task' : 'Work')">{{ n }} under {{ side() === 'Work' ? 'Tasks' : 'Works' }}</a> }</ion-label></ion-item> }
+          </ion-list>
+          @if (sideDone().length) {
+            <h2>Completed, {{ period.name().toLowerCase() }} ({{ sideDone().length }})</h2>
+            <ion-list lines="full" class="card">@for (t of sideDone(); track t.id) { <app-task-card [attr.data-spot]="t.id" [task]="t" [order]="orderOf(t)" [canTick]="staff()" (open)="open1(t)" (tick)="tick(t)" /> }</ion-list>
+          }
+          @if (staff() && !orderFirst() && side() === 'Work') { <app-works-orders [b]="bl" [people]="people()" [query]="q()" (loaded)="setOrders($event)" /> }
         }
         @case ('accounts') {
           @if (staff()) { <app-accounts [b]="bl" [budget]="budget()" [units]="units()" [tasks]="tasks()" [people]="people()" [poFor]="poFor()" [focusPo]="focusPo()" (changed)="load()" /> }
@@ -189,7 +197,7 @@ type Tab = 'info' | 'mydetails' | 'overview' | 'works' | 'inspection' | 'site' |
         @case ('client') { <app-client-account [b]="bl" [units]="units()" [budget]="curBudget()" [people]="people()" /> }
         @case ('inspection') { <app-inspection [b]="bl" [tasks]="tasks()" [people]="people()" (raisePo)="raisePo($event)" /> }
         @case ('site') { <app-site [b]="bl" /> }
-        @case ('calendar') { @if (staff()) { <app-calendar [b]="bl" [tasks]="tasks()" [people]="people()" (go)="goTo($event)" /> } @else { <app-resident-calendar [b]="bl" /> } }
+        @case ('calendar') { @if (staff()) { <app-calendar [b]="bl" [focus]="focusCal()" [tasks]="tasks()" [people]="people()" (go)="goTo($event)" /> } @else { <app-resident-calendar [b]="bl" /> } }
         @case ('board') {
           <div class="boardhead"><span>NOTICE BOARD</span><b>{{ bl.name }}</b></div>
           @if (staff()) { <app-staff-board [b]="bl" [units]="units()" /><app-polls [b]="bl" /> }
@@ -215,11 +223,12 @@ type Tab = 'info' | 'mydetails' | 'overview' | 'works' | 'inspection' | 'site' |
       <div class="page"><h2>You don't have access to this building</h2><p class="muted">Ask your senior manager to add you to it on the Team page.</p></div>
     }
     @if (session.canEdit() && tab() === 'works' && b()) {
-      <ion-fab slot="fixed" vertical="bottom" horizontal="end"><ion-fab-button (click)="add()" aria-label="New work"><ion-icon name="add" /></ion-fab-button></ion-fab>
+      <ion-fab slot="fixed" vertical="bottom" horizontal="end"><ion-fab-button (click)="add()" [attr.aria-label]="side() === 'Work' ? 'New work' : 'New task'"><ion-icon name="add" /></ion-fab-button></ion-fab>
     }
   </ion-content>`,
   styles: [`.drow { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--ion-color-light); } .drow.cancelled { opacity: .55; } .bar { height: 6px; background: var(--ion-color-light); border-radius: 3px; margin-top: 6px; overflow: hidden; } .bar span { display: block; height: 100%; background: var(--ion-color-primary); } .bar span.over { background: var(--ion-color-danger); } .tile b.sm { font-size: 18px; } .lhd { margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--ion-color-light-shade); } .lhi { margin: 4px 0; }
     .boardhead { display: flex; flex-direction: column; gap: 2px; padding: 14px 18px; margin: 6px 0 14px; border-radius: 14px; background: var(--brand); color: var(--on-brand, #fff); } .boardhead span { font-size: 11px; letter-spacing: .12em; opacity: .8; } .boardhead b { font: 700 22px var(--display); }
+    .wtabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; max-width: 420px; padding: 5px; margin: 14px 0 8px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); } .wtabs button { min-height: 44px; border: 0; border-radius: 10px; background: transparent; color: var(--ink); font: 600 16px var(--body); cursor: pointer; } .wtabs .on { background: var(--brand); color: var(--on-brand, #fff); } .wtabs span { font-weight: 500; opacity: .8; margin-left: 4px; } .wnote { margin: 0 2px 10px; } .oth { margin-left: 6px; color: var(--accent); font-weight: 600; cursor: pointer; text-decoration: underline; }
     .cbadge { display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 4px; border-radius: 9px; background: var(--crit); color: #fff; font-size: 11px; line-height: 18px; text-align: center; }`],
 })
 export class BuildingPage implements OnInit, OnDestroy {
@@ -241,6 +250,7 @@ export class BuildingPage implements OnInit, OnDestroy {
   readonly bsub = computed(() => { const m = this.session.me(); if (!m) return ''; return this.session.staff() ? `${m.short_name}, ${m.title || CO.short}` : `${this.myUnit() ? 'Flat ' + this.myUnit()!.unit + ' · ' : ''}${m.role === 'leaseholder' ? 'Leaseholder' : 'Resident'}`; });
   readonly tab = signal<Tab>('overview');
   readonly quoteContract = signal<ContractSeed | null>(null);
+  readonly focusCal = signal<string | null>(null);
   readonly focusContract = signal<string | null>(null);
   readonly q = signal('');
   /** V23.5: typing a works order number brings the orders to the top. */
@@ -265,6 +275,20 @@ export class BuildingPage implements OnInit, OnDestroy {
   readonly overdue = computed(() => this.open().filter(t => t.due && t.due < today()));
   readonly attention = computed(() => this.open().filter(t => (t.due && t.due < today()) || t.priority === 'Critical' || t.priority === 'High'));
   readonly shownOpen = computed(() => { const q = this.q().toLowerCase(); return q ? this.open().filter(t => (t.title + ' ' + (t.ref ?? '') + ' ' + t.category).toLowerCase().includes(q)) : this.open(); });
+  /** V23.11: works on one side, the team's everyday tasks on the other. Residents see one list, as before. */
+  readonly picked = signal<WorkKind>('Work');
+  readonly side = computed<WorkKind>(() => !this.staff() || this.orderFirst() ? 'Work' : this.picked());
+  private on(t: Task, k: WorkKind) { return !this.staff() || kindOf(t) === k; }
+  readonly sideOpen = computed(() => this.shownOpen().filter(t => this.on(t, this.side())));
+  readonly sideDone = computed(() => this.done().filter(t => this.on(t, this.side())));
+  countOf(k: WorkKind) { return this.open().filter(t => this.on(t, k)).length; }
+  readonly otherHits = computed(() => this.shownOpen().filter(t => !this.on(t, this.side())).length);
+  pickSide(k: WorkKind) { if (this.orderFirst()) this.q.set(''); this.picked.set(k); }
+  private readonly orders = signal<Record<string, string> | null>(null);
+  setOrders(L: PurchaseOrder[]) { const o: Record<string, string> = {}; for (const p of L) if (p.task_id && !['Rejected', 'Cancelled'].includes(p.status)) o[p.task_id] = o[p.task_id] ? o[p.task_id] + ', ' + p.ref : p.ref ?? ''; this.orders.set(o); }
+  orderOf(t: Task) { const o = this.orders(); return !this.staff() || !o || kindOf(t) === 'Task' ? null : o[t.id] ?? (t.stage < 4 ? '' : null); }
+  /** The item a notification or the calendar points at decides which side opens. */
+  private readonly wanted = signal<string | null>(null);
   readonly owing = computed(() => this.units().filter(u => u.balance > 0).sort((a, z) => z.balance - a.balance));
   readonly arrears = computed(() => this.owing().reduce((s, u) => s + u.balance, 0));
   readonly quoteHeads = computed(() => [...new Set(this.curBudget().map(h => h.heading))]);
@@ -319,9 +343,12 @@ export class BuildingPage implements OnInit, OnDestroy {
     effect(() => { const a = arrival(); if (a.n === this.seen) return; this.seen = a.n; if (linkPath(a.url) === '/buildings/' + this.id()) untracked(() => { this.q.set(''); this.show((linkParam('tab', a.url) as Tab) ?? 'overview', linkParam('spot', a.url)); }); });
   }
   private seen = arrival().n;
+  private readonly _side = effect(() => { const w = this.wanted(), t = w ? this.tasks().find(x => x.id === w) : null; if (t) untracked(() => { this.picked.set(kindOf(t)); this.wanted.set(null); }); });
   private show(t: Tab, spot: string | null) {
     this.tab.set(this.session.auditor() && !['accounts', 'client', 'contracts', 'compliance', 'history'].includes(t) ? 'accounts' : t);
+    this.picked.set('Work'); this.wanted.set(t === 'works' ? spot : null);
     if (spot && t === 'contracts') this.focusContract.set(spot);
+    this.focusCal.set(null); if (spot && t === 'calendar') setTimeout(() => this.focusCal.set(spot));
     this.focusPo.set(null); if (spot && t === 'accounts') setTimeout(() => this.focusPo.set(spot));
   }
   async ngOnInit() { this.off = this.api.onChange((t, i) => { if (t === 'tasks' && i?.rows?.length) this.applyTasks(i.rows); if (['all', 'buildings', 'tasks', 'units', 'budget_lines', 'profiles', 'notices', 'notice_reads', 'complaints', 'resident_reports', 'bank_accounts', 'demands', 'apportionments'].includes(t) && concerns(i, this.id())) this.load(); }); }
@@ -360,12 +387,13 @@ export class BuildingPage implements OnInit, OnDestroy {
   open1(t: Task) { openTask(this.modal, t, this.people()); }
   /** From the calendar (and other links): switch to the tab and highlight the item; a work opens straight away. */
   goTo(g: { tab: string; id: string }) {
-    if (g.tab === 'works') { const t = this.tasks().find(x => x.id === g.id); this.tab.set('works'); spotlight(g.id); if (t) this.open1(t); return; }
+    if (g.tab === 'works') { const t = this.tasks().find(x => x.id === g.id); this.tab.set('works'); this.q.set(''); if (t) this.picked.set(kindOf(t)); spotlight(g.id); if (t) this.open1(t); return; }
     if (g.tab === 'contracts') this.focusContract.set(g.id);
     if (g.tab === 'accounts') { this.focusPo.set(g.id); this.tab.set('accounts'); return; }
     this.tab.set(g.tab as Tab); spotlight(g.id);
   }
-  async add() { const t = await newTask(this.modal, this.id()); if (t) { await this.load(); confirmFx('created'); } }
+  async add() { const t = await newTask(this.modal, this.id(), this.side()); if (t) { this.picked.set(kindOf(t)); await this.load(); confirmFx('created');
+    const side = kindOf(t) === 'Task' ? 'Tasks' : 'Works'; (await this.toast.create({ message: t.due ? `Added to ${side} and to the calendar, ${fmtDate(t.due)}. The building's team is told.` : `Added to ${side}. It has no due date, so it is not on the calendar.`, duration: 3500 })).present(); } }
   async tick(t: Task) {
     const to = t.stage === 4 ? 0 : 4;
     /* V20.6: the work moves the instant "Yes" is tapped (not after the window closes); the server confirms in the
@@ -380,7 +408,7 @@ export class BuildingPage implements OnInit, OnDestroy {
   }
   describe(a: Activity) {
     const title = a.after?.title ?? a.before?.title ?? this.tasks().find(t => t.id === a.row_id)?.title ?? '';
-    if (a.table_name === 'tasks') return a.action === 'insert' ? `Work added: ${title}` : a.before?.stage !== a.after?.stage ? `${title}: moved to ${STAGES[a.after?.stage]}` : `${title}: details updated`;
+    if (a.table_name === 'tasks') return a.action === 'insert' ? `${a.after?.['kind'] === 'Task' ? 'Task' : 'Work'} added: ${title}` : a.before?.stage !== a.after?.stage ? `${title}: moved to ${STAGES[a.after?.stage]}` : a.before?.['kind'] && a.before?.['kind'] !== a.after?.['kind'] ? `${title}: moved to ${a.after?.['kind'] === 'Task' ? 'Tasks' : 'Works'}` : `${title}: details updated`;
     if (a.table_name === 'task_steps') return `${title || 'Work'}: checklist ${a.action === 'insert' ? 'step added' : a.action === 'delete' ? 'step removed' : a.after?.done ? 'step done' : 'step reopened'}`;
     if (a.table_name === 'task_notes') return `${title || 'Work'}: note added`;
     const nm = a.after?.name ?? a.before?.name ?? a.after?.item ?? a.before?.item ?? a.after?.what ?? '';
@@ -389,7 +417,7 @@ export class BuildingPage implements OnInit, OnDestroy {
     if (a.table_name === 'key_dates') return a.action === 'insert' ? `Added to the calendar: ${nm}` : `${nm}: date changed`;
     if (a.table_name === 'legal_matters') return a.action === 'insert' ? `Legal matter opened: ${title}` : a.before?.stage !== a.after?.stage ? `${title}: ${legalStages(a.after?.type)[a.after?.stage]}` : `${title}: note added`;
     if (a.table_name === 'inspections') return a.action === 'insert' ? 'Site inspection started' : a.after?.status === 'Completed' && a.before?.status !== 'Completed' ? 'Site inspection completed' : 'Site inspection checks saved';
-    if (a.table_name === 'documents') return `Document added: ${nm}`;
+    if (a.table_name === 'documents') return a.action === 'insert' ? `Document added: ${nm}` : a.action === 'delete' ? `Document removed: ${a.before?.['name'] ?? nm}` : a.before?.['visibility'] !== a.after?.['visibility'] ? `Document ${nm}: now seen by ${String(a.after?.['visibility']).toLowerCase()}` : !a.before?.['storage_path'] && a.after?.['storage_path'] ? `Document ${nm}: file added` : `Document ${nm}: details updated`;
     if (a.table_name === 'letters') return `Letter to Flat ${this.units().find(u => u.id === a.after?.unit_id)?.unit ?? ''}: ${a.after?.subject ?? ''}`;
     if (a.table_name === 'units') return a.before?.balance !== a.after?.balance ? `Flat ${a.after?.unit}: balance ${money(a.after?.balance)}` : `Flat ${a.after?.unit}: details updated`;
     if (a.table_name === 'invoices') return a.action === 'insert' ? `Invoice entered: ${money(a.after?.amount)} from ${a.after?.supplier}` : a.before?.status !== a.after?.status ? `Invoice ${money(a.after?.amount)} from ${a.after?.supplier}: ${String(a.after?.status).toLowerCase()}` : 'Invoice updated';

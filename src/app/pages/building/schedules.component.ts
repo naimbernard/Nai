@@ -8,6 +8,7 @@ import { Session } from '../../core/session';
 import { ImpResult, readBudget, scheduleTotals } from '../../shared/budget-import';
 import { styledExcel } from '../../shared/excel';
 import { fmtDate, today } from '../../shared/format';
+import { carryOn } from '../../shared/budget-keep';
 import { fileSafe } from '../../shared/pdf';
 import { Ui } from '../../shared/ui';
 
@@ -67,6 +68,14 @@ const pc = (n: number) => (Math.round(n * 10000) / 10000).toLocaleString('en-GB'
         <div class="freq"><ion-select fill="outline" label="How often the shares are charged" labelPlacement="stacked" interface="popover" [(ngModel)]="freq">@for (f of freqs; track f) { <ion-select-option [value]="f">{{ f }}</ion-select-option> }</ion-select>
           <span class="small muted">For every flat. Change any one flat afterwards with Edit unit lease schedules.</span></div>
         @if (c.kept) { <p class="small">The file has no apportionment matrix, so each flat keeps the shares it has now for schedules with the same number.</p> }
+        @if (left().length) {
+          <div class="keep"><b>{{ left().length === 1 ? 'One heading has' : left().length + ' headings have' }} spend but {{ left().length === 1 ? 'is' : 'are' }} not in this file</b>
+            <p class="small">No spend is lost. Each one stays as its own line with no budget, unless you say it is now called something else. Then the new budget joins it, under the name its invoices already use.</p>
+            @for (o of left(); track o.no + '|' + o.heading) {
+              <div class="kr"><div><b>{{ o.heading }}</b><span class="small muted">{{ o.no ? 'Schedule ' + o.no + ' · ' : '' }}{{ m2(o.actual) }} spent</span></div>
+                <ion-select fill="outline" label="What to do" labelPlacement="stacked" interface="popover" [interfaceOptions]="{ cssClass: 'wide-pop' }" [value]="same()[o.no + '|' + o.heading] ?? ''" (ionChange)="setSame(o, $event.detail.value)"><ion-select-option value="">Keep as its own line</ion-select-option>@for (n of fresh(o); track n) { <ion-select-option [value]="n">Same as: {{ n }}</ion-select-option> }</ion-select></div>
+            }</div>
+        }
         @for (w of c.r.warnings; track $index) { <p class="small warn">{{ w }}</p> }
         <div class="scroll"><table>
           <thead><tr><th>Schedule</th><th class="n">Lines</th><th class="n">Budget</th><th class="n">Reserve</th><th class="n">Flats</th><th class="n">Shared out</th></tr></thead>
@@ -88,6 +97,7 @@ const pc = (n: number) => (Math.round(n * 10000) / 10000).toLocaleString('en-GB'
     .scroll { overflow-x: auto; } table { width: 100%; border-collapse: collapse; font-size: 13.5px; font-variant-numeric: tabular-nums; }
     th { text-align: left; font-size: 12px; color: var(--muted); padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; } td { padding: 7px 8px; border-bottom: 1px solid var(--line); }
     .n { text-align: right; white-space: nowrap; } tfoot td { font-weight: 700; border-bottom: 0; }
+    .keep { background: var(--warn-bg); border-radius: 10px; padding: 10px 12px; margin: 10px 0; } .keep p { margin: 4px 0; } .kr { display: flex; justify-content: space-between; align-items: center; gap: 8px 14px; flex-wrap: wrap; border-top: 1px solid var(--line); padding: 10px 0; } .kr > div { flex: 1 1 180px; } .kr span { display: block; } .kr ion-select { flex: 1 1 230px; max-width: 360px; }
     .warn { background: var(--warn-bg); color: var(--warn); border-radius: 9px; padding: 8px 12px; }
     .check { border: 2px solid var(--brand); border-radius: 12px; padding: 12px; margin-top: 14px; } .check h3 { margin: 0 0 4px; font: 700 15px var(--display); }
     .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin: 10px 0; } .tile { background: var(--accent-soft); border-radius: 10px; padding: 8px 10px; } .tile span { display: block; font-size: 12px; color: var(--muted); } .tile b { font-size: 17px; }
@@ -103,6 +113,17 @@ export class SchedulesComponent {
   readonly changed = output<void>();
   readonly m0 = m0; readonly pc = pc; readonly fmtDate = fmtDate; readonly busy = signal(false); addUnits = true; freq: Frequency = 'Quarterly'; readonly freqs = FREQUENCIES;
   readonly chk = signal<{ file: string; r: ImpResult; total: number; apps: { unit_code: string; no: number; pct: number }[]; newUnits: ImpResult['units']; totals: ReturnType<typeof scheduleTotals>; kept: boolean; mapped: ImpResult['mapping'] } | null>(null);
+  readonly m2 = (n: number) => new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' }).format(n);
+  /** V23.12: headings of that year with spend that the file does not have, and what the person says each one is now called. */
+  readonly same = signal<Record<string, string>>({});
+  private old(label: string | null) { const ye = this.targetYe(this.target, label); return this.lines().filter(l => l.year_end === ye).map(l => ({ no: this.schedules().find(s => s.id === l.schedule_id)?.no ?? 0, heading: l.heading, actual: +l.actual, brought: +((l as any).brought ?? 0) })); }
+  left() { const c = this.chk(); return c ? carryOn(this.old(c.r.yearLabel), c.r.lines).left.filter(o => o.actual || o.brought) : []; }
+  /** The new headings of the same schedule that do not carry on from anything yet. */
+  fresh(o: { no: number; heading: string }) { const c = this.chk(); if (!c) return []; const go = carryOn(this.old(c.r.yearLabel), c.r.lines), taken = new Set(Object.entries(this.same()).filter(([k]) => k !== o.no + '|' + o.heading).map(([, v]) => v));
+    return [...new Set(c.r.lines.filter((l, i) => !go.lines[i].old && (!o.no || +l.no === o.no) && !l.reserve && !taken.has(l.heading)).map(l => l.heading))]; }
+  setSame(o: { no: number; heading: string }, v: string) { this.same.update(s => ({ ...s, [o.no + '|' + o.heading]: v || '' })); }
+  /** The lines to save: a heading said to be the same as an old one goes in under the old name, so its invoices and ledger stay with it. */
+  private named() { const c = this.chk()!; return c.r.lines.map(l => { const k = this.left().find(o => this.same()[o.no + '|' + o.heading] === l.heading && (!o.no || o.no === +l.no)); return k ? { ...l, heading: k.heading } : l; }); }
   ok(p: number) { return Math.abs(p - 100) < 0.01; }
   readonly months = MONTHS; readonly yeEdit = signal(false); newMonth = 3; useFileYear = true; target: 'this' | 'next' = 'this';
   /** The year end the upload goes into: this or next year, on the file's year end when the building's is being changed to it. */
@@ -146,7 +167,7 @@ export class SchedulesComponent {
       { name: 'How to fill in', title: 'How to fill in this template', head: ['Step'], rows: [
         ['Budget: one row per heading in each schedule. Schedule no is 1, 2, 3… Put the reserve fund contribution as its own heading with Reserve = Yes.'],
         ['Apportionments: one row per flat, by its unit code. One column per schedule, headed S1, S2… Enter the flat\'s percentage (for example 2.5 for 2.5%). Leave it empty if the flat does not pay towards that schedule.'],
-        ['Every unit code must be unique across ' + CO.short + '. Uploading replaces this year\'s budget and every flat\'s shares for this building. Spend already recorded is kept.']] }]);
+        ['Every unit code must be unique across ' + CO.short + '. Uploading replaces this year\'s budget and every flat\'s shares for this building. Spend already recorded is kept: keep each heading\'s name the same and it carries on. A heading you leave out stays with no budget if money was spent on it.']] }]);
   }
 
   async read(el: HTMLInputElement) {
@@ -164,7 +185,7 @@ export class SchedulesComponent {
       }
       const newUnits = r.units.filter(u => !known.has(u.unit_code.toUpperCase()));
       const totals = scheduleTotals({ sched: r.sched, lines: r.lines, apps });
-      this.addUnits = true; this.useFileYear = true;
+      this.addUnits = true; this.useFileYear = true; this.same.set({});
       // a budget titled for a later year than this one goes into next year
       const yrs = (r.yearLabel ?? '').match(/20\d\d/g)?.map(Number) ?? [];
       this.target = yrs.length && Math.max(...yrs) > +this.targetYe('this', r.yearLabel).slice(0, 4) ? 'next' : 'this';
@@ -177,16 +198,18 @@ export class SchedulesComponent {
     const c = this.chk(); if (!c) return;
     const newCodes = new Set(c.newUnits.map(u => u.unit_code.toUpperCase()));
     const apps = this.addUnits ? c.apps : c.apps.filter(a => !newCodes.has(a.unit_code.toUpperCase()));
-    const dropped = c.apps.length - apps.length;
+    const dropped = c.apps.length - apps.length, L = this.left(), stay = L.filter(o => !this.same()[o.no + '|' + o.heading]), lines = this.named();
     if (!await this.ui.sure('Save this budget and the flat shares?', [['Building', this.b().name], ['Year ending', (() => { const fm = this.fileMonth(c.r.yearLabel), y = fmtDate(this.targetYe(this.target, c.r.yearLabel)); return this.useFileYear && fm && fm !== this.month() ? `${y} (building's year end changed to ${MONTHS[fm - 1]})` : y; })()], ['Schedules', String(c.r.sched.length)], ['Budget lines', `${c.r.lines.length}, ${m0(c.total)} in total`],
       ['Flat shares', `${apps.length}${dropped ? `, ${dropped} left out for flats not added` : ''}, charged ${this.freq.toLowerCase()}`], ...(this.addUnits && c.newUnits.length ? [['Flats added', String(c.newUnits.length)] as [string, string]] : []),
+      ...(L.length ? [['Spend not in the file', [stay.length ? `${stay.length} kept with no budget` : '', L.length - stay.length ? `${L.length - stay.length} joined to a new heading` : ''].filter(Boolean).join(', ')] as [string, string]] : []),
       ['What happens', 'That year\'s budget and every flat\'s shares for this building are replaced. Spend already recorded is kept. Leaseholders see their new breakdown straight away.']], 'Yes, save it')) return;
     const fm = this.fileMonth(c.r.yearLabel), moveYear = this.useFileYear && fm > 0 && fm !== this.month();
     this.busy.set(true);
     try {
       const ye = this.targetYe(this.target, c.r.yearLabel);
       if (moveYear) { const r = await this.ui.run(() => this.api.setYearEnd(this.b().id, fm)); if (!r) return; }
-      const res = await this.ui.run(() => this.api.importBudget(this.b().id, ye, c.r.sched, c.r.lines, apps, this.addUnits ? c.newUnits : [], this.freq), 'Budget saved');
+      const res = await this.ui.run(() => this.api.importBudget(this.b().id, ye, c.r.sched, lines, apps, this.addUnits ? c.newUnits : [], this.freq), 'Budget saved');
+      if (res?.kept?.length) this.ui.say(`Budget saved. Kept with no budget, because money was spent or is on order: ${res.kept.map(k => k.heading).join(', ')}.`);
       if (res) { this.chk.set(null); this.changed.emit(); }
     } finally { this.busy.set(false); }
   }

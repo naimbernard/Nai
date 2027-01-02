@@ -1,6 +1,6 @@
 # JFM Property Platform: version history
 
-**Current version: V23.10** (1 Jan 2027). Built and checked, not pushed yet: V23.1 to V23.10 go live together. Needs JFM_V23.10_update.sql, one file on top of V23 that holds every database change since V23 (0049 to 0053). Live now: V23 (pushed 29 Dec 2026, 23:36, Nai commit ccde4c2; database updated 23:38, reported by Naim). V13.13 is the last V13 version: it stays available at nai-jet.vercel.app/v13/.
+**Current version: V23.12** (2 Jan 2027). Built and checked, not pushed yet: V23.11 and V23.12 go live together. Needs JFM_V23.12_update.sql (0054 and 0055), one file on top of V23.10. Live now: V23.10, at nai-jet.vercel.app since 1 Jan 2027 (Nai commit a60a01a), together with V23.1 to V23.9. The live database is V23.10 too: JFM_V23.10_update.sql (0049 to 0053) was run on 2 Jan 2027, reported by Naim at 13:41. V13.13 is the last V13 version: it stays available at nai-jet.vercel.app/v13/.
 
 ## How versions are numbered
 
@@ -606,7 +606,7 @@ From Kadri's notes, with JFM's Battersea Reach, Saffron Square and Tamesis Place
 * Each flat pays a percentage of every schedule it belongs to. The leaseholder's account, and the flat's Account tab for staff, show "How your service charge is worked out": each schedule, the percentage, the schedule budget, the part that goes to reserves and their share, with the total for the year, as on MyBlockman. Statements now charge each flat its own share instead of an equal split.
 * Schedules and apportionments panel on Accounts: every schedule with its budget, reserve, spend, the number of flats paying and how much of 100% is shared out. Schedules that do not add up to 100% are flagged, as are flats with no share.
 * Upload budget: reads the platform template, a development budget with the schedules across the top and an apportionment matrix (the Battersea Reach layout), or a site budget with schedules one under another (the Tamesis Place layout). Matrix columns are matched to schedules by name. A check screen shows every schedule, its budget, reserve, flats and percentage before anything is saved. Flats in the matrix that are not on the platform yet can be added with their unit codes. Spend already recorded is kept.
-* Tested with the real Battersea Reach budget: 65 schedules, 593 budget lines, £8,451,370 in total (matching the workbook), 1,404 units and 6,192 shares, read in under 2 seconds and saved in about 4. Three repeated unit codes in the matrix were found and given their own codes, so each flat is unique.
+* Tested with a real large development budget of 65 schedules (totals matched the workbook), read in under 2 seconds and saved in about 4. Repeated unit codes in the matrix were found and given their own codes, so each flat is unique.
 * Invoice splits and works orders now offer the building's own schedules. Approving an invoice counts each part on its own schedule's line.
 * Download budget template, prefilled with what is set up now.
 * 215 automatic database checks pass. The database setup is now 17 parts.
@@ -623,6 +623,34 @@ From Kadri's MyBlockman screenshot (unit P11CEF/023).
 * The budget upload asks how often the shares are charged (for every flat, changeable per flat afterwards).
 * Unit codes in the MyBlockman style (P11CEF/023) work as they are.
 * 222 automatic database checks pass.
+
+### V23.12: documents keep their file, budgets keep their spend (2 Jan 2027)
+
+Two faults found while writing the rule book.
+
+* **Documents keep the file.** Before, only its name was saved. Now a survey, a report or any document (PDF, photo, Word or Excel, up to 25 MB) is stored privately, and Open shows it. The report is stored first, so works are never made from a report that was not kept.
+* A scan, or a report with nothing to do in it, can be kept with Only keep the file. Documents listed before this can be given their file with Add the file.
+* Change lets staff rename a document, change who can see it, or remove it. The file opens only for people who can see the document: staff, leaseholders, or all residents. Sharing asks first and warns about costs and personal details. Leaseholders and tenants can open what is shared with them.
+* The list says how many older documents the period is hiding.
+* **A new budget never loses spend.** Spend follows its heading; capitals and spaces do not matter. A heading left out of the file stays with no budget if money was spent on it or an order or invoice is waiting. If its whole schedule was left out, the schedule and its flats' shares stay too.
+* Before saving, the screen lists headings with spend that are not in the file. Each can be kept, or joined to the heading it is now called; it then keeps its old name, so its invoices and ledger stay with it.
+* The database adds up the spend before and after, and saves nothing if it differs.
+* Database: 0055.
+
+### V23.11: Works and Tasks (2 Jan 2027)
+
+Asked for by Natasha: not every work is a works order.
+
+* The Works tab of a building has two sides. **Works**: repairs and jobs that may need a contractor, a quote or a works order. **Tasks**: everyday jobs for the team, such as calls, checks and reminders. Each shows how many are open. Residents still see one list.
+* A work shows its works order number, or No order yet.
+* The plus button asks Work or Task first. A task has a short form: what, when, who and a note. Only staff see it.
+* Anything can be moved between the two from its details. A work with a works order, or quotes being collected, stays under Works. If an order is raised for a task it becomes a work by itself.
+* What is already there is sorted once: anything with an order or quotes, and Maintenance, Safety and Cleaning go to Works. Compliance, Finance, Legal and Other go to Tasks, unless residents can see them.
+* **Calendar**: every open work and task with a due date is on the building's calendar by itself, moves if its date changes, and comes off when it is completed. Tasks have their own colour and filter.
+* **The team is told**: when somebody adds a work or a task, the building's lead and team get "Kadri added to the Saffron Square calendar: ...". Tapping it opens that day. Several added together make one message. The person who added it, a colleague just asked to take it on, auditors and residents do not get it.
+* A search that finds nothing on one side says how many it found on the other. Notifications and the calendar open the right side.
+* The Excel has a Work or task column. Directors of a resident company see works, not the team's tasks.
+* Database: 0054.
 
 ### V23.10: contractors can send back a fair price (1 Jan 2027)
 

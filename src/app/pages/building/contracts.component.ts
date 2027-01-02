@@ -202,6 +202,6 @@ export class ContractsComponent implements OnDestroy {
     const s = contractState(c, today()), due = s.noticeBy && s.noticeBy > today() ? s.noticeBy : addDays(today(), 7), who = this.cons().find(k => k.id === c.contractor_id)?.name ?? 'the contractor';
     if (!await this.ui.sure('Create a renewal task?', [['Work', `Renew or retender: ${c.service}`], ['Due', fmtDate(due)]], 'Yes, create')) return;
     await this.ui.run(() => this.api.createTask({ building_id: this.b().id, title: `Renew or retender: ${c.service}`, category: 'Finance', priority: s.state === 'Give notice' || s.state === 'Expired' ? 'High' : 'Medium', due, visibility: 'Internal', description: null,
-      internal_note: `${c.ref ?? ''} held by ${who}, ${c.end_date ? 'ends ' + fmtDate(c.end_date) : 'rolling'}, ${c.notice_days} days notice. Value ${m0(c.annual_value)} a year.`.trim(), owner_id: this.session.me()?.id ?? null }), 'Task created');
+      internal_note: `${c.ref ?? ''} held by ${who}, ${c.end_date ? 'ends ' + fmtDate(c.end_date) : 'rolling'}, ${c.notice_days} days notice. Value ${m0(c.annual_value)} a year.`.trim(), owner_id: this.session.me()?.id ?? null }), 'Task created. It is under Works, Tasks, and on the calendar');
   }
 }

@@ -7,6 +7,7 @@ import { Block, CATEGORIES, isStaff, NewTask, PRIORITIES, Profile, Task } from '
 import { Assigner } from './assign';
 import { Session } from '../core/session';
 import { today } from './format';
+import { WorkKind } from './work-kind';
 
 /** New building work or personal task. Returns the created task to the caller. */
 @Component({
@@ -14,14 +15,20 @@ import { today } from './format';
   imports: [FormsModule, IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonContent, IonInput, IonSelect, IonSelectOption, IonTextarea, IonNote],
   template: `
   <ion-header><ion-toolbar><ion-buttons slot="start"><ion-button (click)="close()">Cancel</ion-button></ion-buttons>
-    <ion-title>{{ buildingId ? 'New work' : 'New personal task' }}</ion-title>
+    <ion-title>{{ !buildingId ? 'New personal task' : kind === 'Task' ? 'New task' : 'New work' }}</ion-title>
     <ion-buttons slot="end"><ion-button strong (click)="save()" [disabled]="busy()">Save</ion-button></ion-buttons></ion-toolbar></ion-header>
   <ion-content class="ion-padding">
     <div class="form">
-      <ion-input label="What needs doing" labelPlacement="stacked" fill="outline" [(ngModel)]="f.title" (ionInput)="check()" maxlength="200" [counter]="true" />
-      @if (buildingId) { <ion-input label="Reference (optional), e.g. a contractor or insurer reference" labelPlacement="stacked" fill="outline" [(ngModel)]="f.ref" (ionInput)="check()" maxlength="40" /> }
-      @if (dup(); as d) { <div class="dup" role="alert"><b>Possible duplicate:</b> "{{ d.title }}"{{ d.ref ? ' (' + d.ref + ')' : '' }} is already open here. Save anyway only if this is different.</div> }
       @if (buildingId) {
+        <div class="kinds" role="radiogroup" aria-label="Work or task">
+          <button type="button" role="radio" [attr.aria-checked]="kind === 'Work'" [class.on]="kind === 'Work'" (click)="kind = 'Work'"><b>Work</b><span>A repair or job that may need a contractor, a quote or a works order</span></button>
+          <button type="button" role="radio" [attr.aria-checked]="kind === 'Task'" [class.on]="kind === 'Task'" (click)="kind = 'Task'"><b>Task</b><span>An everyday job for the team, like a call, a check or a reminder</span></button>
+        </div>
+      }
+      <ion-input label="What needs doing" labelPlacement="stacked" fill="outline" [(ngModel)]="f.title" (ionInput)="check()" maxlength="200" [counter]="true" />
+      @if (buildingId && kind === 'Work') { <ion-input label="Reference (optional), e.g. a contractor or insurer reference" labelPlacement="stacked" fill="outline" [(ngModel)]="f.ref" (ionInput)="check()" maxlength="40" /> }
+      @if (dup(); as d) { <div class="dup" role="alert"><b>Possible duplicate:</b> "{{ d.title }}"{{ d.ref ? ' (' + d.ref + ')' : '' }} is already open here. Save anyway only if this is different.</div> }
+      @if (buildingId && kind === 'Work') {
         <div class="two">
           <ion-select label="Category" labelPlacement="stacked" fill="outline" [(ngModel)]="f.category" interface="popover">
             @for (c of cats; track c) { <ion-select-option [value]="c">{{ c }}</ion-select-option> }
@@ -44,7 +51,8 @@ import { today } from './format';
         </ion-select>
         @if (who !== 'me') { <ion-note>They get a pop up to accept or decline. Until they accept, it stays with you.</ion-note> }
       }
-      @if (buildingId) {
+      @if (buildingId && kind === 'Task') { <ion-note>Only {{ co.short }} staff see tasks. If it later needs a contractor, open it and press Move to Works.</ion-note> }
+      @if (buildingId && kind === 'Work') {
         <ion-select label="Who can see it" labelPlacement="stacked" fill="outline" [(ngModel)]="f.visibility" interface="popover">
           <ion-select-option value="Internal">{{ co.short }} staff only</ion-select-option>
           <ion-select-option value="Residents">Staff and residents</ion-select-option>
@@ -59,7 +67,8 @@ import { today } from './format';
       @if (error()) { <ion-note color="danger" role="alert">{{ error() }}</ion-note> }
     </div>
   </ion-content>`,
-  styles: [`.form { display: grid; gap: 14px; max-width: 640px; margin: 0 auto; } .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .dup { background: var(--warn-bg); border-radius: 10px; padding: 10px 12px; }`],
+  styles: [`.form { display: grid; gap: 14px; max-width: 640px; margin: 0 auto; } .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .dup { background: var(--warn-bg); border-radius: 10px; padding: 10px 12px; }
+    .kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .kinds button { text-align: left; border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 12px; padding: 12px 14px; font: inherit; cursor: pointer; display: flex; flex-direction: column; gap: 3px; } .kinds b { font-size: 16px; } .kinds span { font-size: 13px; line-height: 1.35; color: var(--muted); } .kinds .on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; background: var(--accent-soft); } .kinds .on b { color: var(--accent); }`],
 })
 export class TaskFormComponent implements OnInit {
   readonly co = CO;
@@ -68,6 +77,8 @@ export class TaskFormComponent implements OnInit {
   private session = inject(Session);
   /** Set by the modal: the building, or null for a personal task. */
   @Input() buildingId: string | null = null;
+  /** V23.11: chosen first, from the side of the Works tab that is open. */
+  @Input() kind: WorkKind = 'Work';
   readonly cats = CATEGORIES; readonly pris = PRIORITIES; readonly min = today();
   f: Omit<NewTask, 'building_id' | 'owner_id'> & { ref: string; repeat: string | null; blocks: string[] } = { title: '', category: 'Maintenance', priority: 'Medium', due: today(), visibility: 'Internal', description: '', internal_note: '', ref: '', repeat: null, blocks: [] };
   who = 'me';
@@ -86,9 +97,10 @@ export class TaskFormComponent implements OnInit {
     if (!this.f.title.trim()) { this.error.set('Say what needs doing.'); return; }
     this.busy.set(true); this.error.set('');
     try {
-      const { ref, repeat, blocks, ...rest } = this.f;
-      let t = await this.api.createTask({ ...rest, title: this.f.title.trim(), building_id: this.buildingId, owner_id: this.session.me()!.id, description: this.f.description || null, internal_note: this.f.internal_note || null, ...(rest.visibility === 'Residents' && blocks.length ? { blocks } : {}) } as NewTask);
-      if (ref?.trim() || repeat) t = await this.api.updateTask(t.id, { ref: ref?.trim() || null, repeat: repeat as Task['repeat'] });
+      const { ref, repeat, blocks, ...all } = this.f, task = !!this.buildingId && this.kind === 'Task';
+      const rest = task ? { ...all, category: 'Other', visibility: 'Internal' as const, description: '' } : all;
+      let t = await this.api.createTask({ ...rest, title: this.f.title.trim(), building_id: this.buildingId, owner_id: this.session.me()!.id, description: rest.description || null, ...(this.buildingId ? { kind: this.kind } : {}), internal_note: this.f.internal_note || null, ...(rest.visibility === 'Residents' && blocks.length ? { blocks } : {}) } as NewTask);
+      if ((!task && ref?.trim()) || repeat) t = await this.api.updateTask(t.id, { ref: (!task && ref?.trim()) || null, repeat: repeat as Task['repeat'] });
       if (this.buildingId && this.who !== 'me') await this.asg.send(t, this.who, '', this.people());
       this.close(t);
     } catch (e: any) { this.error.set(e.message); } finally { this.busy.set(false); }

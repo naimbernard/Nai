@@ -1,4 +1,4 @@
-import { PurchaseOrder } from './models';
+import { PurchaseOrder, Doc } from './models';
 import { VERSION } from '../version';
 import { emailDraft } from '../shared/email-draft';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
@@ -112,8 +112,14 @@ export class SupabaseApi extends DataApi {
     if (o.assigned) q = q.eq('assign->>to', this.me?.id ?? '');
     return this.must<Task[]>(q);
   }
-  createTask(t: NewTask) { return this.must<Task>(this.sb.from('tasks').insert(t).select().single()); }
-  updateTask(id: string, patch: Partial<Task>) { return this.must<Task>(this.sb.from('tasks').update(patch).eq('id', id).select().single()); }
+  /** V23.11: if the database does not have the update yet, the work is still saved, without its kind. */
+  private async withKind<T>(row: any, go: (r: any) => Promise<T>): Promise<T> {
+    try { return await go(row); } catch (e: any) { if (!('kind' in row) || !/'?kind'? column|column .*kind/i.test(e?.message ?? '')) throw e;
+      const { kind, ...rest } = row; if (!Object.keys(rest).length) throw new Error('Run the latest database update first, then it can be moved.'); return go(rest); }
+  }
+  async createTask(t: NewTask) { const r = await this.withKind(t, r => this.must<Task>(this.sb.from('tasks').insert(r).select().single())); this.added(r); return r; }
+  async calendarTell(ids: string[]) { await this.must(this.sb.rpc('calendar_tell', { ids })); }
+  updateTask(id: string, patch: Partial<Task>) { return this.withKind(patch, r => this.must<Task>(this.sb.from('tasks').update(r).eq('id', id).select().single())); }
   steps(taskId: string) { return this.must<TaskStep[]>(this.sb.from('task_steps').select('*').eq('task_id', taskId).order('position')); }
   addStep(task_id: string, body: string, position: number, extra: { owner_id?: string | null; due?: string | null } = {}) { return this.must<TaskStep>(this.sb.from('task_steps').insert({ task_id, body, position, ...extra }).select().single()); }
   async setStep(id: string, done: boolean) {
@@ -374,8 +380,21 @@ export class SupabaseApi extends DataApi {
   noticeUpload(b: string, f: File) { return this.keepFile('v19-notice-files', b, f); }
   letterUpload(b: string, f: File) { return this.keepFile('v23-letter-files', b, f); }
   async letterFile(path: string) { const { data } = await this.sb.storage.from('v23-letter-files').createSignedUrl(path, 600); return data?.signedUrl ?? null; }
-  private async keepFile(bucket: string, b: string, f: File) {
-    if (f.size > 10e6) throw new Error(`${f.name} is over 10 MB.`);
+  async addDocument(d: any, file: File | null) {
+    if (!file) return this.insert<Doc>('documents', d);
+    const up = await this.keepFile('v23-documents', d.building_id, file, 25);
+    try { return await this.insert<Doc>('documents', { ...d, storage_path: up.path, size_bytes: file.size }); }
+    catch (e) { await this.sb.storage.from('v23-documents').remove([up.path]).catch(() => undefined); throw e; }
+  }
+  async attachDocument(d: Doc, file: File) {
+    const up = await this.keepFile('v23-documents', d.building_id, file, 25);
+    try { return await this.update<Doc>('documents', d.id, { storage_path: up.path, size_bytes: file.size }); }
+    catch (e) { await this.sb.storage.from('v23-documents').remove([up.path]).catch(() => undefined); throw e; }
+  }
+  async documentUrl(d: Doc) { if (!d.storage_path) return null; const { data } = await this.sb.storage.from('v23-documents').createSignedUrl(d.storage_path, 600); return data?.signedUrl ?? null; }
+  async removeDocument(d: Doc) { await this.remove('documents', d.id); if (d.storage_path) await this.sb.storage.from('v23-documents').remove([d.storage_path]).catch(() => undefined); }
+  private async keepFile(bucket: string, b: string, f: File, mb = 10) {
+    if (f.size > mb * 1048576) throw new Error(`${f.name} is over ${mb} MB.`);
     const path = `${b}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${f.name.replace(/[^\w.]+/g, '_').slice(-60)}`;
     const { error } = await this.sb.storage.from(bucket).upload(path, f, { contentType: f.type || 'application/octet-stream' });
     if (error) throw new Error(`${f.name} could not be uploaded. Try again.`);

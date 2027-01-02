@@ -67,7 +67,8 @@ export const rmc19 = {
     const lead = this.s.people.find(p => p.id === bl.lead_id);
     const r: any = { building: { id: b, name: bl.name, address: bl.address || bl.site?.address || '', units: bl.units_count }, company: a?.company ?? '', position: m.position, perms: P,
       manager: lead ? { name: lead.full_name, title: lead.title, phone: lead.phone ?? '020 7946 0100', email: lead.email ?? 'kadri@jfm.example' } : null };
-    if (P.works) r.works = this.s.tasks.filter(t => t.building_id === b && (t.stage < 4 || t.updated_at > new Date(Date.now() - 30 * 864e5).toISOString()))
+    if (P.works) this.sortKinds();
+    if (P.works) r.works = this.s.tasks.filter(t => t.building_id === b && (t.kind === 'Work' || t.visibility === 'Residents' || (this.s.rmc_comments ?? []).some(c => c.task_id === t.id)) && (t.stage < 4 || t.updated_at > new Date(Date.now() - 30 * 864e5).toISOString()))
       .map(t => ({ id: t.id, ref: t.ref, title: t.title, category: t.category, priority: t.priority, stage: t.stage, due: t.due, description: t.description, updated_at: t.updated_at, comments: (this.s.rmc_comments ?? []).filter(c => c.task_id === t.id).length }))
       .sort((x, z) => (+(x.stage === 4) - +(z.stage === 4)) || String(x.due ?? '9').localeCompare(String(z.due ?? '9')));
     if (P.compliance) {

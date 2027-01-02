@@ -1,9 +1,10 @@
 {
   "name": "jfm-platform",
-  "version": "23.10.0",
+  "version": "23.12.0",
   "scripts": {
     "ng": "ng",
     "start": "ng serve",
+    "demo": "ng serve --build-target jfm-app:build:demo",
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
     "test": "ng test",

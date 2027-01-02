@@ -16,16 +16,18 @@ import { stamp } from './changes';
 import { addDays } from './dates';
 import { confirmFx } from './feel';
 
+import { kindOf, WorkKind } from './work-kind';
 import { raiseOrder } from './raise-order.component';
 @Component({
   selector: 'app-task-detail',
   imports: [RmcThreadComponent, WorkFlatsComponent, FormsModule, IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonContent, IonBadge, IonSegment, IonSegmentButton, IonLabel, IonList, IonItem, IonCheckbox, IonInput, IonNote, IonIcon, IonProgressBar, IonSelect, IonSelectOption, IonTextarea, IonDatetime],
   template: `
-  <ion-header><ion-toolbar><ion-title>{{ t().ref || 'Task' }}</ion-title><ion-buttons slot="end"><ion-button (click)="modalCtrl.dismiss()">Close</ion-button></ion-buttons></ion-toolbar></ion-header>
+  <ion-header><ion-toolbar><ion-title>{{ t().ref || (t().building_id && !isTask() ? 'Work' : 'Task') }}</ion-title><ion-buttons slot="end"><ion-button (click)="modalCtrl.dismiss()">Close</ion-button></ion-buttons></ion-toolbar></ion-header>
   <ion-content class="ion-padding">
     <div class="wrap">
       <div class="tags">
-        <ion-badge color="light">{{ t().category }}</ion-badge>
+        @if (t().building_id) { <ion-badge color="light">{{ isTask() ? 'Task' : 'Work' }}</ion-badge> }
+        @if (!isTask()) { <ion-badge color="light">{{ t().category }}</ion-badge> }
         @if (t().priority !== 'Medium') { <ion-badge [color]="pcolor()">{{ t().priority }} priority</ion-badge> }
         <ion-badge [color]="t().visibility === 'Residents' ? 'primary' : 'medium'">{{ t().visibility === 'Residents' ? 'Residents can see' : 'Staff only' }}</ion-badge>
       </div>
@@ -64,8 +66,8 @@ import { raiseOrder } from './raise-order.component';
 
       @if (t().description) { <p class="desc"><b>For residents:</b> {{ t().description }}</p> }
       @if (staff() && t().internal_note) { <p class="note"><b>Internal:</b> {{ t().internal_note }}</p> }
-      @if (t().building_id) { <app-work-flats [task]="t()" />@if (staff()) { <app-rmc-thread [task]="t()" /> } }
-      @if (staff() && t().building_id && canEdit()) {
+      @if (t().building_id && (!isTask() || t().visibility === 'Residents')) { <app-work-flats [task]="t()" />@if (staff()) { <app-rmc-thread [task]="t()" /> } }
+      @if (staff() && t().building_id && canEdit() && (!isTask() || t().visibility === 'Residents')) {
         <details class="upd" [open]="updOpen()" (toggle)="updOpen.set($any($event.target).open)"><summary>Update everywhere</summary>
           <p class="small muted">One update: the stage, what residents read on their building page, and an email to every leaseholder if you choose.</p>
           <ion-select label="Stage" labelPlacement="stacked" interface="popover" [(ngModel)]="u.stage">@for (s of stages; track $index) { <ion-select-option [value]="$index">{{ s }}</ion-select-option> }</ion-select>
@@ -82,9 +84,13 @@ import { raiseOrder } from './raise-order.component';
           <h3>Works orders</h3>
           @for (o of orders(); track o.id) { <div class="po" role="button" tabindex="0" (click)="openPo(o)" (keydown.enter)="openPo(o)"><div><b class="polink">{{ o.ref }}</b> · {{ o.con }} · £{{ (+o.amount).toFixed(2) }} + VAT@if (o.quote_ref) { <span class="muted small"> · from quote {{ o.quote_ref }}</span> }</div><div class="small muted">{{ o.status }}{{ o.cx_status ? ' · contractor: ' + o.cx_status : '' }}{{ o.cx_visit ? ' · visit ' + fmtDate(o.cx_visit.slice(0, 10)) : '' }}</div></div> }
         }
-        @if (t().building_id && t().stage < 4) {
+        @if (t().building_id && isTask() && canEdit()) {
+          <div class="actions qa"><ion-button size="small" fill="outline" (click)="move('Work')">Move to Works</ion-button></div>
+          <p class="small muted">If this needs a contractor, a quote or a works order, move it to Works first.</p>
+        } @else if (t().building_id && t().stage < 4) {
           <div class="actions qa"><ion-button size="small" (click)="getQuotes()">Get quotes</ion-button>@if (canEdit()) { <ion-button size="small" fill="outline" (click)="order()">Raise works order</ion-button> }</div>
           <p class="small muted">Get quotes: ask contractors to price it, compare, accept one and the works order is raised for you. Raise works order: when you already know the contractor and price.</p>
+          @if (canEdit() && !ordered()) { <div class="actions qa"><ion-button size="small" fill="clear" (click)="move('Task')">Not a job for a contractor? Move to Tasks</ion-button></div> }
         }
         <h3>Responsible</h3>
         <ion-select interface="popover" placeholder="Nobody yet" [value]="t().owner_id" (ionChange)="setOwner($event.detail.value)" [disabled]="!canEdit()" aria-label="Responsible">
@@ -229,6 +235,10 @@ export class TaskDetailComponent implements OnInit, OnDestroy {
   readonly pcolor = computed(() => PRIORITY_COLOR[this.t().priority]);
   readonly doneCount = computed(() => this.steps().filter(s => s.done).length);
   newStep = ''; newNote = '';
+  /** V23.11: under Works or Tasks on the building's Works tab. */
+  readonly isTask = computed(() => !!this.t().building_id && kindOf(this.t()) === 'Task');
+  readonly ordered = computed(() => this.orders().some(o => !['Rejected', 'Cancelled'].includes(o.status)));
+  async move(kind: WorkKind) { try { this.t.set(await this.api.updateTask(this.t().id, { kind })); this.say(kind === 'Work' ? 'Moved to Works' : 'Moved to Tasks'); await this.load(); } catch (e: any) { this.say(e.message); } }
   readonly msugg = signal<Profile[]>([]);
   mentionQ() { const m = this.newNote.match(/@(\w*)$/); this.msugg.set(m ? this.colleagues().filter(p => p.id !== this.session.me()?.id && p.short_name.toLowerCase().startsWith(m[1].toLowerCase())).slice(0, 6) : []); }
   pickMention(p: Profile) { this.newNote = this.newNote.replace(/@(\w*)$/, '@' + p.short_name + ' '); this.msugg.set([]); }
@@ -371,6 +381,7 @@ export class TaskDetailComponent implements OnInit, OnDestroy {
       if (b.due !== n.due) ch.push(`Due date ${fmtDate(n.due)}`);
       if (b.priority !== n.priority) ch.push(`Priority ${n.priority}`);
       if (b.title !== n.title) ch.push('Title changed');
+      if (b.kind && b.kind !== n.kind) ch.push(n.kind === 'Task' ? 'Moved to Tasks' : 'Moved to Works');
       if (b.owner_id !== n.owner_id) ch.push(`Responsible: ${this.name(n.owner_id)}`);
       return ch.join(', ') || 'Details updated';
     }

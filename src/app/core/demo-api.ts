@@ -1,3 +1,5 @@
+import { carryOn } from '../shared/budget-keep';
+import { guessKind } from '../shared/work-kind';
 import { demoGo } from './demo-go';
 import { emailDraft } from '../shared/email-draft';
 import { DataApi } from './api';
@@ -323,7 +325,11 @@ export class DemoApi extends DataApi {
     this.log('units', u, 'update', before, this.clone(u)); this.save('units'); return this.clone(u);
   }
   async budget(b: string) { return this.me?.role === 'tenant' ? [] : this.clone(this.s.budget.filter(x => x.building_id === b && this.seesBuilding(this.s.buildings.find(y => y.id === b)!))); }
+  /** V23.11: the same as task_kind_rules and task_is_work in the database. */
+  ordered(id: string) { return this.s.purchase_orders.some(p => (p as any).task_id === id && !['Rejected', 'Cancelled'].includes(p.status)) || ((this.s as any).quote_requests ?? []).some((q: any) => q.task_id === id && q.status === 'Open'); }
+  sortKinds() { for (const t of this.s.tasks) { if (!t.building_id) { t.kind = 'Task'; continue; } if (t.kind !== 'Work' && this.ordered(t.id)) t.kind = 'Work'; t.kind ??= guessKind(t); } }
   async tasks(o: { buildingId?: string; personal?: boolean; assigned?: boolean }) {
+    this.sortKinds();
     /* V18.1: residents only ever get the public fields of a work (as resident_works() in the database). */
     if (this.me && ['leaseholder', 'tenant'].includes(this.me.role)) return (o.buildingId && !o.personal && !o.assigned) ? this.clone((flats181 as any).resWorks.call(this, o.buildingId)) as Task[] : [];
     return this.clone(this.s.tasks.filter(t => this.canSeeTask(t) && (!o.buildingId || t.building_id === o.buildingId) && (!o.personal || (!t.building_id && t.owner_id === this.me?.id)) && (!o.assigned || t.assign?.to === this.me?.id)));
@@ -332,12 +338,27 @@ export class DemoApi extends DataApi {
     this.mustEdit(n.building_id);
     const now = new Date().toISOString(), t: Task = { ...n, id: this.id('t'), org_id: ORG, ref: null, stage: 0, repeat: null, created_by: this.me!.id, created_at: now, updated_at: now, updated_by: this.me!.id };
     if (!t.title?.trim()) throw new Error('Add a title.');
-    this.s.tasks.unshift(t); this.log('tasks', t, 'insert', null, t); this.save('tasks'); return this.clone(t);
+    t.kind = t.building_id ? t.kind ?? guessKind(t) : 'Task';
+    this.s.tasks.unshift(t); this.log('tasks', t, 'insert', null, t); this.save('tasks'); this.added(t); return this.clone(t);
+  }
+  /** The same as calendar_tell() in the database. */
+  async calendarTell(ids: string[]) {
+    const me = this.me; if (!isStaff(me)) return;
+    for (const b of this.s.buildings) {
+      const L = this.s.tasks.filter(t => ids.includes(t.id) && t.building_id === b.id && t.created_by === me!.id && t.due && t.stage < 4 && !(t.source === 'Raised from site inspection' && !t.insp_key)).sort((a, z) => a.due!.localeCompare(z.due!)); if (!L.length) continue;
+      const t = L[0], k = L.filter(x => x.kind === 'Task').length, due = new Date(t.due + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+      const body = L.length === 1 ? `${me!.short_name} added to the ${b.name} calendar: ${t.title} (${t.kind === 'Task' ? 'task' : 'work'}), due ${due}.` : `${me!.short_name} added ${L.length} ${k === L.length ? 'tasks' : k ? 'works and tasks' : 'works'} to the ${b.name} calendar. The first is due ${due}.`;
+      const to = new Set([b.lead_id, ...L.map(x => x.owner_id), ...this.s.staff.filter(x => x.building_id === b.id).map(x => x.profile_id)].filter((x): x is string => !!x && x !== me!.id));
+      if (L.length === 1 && t.assign?.status === 'Sent' && t.assign.to) to.delete(t.assign.to);
+      to.forEach(id => { const p = this.s.people.find(x => x.id === id); if (p && isStaff(p) && p.active !== false && p.finance !== 'auditor') this.s.notifications.unshift({ id: this.id('nt'), to_id: id, body, urgent: false, task_id: null, link: `/buildings/${b.id}?tab=calendar&spot=${t.id}`, created_at: new Date().toISOString(), read_at: null }); });
+    }
+    this.save('notifications');
   }
   async updateTask(id: string, patch: Partial<Task>) {
     const t = this.s.tasks.find(x => x.id === id); if (!t || !this.canSeeTask(t)) throw new Error('Task not found.');
     const mine = t.assign?.to === this.me?.id; if (!mine) this.mustEdit(t.building_id); else if (!isStaff(this.me)) throw new Error('Only JFM staff can change this.');
     const before = this.clone(t); patch = { ...patch };
+    if (patch.kind === 'Task' && t.kind !== 'Task' && this.ordered(id)) throw new Error('This has a works order or quotes being collected, so it stays under Works.');
     if ('assign' in patch) this.assignRules(t, patch);
     if ('remind' in patch && patch.remind !== t.remind) patch.reminded = false;   // same as the database trigger remind_reset
     Object.assign(t, patch, { updated_at: new Date().toISOString(), updated_by: this.me!.id });
@@ -451,6 +472,16 @@ export class DemoApi extends DataApi {
     this.s.emails.unshift(r); this.log('emails', r as any, 'insert', null, r, building_id); this.save('emails');
   }
   async noticeReads(b: string) { const ids = new Set(this.s.notices.filter(n => n.building_id === b).map(n => n.id)); return isStaff(this.me) ? this.clone(this.s.notice_reads.filter(r => ids.has(r.notice_id))) : this.clone(this.s.notice_reads.filter(r => r.profile_id === this.me?.id && ids.has(r.notice_id))); }
+  async addDocument(d: any, file: File | null) {
+    if (!file) return this.insert<Doc>('documents', d); if (file.size > 25 * 1048576) throw new Error(`${file.name} is over 25 MB.`);
+    const r = await this.insert<Doc>('documents', { ...d, storage_path: `${d.building_id}/${Date.now()}-${file.name}`, size_bytes: file.size }); await idbPut(r.id, file); return r;
+  }
+  async attachDocument(d: Doc, file: File) {
+    if (d.storage_path) throw new Error('This document already has its file. Add the new one as its own document.'); if (file.size > 25 * 1048576) throw new Error(`${file.name} is over 25 MB.`);
+    await idbPut(d.id, file); return this.update<Doc>('documents', d.id, { storage_path: `${d.building_id}/${Date.now()}-${file.name}`, size_bytes: file.size });
+  }
+  async documentUrl(d: Doc) { if (!this.canRead('documents', d)) return null; const b = await idbGet(d.id).catch(() => null); return b ? URL.createObjectURL(b) : null; }
+  async removeDocument(d: Doc) { await this.remove('documents', d.id); }
   async letterUpload(b: string, f: File) { const { data, ...x } = await this.noticeUpload(b, f); const S: any = this.s; (S.letter_files ??= {})[x.path] = data; this.save('letters'); return x; }
   async letterFile(path: string) { const ok = (L: any[]) => L.some(l => (l.files ?? []).some((z: any) => z.path === path) && this.canRead('letters', l)); return isStaff(this.me) || ok(this.s.letters) ? (this.s as any).letter_files?.[path] ?? null : null; }
   async noticeUpload(b: string, f: File) {
@@ -1142,27 +1173,36 @@ export class DemoApi extends DataApi {
     for (const a of apps) { const u = codes.get(String(a.unit_code).toLowerCase()); if (!(u && u.building_id === b) && !newCodes.has(String(a.unit_code).toLowerCase())) throw new Error(`Unit code ${a.unit_code} is not a flat in this building.`); if (!sched.some(s => s.no === +a.no)) throw new Error(`Schedule ${a.no} is not in the upload.`); }
     for (const l of lines) if (!sched.some(s => s.no === +l.no)) throw new Error(`Budget line "${l.heading}" is for schedule ${l.no}, which is not in the upload.`);
     for (const n of newUnits) { const u: any = { id: this.id('u'), building_id: b, unit: String(n.unit || n.unit_code).slice(0, 80), unit_code: String(n.unit_code).toUpperCase(), unit_type: n.unit_type ?? null, area_sqft: n.area_sqft ?? null, leaseholder: null, tenant: null, balance: 0, lease_start: null, lease_term: null, ground_rent: null, details: {} }; this.s.units.push(u); codes.set(u.unit_code.toLowerCase(), u); }
-    const S0: any[] = st.schedules.filter((x: any) => x.building_id === b), keep = new Map<string, number>(), keepB = new Map<string, number>(); this.ensureBrought();
-    for (const l of this.s.budget.filter(x => x.building_id === b && x.year_end === ye)) keep.set(`${S0.find(s => s.id === l.schedule_id)?.no ?? 0}|${l.heading}`, +l.actual);
-    for (const l of this.s.budget.filter(x => x.building_id === b && x.year_end === ye)) keepB.set(`${S0.find(s => s.id === l.schedule_id)?.no ?? 0}|${l.heading}`, +(l.brought ?? 0));
+    const S0: any[] = st.schedules.filter((x: any) => x.building_id === b), cur = ye === yearEndOf(day(0), yeMonth(bl)); this.ensureBrought();
+    const old = this.s.budget.filter(x => x.building_id === b && x.year_end === ye).map(l => ({ no: S0.find(s => s.id === l.schedule_id)?.no ?? 0, heading: l.heading, l: this.clone(l) })), was = old.reduce((n, o) => n + +o.l.actual, 0);
     const before = { schedules: this.clone(S0), lines: this.s.budget.filter(x => x.building_id === b && x.year_end === ye).length };
     this.s.budget = this.s.budget.filter(x => !(x.building_id === b && x.year_end === ye));
-    st.apportionments = st.apportionments.filter((a: any) => a.building_id !== b);
-    st.schedules = st.schedules.filter((x: any) => x.building_id !== b);
     const S = sched.map(s => ({ id: S0.find(x => x.no === +s.no)?.id ?? this.id('sch'), building_id: b, no: +s.no, name: String(s.name).trim().slice(0, 80) }));
-    st.schedules.push(...S);
-    for (const l of lines) {
-      const sid = S.find(s => s.no === +l.no)!.id, ex = this.s.budget.find(x => x.building_id === b && x.year_end === ye && x.schedule_id === sid && x.heading === l.heading);
-      if (ex) { ex.budget = Math.round((ex.budget + +l.budget) * 100) / 100; continue; }
-      this.s.budget.push({ id: this.id('bl'), building_id: b, year_end: ye, heading: String(l.heading).trim().slice(0, 120), budget: Math.round(+l.budget * 100) / 100, actual: keep.get(`${l.no}|${l.heading}`) ?? 0, brought: keepB.get(`${l.no}|${l.heading}`) ?? 0, schedule_id: sid, code: l.code || null, grp: l.grp || null, reserve: !!l.reserve });
+    const go = carryOn(old, lines);
+    lines.forEach((l, k) => {
+      const sid = S.find(s => s.no === +l.no)!.id, { heading: h0, old: o } = go.lines[k], heading = h0.slice(0, 120), ex = this.s.budget.find(x => x.building_id === b && x.year_end === ye && x.schedule_id === sid && x.heading === heading);
+      if (ex) { ex.budget = Math.round((ex.budget + +l.budget) * 100) / 100; return; }
+      this.s.budget.push({ id: this.id('bl'), building_id: b, year_end: ye, heading, budget: Math.round(+l.budget * 100) / 100, actual: +(o?.l.actual ?? 0), brought: +(o?.l.brought ?? 0), schedule_id: sid, code: l.code || null, grp: l.grp || null, reserve: !!l.reserve });
+    });
+    const kept: { no: number | null; heading: string; spent: number }[] = [], keptS = new Set<string>();
+    for (const o of go.left) {
+      const waits = cur && !this.s.budget.some(x => x.building_id === b && x.year_end === ye && x.heading === o.heading) && (this.s.purchase_orders.some(p => p.building_id === b && p.heading === o.heading && ['Awaiting approval', 'Issued'].includes(p.status))
+        || this.s.invoices.some(v => v.building_id === b && v.status === 'Awaiting approval' && (v.heading === o.heading || (v.splits ?? []).some((z: any) => z.heading === o.heading))));
+      if (!+o.l.actual && !+(o.l.brought ?? 0) && !waits) continue;
+      this.s.budget.push({ ...o.l, id: this.id('bl'), budget: 0 }); if (o.l.schedule_id) keptS.add(o.l.schedule_id); kept.push({ no: o.no || null, heading: o.heading, spent: +o.l.actual });
     }
+    const now_ = this.s.budget.filter(x => x.building_id === b && x.year_end === ye).reduce((n, x) => n + +x.actual, 0); if (Math.abs(now_ - was) > 0.005) throw new Error('The spend would have changed, so nothing was saved.');
+    const only = (id: string) => keptS.has(id) && !S.some(s => s.id === id);   // a schedule that stays only because money was spent on it keeps its shares
+    st.apportionments = st.apportionments.filter((a: any) => a.building_id !== b || only(a.schedule_id));
+    st.schedules = st.schedules.filter((x: any) => x.building_id !== b || only(x.id));
+    st.schedules.push(...S);
     const seen = new Map<string, any>();
     for (const a of apps) { const u = codes.get(String(a.unit_code).toLowerCase())!, sid = S.find(s => s.no === +a.no)!.id; seen.set(`${u.id}|${sid}`, { building_id: b, unit_id: u.id, schedule_id: sid, pct: +a.pct, method: 'Percentage', frequency, charged: true }); }
     st.apportionments.push(...seen.values());
-    this.log('budget_lines', { id: `import-${b}-${ye}`, building_id: b }, 'IMPORT' as any, before, { summary: `Budget and apportionments set up for the year ending ${ye}: ${S.length} schedules, ${lines.length} budget lines, ${seen.size} flat shares${newUnits.length ? `, ${newUnits.length} flats added` : ''}` }, b);
+    this.log('budget_lines', { id: `import-${b}-${ye}`, building_id: b }, 'IMPORT' as any, before, { summary: `Budget and apportionments set up for the year ending ${ye}: ${S.length} schedules, ${lines.length} budget lines, ${seen.size} flat shares${newUnits.length ? `, ${newUnits.length} flats added` : ''}${kept.length ? `, ${kept.length} kept with no budget: ${kept.map(k => k.heading).join(', ')}` : ''}` }, b);
     bl.units_count = this.s.units.filter(u => u.building_id === b).length;
     this.save('budget_lines');
-    return { schedules: S.length, lines: lines.length, apportionments: seen.size, units: newUnits.length };
+    return { schedules: S.length, lines: lines.length, apportionments: seen.size, units: newUnits.length, kept };
   }
   /* V14.3: contractor records and the contractor's own account (demo-cx.ts). */
   async cxAll(...a: any[]): Promise<any> { return (cxImpl as any).cxAll.apply(this, a); }

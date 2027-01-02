@@ -1,4 +1,4 @@
-import { PurchaseOrder } from './models';
+import { PurchaseOrder, Doc } from './models';
 import { DraftTask } from '../shared/survey';
 import { emailDraft } from '../shared/email-draft';
 import { LedgerEntry, LedgerStatus, TrialRow, GroundRentRow, UnitFunds, Fund, CommercialLease, YearEndFigures, YearEndAccount, YearEndCheck, SetupStatus, BuildingForm, FutureItem, FutureNotice, Adjustment, ContractorBank, PaymentRun, Demand, DemandRow, DemandSettings, Apportionment, ChargeLine, Frequency, Schedule, Activity, BankAccount, Building, Client, Contractor, Email, Notice, NoticeRead, StaffLink, BudgetLine, BuildingFacts, NewTask, Profile, Table, Task, TaskFile, TaskNote, TaskStep, Unit , AccFigs, AccountsVersion, Spend, LedgerCheck, Complaint, ResidentReport, Poll } from './models';
@@ -30,6 +30,17 @@ export abstract class DataApi {
   abstract updateUnit(id: string, patch: Partial<Unit>): Promise<Unit>;
   abstract tasks(opts: { buildingId?: string; personal?: boolean; assigned?: boolean }): Promise<Task[]>;
   abstract createTask(t: NewTask): Promise<Task>;
+  /** V23.11: tells the building's team what was just put on its calendar. */
+  abstract calendarTell(ids: string[]): Promise<void>;
+  /** Called by createTask. Waits a moment, so several added together (from a report or an email) make one message, and a colleague
+      asked to take it on is not told twice. Sent at once if the app is closed or put away. */
+  private calIds: string[] = []; private calT?: ReturnType<typeof setTimeout>; private calOn = false;
+  protected added(t: Task) {
+    if (!t.building_id || !t.due) return;
+    const send = () => { clearTimeout(this.calT); const ids = this.calIds; this.calIds = []; if (ids.length) this.calendarTell(ids).catch(() => undefined); };
+    if (!this.calOn && typeof document !== 'undefined') { this.calOn = true; document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') send(); }); }
+    this.calIds.push(t.id); clearTimeout(this.calT); this.calT = setTimeout(send, 2500);
+  }
   abstract updateTask(id: string, patch: Partial<Task>): Promise<Task>;
   abstract steps(taskId: string): Promise<TaskStep[]>;
   abstract addStep(taskId: string, body: string, position: number, extra?: { owner_id?: string | null; due?: string | null }): Promise<TaskStep>;
@@ -69,6 +80,12 @@ export abstract class DataApi {
   /** V23.7: attachments sent with letters and their emails. */
   abstract letterUpload(buildingId: string, file: File): Promise<import('./models').NoticeFile>;
   abstract letterFile(path: string): Promise<string | null>;
+  /** V23.12: a building document with its file, up to 25 MB. Nothing is listed unless the file was stored. */
+  abstract addDocument(d: Pick<Doc, 'building_id' | 'name' | 'category' | 'visibility' | 'date'>, file: File | null): Promise<Doc>;
+  /** Adds the file to a document that was listed without one. */
+  abstract attachDocument(d: Doc, file: File): Promise<Doc>;
+  abstract documentUrl(d: Doc): Promise<string | null>;
+  abstract removeDocument(d: Doc): Promise<void>;
   /** A resident raises a complaint for their own building. */
   abstract raiseComplaint(c: Pick<Complaint, 'category' | 'subject' | 'details'>): Promise<Complaint>;
   abstract saveClient(c: Partial<Client>): Promise<Client>;
@@ -117,7 +134,7 @@ export abstract class DataApi {
   abstract apportionments(buildingId: string): Promise<Apportionment[]>;
   abstract unitCharge(unitId: string, yearEnd: string): Promise<ChargeLine[]>;
   abstract importBudget(buildingId: string, yearEnd: string, sched: { no: number; name: string }[], lines: { no: number; heading: string; code?: string | null; grp?: string | null; budget: number; reserve?: boolean }[],
-    apps: { unit_code: string; no: number; pct: number }[], newUnits: { unit_code: string; unit: string; unit_type?: string | null; area_sqft?: number | null }[], frequency?: Frequency): Promise<{ schedules: number; lines: number; apportionments: number; units: number }>;
+    apps: { unit_code: string; no: number; pct: number }[], newUnits: { unit_code: string; unit: string; unit_type?: string | null; area_sqft?: number | null }[], frequency?: Frequency): Promise<{ schedules: number; lines: number; apportionments: number; units: number; kept?: { no: number | null; heading: string; spent: number }[] }>;
   /** V15: demands. preview shows a quarter's run; issue posts it to every flat not yet demanded. */
   abstract demands(buildingId: string): Promise<Demand[]>;
   abstract demandPreview(buildingId: string, yearEnd: string, quarter: number): Promise<DemandRow[]>;

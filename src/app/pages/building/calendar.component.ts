@@ -11,11 +11,12 @@ import { Profile } from '../../core/models';
 import { DataApi } from '../../core/api';
 import { Asset, Building, ComplianceItem, Block, Contractor, EVENT_KINDS, EventAudience, Inspection, KeyDate, Task } from '../../core/models';
 import { Session } from '../../core/session';
+import { kindOf } from '../../shared/work-kind';
 import { fmtDate, today } from '../../shared/format';
 import { Ui } from '../../shared/ui';
 import { nextService } from './site.component';
 
-const KINDS = ['Asset', 'Compliance', 'Key date', 'Works', 'Inspection'] as const;
+const KINDS = ['Asset', 'Compliance', 'Key date', 'Works', 'Inspection', 'Tasks'] as const;
 type Kind = (typeof KINDS)[number];
 /** V17: a contractor visit's day in local time. */
 const localDay = (iso: string) => { const d = new Date(iso); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -25,7 +26,7 @@ const addDay = (d: string, n: number) => { const x = new Date(d + 'T12:00:00Z');
 /** Where an event leads: the tab, and the item to highlight there (or a work to open). */
 export interface CalGo { tab: string; id: string; }
 
-/** Maintenance calendar: asset services, compliance renewals, key dates, works due and inspections in one place. */
+/** Maintenance calendar: asset services, compliance renewals, key dates, works and tasks due, and inspections in one place. */
 @Component({
   selector: 'app-calendar',
   imports: [FormsModule, IonButton, IonList, IonItem, IonLabel, IonInput, IonCheckbox, IonSelect, IonSelectOption, IonTextarea],
@@ -52,7 +53,7 @@ export interface CalGo { tab: string; id: string; }
     </div>
     @if (day(); as d) { <p class="small"><b>{{ fmtDate(d) }}</b> only. <a (click)="day.set(null)">Show the whole month</a></p> }
     <ion-list lines="full">
-      @for (e of listed(); track $index) { <ion-item button detail="true" (click)="tap(e)"><ion-label class="ion-text-wrap"><b>{{ fmtDate(e.d) }}</b> · {{ e.t }}@if (e.share) { <span class="shr">Residents see this: {{ e.share }}</span> }</ion-label><span slot="end" [class]="'pill ' + e.tone">{{ e.k }}</span></ion-item> }
+      @for (e of listed(); track e.k + e.id + e.d) { <ion-item button detail="true" [attr.data-spot]="e.id" (click)="tap(e)"><ion-label class="ion-text-wrap"><b>{{ fmtDate(e.d) }}</b> · {{ e.t }}@if (e.share) { <span class="shr">Residents see this: {{ e.share }}</span> }</ion-label><span slot="end" [class]="'pill ' + e.tone">{{ e.k }}</span></ion-item> }
       @empty { <ion-item><ion-label class="muted">Nothing this month.</ion-label></ion-item> }
     </ion-list>
     @if (staff()) {
@@ -105,7 +106,7 @@ export interface CalGo { tab: string; id: string; }
     .day { min-height: 76px; border: 1px solid var(--ion-color-light-shade); border-radius: 8px; padding: 4px; display: flex; flex-direction: column; gap: 2px; overflow: hidden; }
     .day.empty { border: 0; } .day.has { cursor: pointer; } .day.picked { background: var(--accent-soft); } .day.now { border-color: var(--ion-color-primary); box-shadow: inset 0 0 0 1px var(--ion-color-primary); } .n { font-size: 12px; font-weight: 700; }
     .ev { display: block; width: 100%; text-align: left; border: 0; cursor: pointer; font-family: inherit; font-size: 11px; border-radius: 4px; padding: 1px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: color-mix(in srgb, var(--accent) 16%, var(--surface)); color: var(--ink); }
-    .ev.k0 { background: color-mix(in srgb, #3b82c4 18%, var(--surface)); } .ev.k1 { background: color-mix(in srgb, #e2a23b 22%, var(--surface)); } .ev.k2 { background: color-mix(in srgb, #8b5cc4 18%, var(--surface)); } .ev.k4 { background: color-mix(in srgb, #2f9e63 18%, var(--surface)); } .ev.danger { background: var(--crit-bg); color: var(--crit); } .more { font-size: 11px; color: var(--ion-color-medium); }
+    .ev.k0 { background: color-mix(in srgb, #3b82c4 18%, var(--surface)); } .ev.k1 { background: color-mix(in srgb, #e2a23b 22%, var(--surface)); } .ev.k2 { background: color-mix(in srgb, #8b5cc4 18%, var(--surface)); } .ev.k4 { background: color-mix(in srgb, #2f9e63 18%, var(--surface)); } .ev.k5 { background: color-mix(in srgb, #1f9aa5 20%, var(--surface)); } .ev.danger { background: var(--crit-bg); color: var(--crit); } .more { font-size: 11px; color: var(--ion-color-medium); }
     .add { margin-top: 12px; border: 1px solid var(--line); border-radius: 12px; padding: 12px; } .add ion-input, .add ion-select, .add ion-textarea { margin-bottom: 10px; }
     .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; } h3 { font-size: 15px; margin: 16px 0 6px; }
     .jobs { margin-top: 12px; } .job { display: flex; justify-content: space-between; align-items: center; gap: 8px; border-top: 1px solid var(--line); padding: 8px 0; flex-wrap: wrap; }
@@ -120,13 +121,15 @@ export class CalendarComponent implements OnDestroy {
   private ui = inject(Ui);
   private session = inject(Session);
   readonly b = input.required<Building>();
+  /** V23.11: the item a notification points at: its month and day open. */
+  readonly focus = input<string | null>(null);
   readonly tasks = input<Task[]>([]); readonly people = input<Profile[]>([]);
   /** V23.6: one day picked in the grid; the list below shows that day only. */
   readonly day = signal<string | null>(null); private modal = inject(ModalController);
   /** Asked to leave the calendar for the event's own tab (from its panel). */
   readonly go = output<CalGo>();
   readonly staff = this.session.staff; readonly fmtDate = fmtDate; readonly today = today; readonly kinds = KINDS;
-  readonly filters: ('All' | Kind)[] = ['All', ...KINDS];
+  readonly filters: ('All' | Kind)[] = ['All', 'Works', 'Tasks', 'Compliance', 'Asset', 'Key date', 'Inspection'];
   readonly month = signal(today().slice(0, 7));
   readonly kind = signal<'All' | Kind>('All');
   readonly assets = signal<Asset[]>([]); readonly comp = signal<ComplianceItem[]>([]); readonly dates = signal<KeyDate[]>([]); readonly insp = signal<Inspection[]>([]); readonly visits = signal<any[]>([]);
@@ -137,7 +140,7 @@ export class CalendarComponent implements OnDestroy {
     ...this.comp().filter(c => c.due).map(c => ({ d: c.due!, t: c.item, k: 'Compliance' as Kind, tone: c.due! < today() ? 'danger' as const : '' as const, tab: 'compliance', id: c.id })),
     ...this.dates().flatMap(k => { const days: string[] = []; for (let d = k.date, i = 0; d <= (k.ends || k.date) && i < 120; d = addDay(d, 1), i++) days.push(d);
       return days.map((d, i) => ({ d, t: (days.length > 1 ? (i === 0 ? 'Starts: ' : i === days.length - 1 ? 'Ends: ' : '') : '') + k.what, k: 'Key date' as Kind, tone: '' as const, tab: 'calendar', id: k.id, share: (k.audience ?? 'Staff') === 'Staff' ? undefined : this.shareLabel(k) })); }),
-    ...this.tasks().filter(t => t.stage < 4 && t.due).map(t => ({ d: t.due!, t: t.title, k: 'Works' as Kind, tone: t.due! < today() ? 'danger' as const : '' as const, tab: 'works', id: t.id })),
+    ...this.tasks().filter(t => t.stage < 4 && t.due).map(t => ({ d: t.due!, t: t.title, k: (kindOf(t) === 'Task' ? 'Tasks' : 'Works') as Kind, tone: t.due! < today() ? 'danger' as const : '' as const, tab: 'works', id: t.id })),
     ...this.visits().filter(p => p.cx_visit && p.cx_status !== 'Declined' && !this.dates().some(k => k.po_id === p.id)).map(p => ({ d: localDay(p.cx_visit), t: `Contractor visit ${new Date(p.cx_visit).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}: ${p.scope}`, k: 'Works' as Kind, tone: '' as const, tab: 'accounts', id: p.id })),
     ...this.insp().filter(i => i.completed_at).map(i => ({ d: i.completed_at!.slice(0, 10), t: 'Site inspection', k: 'Inspection' as Kind, tone: 'success' as const, tab: 'inspection', id: i.id })),
   ]);
@@ -153,7 +156,11 @@ export class CalendarComponent implements OnDestroy {
     return [...Array(lead).fill(null), ...Array.from({ length: days }, (_, k) => { const date = `${this.month()}-${String(k + 1).padStart(2, '0')}`; return { n: k + 1, date, ev: this.shown().filter(e => e.d === date) }; })];
   });
   private off = this.api.onChange(t => { if (['assets', 'compliance', 'key_dates', 'inspections', 'purchase_orders', 'blocks', 'all'].includes(t)) this.load(); });
-  constructor() { effect(() => { this.b(); this.load(); }); }
+  private shownFocus: string | null = null;
+  constructor() {
+    effect(() => { this.b(); this.load(); });
+    effect(() => { const id = this.focus(); if (!id) { this.shownFocus = null; return; } const e = this.events().find(x => x.id === id); if (!e || this.shownFocus === id) return; this.shownFocus = id; this.kind.set('All'); this.month.set(e.d.slice(0, 7)); this.day.set(e.d); });
+  }
   ngOnDestroy() { this.off(); }
   async load() {
     const id = this.b().id;

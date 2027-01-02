@@ -65,7 +65,7 @@ export class KeyDatesComponent implements OnDestroy {
   }
   async task(k: KeyDate) {
     if (!await this.ui.sure('Make a task for this date?', [['Task', k.what], ['Due', fmtDate(k.date)], ['Where', this.b().name + ' works']], 'Yes, make task')) return;
-    await this.ui.run(() => this.api.createTask({ building_id: this.b().id, title: k.what, category: 'Other', priority: k.date <= this.soon14 ? 'High' : 'Medium', due: k.date < today() ? today() : k.date, visibility: 'Internal', description: null, internal_note: `Key date, ${fmtDate(k.date)}.`, owner_id: null, source: 'Created from key dates' }), 'Task created in Works');
+    await this.ui.run(() => this.api.createTask({ building_id: this.b().id, title: k.what, category: 'Other', priority: k.date <= this.soon14 ? 'High' : 'Medium', due: k.date < today() ? today() : k.date, visibility: 'Internal', description: null, internal_note: `Key date, ${fmtDate(k.date)}.`, owner_id: null, source: 'Created from key dates' }), 'Task created. It is under Works, Tasks, and on the calendar');
   }
   async done(k: KeyDate) {
     if (k.every) {

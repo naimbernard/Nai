@@ -1,4 +1,4 @@
-# JFM Platform (V23.10, Ionic, Angular and Supabase)
+# JFM Platform (V23.12, Ionic, Angular and Supabase)
 
 The scalable rebuild of the JFM Property Platform. Standard for every project: **Ionic, Angular, Supabase, TypeScript**.
 
@@ -30,7 +30,7 @@ From 8 Dec 2026 every new feature goes into this app only. V13 (nai-jet.vercel.a
 | --- | --- |
 | `supabase/migrations` | The database: proper tables, row level security, an activity log written by the database itself |
 | `supabase/seed.sql` | The same fictional demo data as V13 |
-| `supabase/tests/rls.test.mjs` | 228 checks that each person sees only what they should (`npm run test:db`) |
+| `supabase/tests/rls.test.mjs` | Over 700 checks that each person sees only what they should (`npm run test:db`) |
 | `scripts/demo-users.mjs` | Creates the demo sign ins in a real Supabase project |
 | `src/app/core` | Session, access rules, and the data layer: `SupabaseApi` (real) and `DemoApi` (demo) |
 | `src/app/pages` | Login, menu, Portfolio, Building, My tasks |
@@ -104,9 +104,9 @@ For Outlook on the live site, add the site address with a trailing slash (for ex
 
 V14 adds its own tables beside V13's and never touches V13's `records` table or V13's storage.
 
-1. Easiest: add the repository secret `SUPABASE_DB_URL` (Session pooler connection string), then GitHub, Actions, Set up V14 database, Run workflow, type SETUP. Or in Supabase: SQL Editor, run the files in `supabase/install_parts` in order (01 to 18), each in a new query. Each is about 12,000 characters so it copies reliably on a phone, runs as one step, and ends by showing "Part N of 18 done". Together they create every table, rule and function, the demo data and the demo sign ins (kadri, dana, alex, naim, marc, password jfm2026). `supabase/install_v14.sql` is the same in one file, for a computer.
+1. Easiest: add the repository secret `SUPABASE_DB_URL` (Session pooler connection string), then GitHub, Actions, Set up V14 database, Run workflow, type SETUP. Or in Supabase: SQL Editor, run the files in `supabase/install_parts` in order (01 to 59), each in a new query. Each is about 12,000 characters so it copies reliably on a phone, runs as one step, and ends by showing "Part N of 18 done". Together they create every table, rule and function, the demo data and the demo sign ins (kadri, dana, alex, naim, marc, password jfm2026). `supabase/install_v14.sql` is the same in one file, for a computer.
 2. Optional, for email sending, Add employee, View as and AI drafting: deploy `supabase/functions` with the Supabase CLI and add the secret `ANTHROPIC_API_KEY`.
-3. The URL and anon key are in `src/environments/environment.ts`. `npx ng build --configuration demo` builds the demo with no database (Plan C).
+3. The URL and anon key are in `src/environments/environment.ts`. `npm start` uses them, so it opens the live trial database; `npm run demo` runs the same app with no database. `npx ng build --configuration demo` builds the demo with no database (Plan C).
 4. After changing a migration: `node scripts/build-install-sql.mjs` and `node scripts/build-install-parts.mjs`.
 
 Before any real resident data: change the demo passwords, and tighten V13's open demo rules on `records`.
@@ -216,6 +216,18 @@ Before any real resident data: change the demo passwords, and tighten V13's open
 9. Every smaller V13 detail (alphas 9 to 13) ✓
 10. Replace Asana and Blockman: live confirmation and the sealed record (alpha 15) ✓
 11. Switch off V13
+
+## Added in V23.12: documents keep their file, budgets keep their spend
+
+* Migration 0055 `documents_and_spend`. Private store `v23-documents`, path `<building>/<file>`, read through the `documents` row. Use `addDocument`, `attachDocument`, `documentUrl` and `removeDocument`, and `openDocument()` from `shared/open-document.ts`. Never insert a document with a path by hand.
+* `import_budget()` is rewritten. Its matching rules are in `carryOn()` in `shared/budget-keep.ts` for the check screen and the demo: keep the two the same. It returns `kept`, and stops if the total spend would change.
+* SQL: `supabase/JFM_V23.12_update.sql`, for a database on V23.10. It holds 0054 and 0055.
+
+## Added in V23.11: Works and Tasks
+
+* Migration 0054 `works_and_tasks`: `tasks.kind` (Work or Task), filled by the trigger `task_kind_rules` when it is not given. `task_is_work` turns a task into a work when an order or a quote request names it. The guess for a new one is `task_kind_guess()` in SQL and `guessKind()` in `shared/work-kind.ts`: keep the two the same.
+* Use `kindOf(task)` to read it. `SupabaseApi` saves without the kind if the database has not had 0054 yet.
+* `calendar_tell(ids)` tells the building's team what was added to its calendar. `DataApi.added()` calls it for every `createTask`, 2.5 seconds after the last one, so a batch is one message: callers do nothing. The calendar takes `[focus]` to open an item's month and day.
 
 ## Added in V23.3 to V23.10
 
